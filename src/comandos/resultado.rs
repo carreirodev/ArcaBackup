@@ -37,7 +37,7 @@
 //!
 //! # S-5: falha parcial e falha total
 //!
-//! O desfecho e o veredito sao independentes — o `CONTEXT.md` diz isso, e a
+//! O desfecho e o veredito sao independentes — o `GLOSSARY.md` diz isso, e a
 //! §5.4 os mostra em linhas diferentes. Um `ARCA_BACKUP=OK` com a imagem
 //! reprovada **nao** e sucesso, e nenhum dos dois pode esconder o outro: a
 //! saida imprime os dois sempre, e o codigo de saida do processo segue o pior

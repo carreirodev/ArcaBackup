@@ -172,7 +172,7 @@ Foi revisto:
 ## Consequências
 
 - **PR-7 e PR-2 ganham texto novo no §9.6 do PRD e no §13 do README**, com a anotação de 23/10/2026. PR-1 não muda.
-- O `CONTEXT.md` passa a dizer, em **Pacote guardado**, que o `--iso` que passa no SHA256 também o alimenta. **Segunda volta** não entra no glossário, porque é vocabulário do download, e não do domínio do ARCA.
+- O `GLOSSARY.md` passa a dizer, em **Pacote guardado**, que o `--iso` que passa no SHA256 também o alimenta. **Segunda volta** não entra no glossário, porque é vocabulário do download, e não do domínio do ARCA.
 - `src/andamento.rs` nasce como código puro, com a medida dos últimos 20 s, a linha viva e o julgamento da fonte lenta. `pacote::Resposta` ganha `Lenta`, a única resposta que leva uma fonte à segunda volta.
 - A tela do download ganha a linha `Fonte`, uma por fonte tentada, e a linha `Baixando Clonezilla` com a barra. As telas de exemplo do README e do PRD passam a mostrá-las, e as capturas de 23/08/2026 ficam como estão.
 - A recusa de nenhuma fonte ter entregado passa a listar fontes, e não tentativas. Tem uma linha por fonte, com a última resposta, e o texto aprovado na WPC-134.

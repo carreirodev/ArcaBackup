@@ -1,14 +1,17 @@
 # Issue tracker: Linear
 
-Issues e specs deste repositório vivem no Linear, no projeto **ArcaBackup** (`P-WPC-7`) do time **WPC Solutions**. A chave do time é `WPC`, então os issues são `WPC-<n>`.
+Issues e specs deste repositório vivem no Linear, no projeto **ArcaBackup** (`P-WPC-21`) do time **WPC Solutions**. A chave do time é `WPC`, então os issues são `WPC-<n>`.
 
-Use as ferramentas do MCP do Linear (plugin `linear`, prefixo `mcp__plugin_linear_linear__`) para todas as operações. Os pull requests continuam no GitHub (`carreirodev/ArcaBackup`), operados pelo `gh`.
+O projeto foi recriado em 05/12/2026: o anterior (`P-WPC-7`) sumiu do Linear junto com os issues dele. Os `WPC-<n>` citados nos commits e em `.specs/` até essa data não se encontram mais no Linear; valem como registro histórico.
+
+Use as ferramentas do MCP do Linear para todas as operações. O prefixo delas muda conforme o conector instalado (`save_issue`, `get_issue`, `list_issues`... são os mesmos nomes em qualquer um), então procure pelo nome da ferramenta, e não pelo prefixo. Os pull requests continuam no GitHub (`carreirodev/ArcaBackup`), operados pelo `gh`.
 
 ## Convenções
 
 - **Criar um issue**: `save_issue` com `team: "WPC Solutions"`, `project: "ArcaBackup"`, `title` e `description`. A descrição é Markdown com quebras de linha reais, sem `\n` escapado. Sem `id`: com `id`, o `save_issue` atualiza em vez de criar.
 - **Ler um issue**: `get_issue` com o identificador (`WPC-53`) e `includeRelations: true`, para ver bloqueios e relacionados. Os comentários vêm de `list_comments` com o mesmo `issueId`.
 - **Listar issues**: `list_issues` com `project: "ArcaBackup"` e os filtros `state`, `label`, `assignee` e `parentId` apropriados.
+- **Fazer de um issue sub-issue de outro**: `save_issue` com `parentId: "<pai>"`, na criação ou depois, com `id`.
 - **Comentar em um issue**: `save_comment` com `issueId` e `body`.
 - **Aplicar / remover labels**: `save_issue` com `id` e `addLabels` / `removeLabels`. Não use `labels` para isso, porque ele substitui o conjunto inteiro. Uma label que ainda não existe se cria antes com `save_issue_label`. As que existem vêm de `list_issue_labels`.
 - **Fechar**: comente o porquê com `save_comment` e depois chame `save_issue` com `id` e o estado. Use `state: "Done"` quando foi feito, `"Canceled"` quando não será, e `"Duplicate"` junto de `duplicateOf` quando repete outro issue. Os nomes dos estados vêm de `list_issue_statuses`.
@@ -20,7 +23,7 @@ Use as ferramentas do MCP do Linear (plugin `linear`, prefixo `mcp__plugin_linea
 Quando definido como `yes`, os PRs passam pelas mesmas labels e estados dos issues, usando os equivalentes `gh pr`. As labels ficam no GitHub, e não no Linear, porque o Linear não guarda PRs.
 
 - **Ler um PR**: `gh pr view <number> --comments` e `gh pr diff <number>` para o diff.
-- **Listar PRs externos para triagem**: `gh pr list --state open --json number,title,body,labels,author,authorAssociation,comments`, mantendo apenas `authorAssociation` igual a `CONTRIBUTOR`, `FIRST_TIME_CONTRIBUTOR` ou `NONE` (descartar `OWNER`/`MEMBER`/`COLLABORATOR`).
+- **Listar PRs externos para triagem**: `gh api --paginate 'repos/{owner}/{repo}/pulls?state=open' --jq '.[] | select(.author_association | IN("OWNER","MEMBER","COLLABORATOR") | not) | {number, title, author: .user.login, author_association, labels: [.labels[].name]}'`.
 - **Comentar / rotular / fechar**: `gh pr comment`, `gh pr edit --add-label`/`--remove-label`, `gh pr close`.
 
 Os números não se confundem: `WPC-42` é issue do Linear, e `#42` é PR do GitHub.

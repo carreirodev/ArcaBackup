@@ -2241,7 +2241,7 @@ src/
 
 ### Duas decisões que se sentem em todo o código
 
-**Nomes em português.** O vocabulário do código é o do `CONTEXT.md`: *dispositivo*, *receita*, *job*, *armar*, *desarmar*, *selo*, *desfecho*, *veredito*, *resíduo*. Onde o código diverge do glossário, é o código que está errado.
+**Nomes em português.** O vocabulário do código é o do `GLOSSARY.md`: *dispositivo*, *receita*, *job*, *armar*, *desarmar*, *selo*, *desfecho*, *veredito*, *resíduo*. Onde o código diverge do glossário, é o código que está errado.
 
 **Comentários que dizem o porquê, e o que custou.** Os comentários deste projeto não repetem o que o código faz — eles registram a medição que motivou aquela linha, o erro que ela previne, e às vezes a data em que isso foi descoberto. É por isso que `cargo doc` vale a leitura.
 
@@ -2338,7 +2338,7 @@ O primeiro existe porque os testes provam o que a **string** contém, e não o q
 
 | Onde | O que é |
 |---|---|
-| **`CONTEXT.md`** | O **glossário do domínio**. Cada termo com a definição, o que evitar, e por que a distinção existe. Comece por aqui |
+| **`GLOSSARY.md`** | O **glossário do domínio**. Cada termo com a definição, o que evitar, e por que a distinção existe. Comece por aqui |
 | **`PRD/PRD-ARCA-v5_1.md`** | O documento de requisitos, com as telas de execução real, as medições e os requisitos identificados (`C-*`, `B-*`, `R-*`, `S-*`, `L-*`, `V-*`, `PR-*`, `SD-*`) |
 | **`PRD/implementation_stages.md`** | O plano de etapas — E0 a E12 —, o que cada uma entregou e o que aprendeu |
 | **`PRD/o-que-falta-para-fechar.md`** | As pendências abertas |

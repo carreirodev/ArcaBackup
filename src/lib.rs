@@ -4,7 +4,7 @@
 //! O ARCA nunca lê nem escreve disco. Ele prepara o ambiente, monta a receita,
 //! dispara o boot unico e colhe o que o Clonezilla deixou escrito.
 //!
-//! O vocabulario deste codigo e o do `CONTEXT.md` na raiz do repositorio:
+//! O vocabulario deste codigo e o do `GLOSSARY.md` na raiz do repositorio:
 //! dispositivo, receita, job, armar, desarmar, selo, desfecho, veredito,
 //! residuo. Onde o codigo diverge do glossario, e o codigo que esta errado.
 

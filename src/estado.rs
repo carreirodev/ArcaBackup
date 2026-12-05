@@ -183,7 +183,7 @@ impl fmt::Display for MomentoDoArmar {
 /// lado a lado sao um convite a subtrai-las.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Situacao {
-    /// Armado e ainda nao colhido. E o **job** do `CONTEXT.md`: existe entre o
+    /// Armado e ainda nao colhido. E o **job** do `GLOSSARY.md`: existe entre o
     /// reinicio e a leitura do desfecho.
     Armado,
 

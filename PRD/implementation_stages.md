@@ -2,7 +2,7 @@
 
 Plano de execução derivado do [PRD v5.1](PRD-ARCA-v5_1.md). O PRD diz **o que** o ARCA é; este documento diz **em que ordem** ele é construído e **como se sabe** que cada pedaço está pronto.
 
-Vocabulário canônico em [CONTEXT.md](../CONTEXT.md).
+Vocabulário canônico em [GLOSSARY.md](../GLOSSARY.md).
 
 ## Progresso
 

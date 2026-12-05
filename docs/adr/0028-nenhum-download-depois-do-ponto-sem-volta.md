@@ -152,7 +152,7 @@ A recusa não fica "antes de qualquer download" ao pé da letra, porque uma tent
 ## Consequências
 
 - **PR-7 entra no §9.6 do PRD e no §13 do README**, que ganha a tabela de preparação inteira, de PR-1 a PR-7.
-- O `CONTEXT.md` ganha **Pacote guardado**, distinto da cópia de PR-3.
+- O `GLOSSARY.md` ganha **Pacote guardado**, distinto da cópia de PR-3.
 - `pacote::URL` vira `pacote::FONTES`, e `pacote::LIMITES` guarda os 30 s e os 60 s.
 - Três recusas novas, todas no pré-voo e todas terminando em `Nada foi apagado (PR-7)`: nenhuma fonte entregou, a pasta não aceita escrita — inclusive quando quem descobre é o `curl`, com o código 23 —, e falta espaço para o que falta baixar. Elas saem sem o prefixo `o pacote do Clonezilla foi recusado: ` das outras recusas do pacote: "recusado" seria falso para "nenhuma fonte entregou".
 - O `arca.log` ganha uma linha por fonte tentada — a URL, o que ela respondeu e quantos bytes vieram dela — e uma quando o pacote guardado é usado sem rede.

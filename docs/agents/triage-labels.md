@@ -10,7 +10,7 @@ As skills falam em termos de cinco papéis canônicos de triagem. Este arquivo m
 | `ready-for-human`          | estado `Todo` + label `ready-for-human`    | Exige implementação humana                         |
 | `wontfix`                  | estado `Canceled`                          | Não será tratado                                   |
 
-As labels `ready-for-agent` e `ready-for-human` já existem, como labels do time **WPC Solutions**. A `needs-info` ainda não. Na primeira vez que for usada, crie-a no mesmo time com `save_issue_label` (`teamId` do WPC Solutions), e não como label do workspace.
+As três labels, `needs-info`, `ready-for-agent` e `ready-for-human`, já existem como labels do time **WPC Solutions**. Use essas; não crie outra igual como label do workspace. O time também tem `needs-triage` e `wontfix` como labels, mas aqui esses dois papéis são só estados (`Backlog` e `Canceled`), sem label.
 
 ## Os estados são os do Linear
 

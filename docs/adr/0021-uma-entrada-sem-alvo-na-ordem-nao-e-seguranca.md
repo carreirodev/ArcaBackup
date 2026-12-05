@@ -215,7 +215,7 @@ no dispositivo. **Para o efeito operacional, P-28 fecha**: ela não desvia o boo
 
 Quem devolveu a ordem também não está separado: o firmware, ao reconstruir no
 POST, ou o Windows, ao subir. As duas já constam como donas da ordem no
-`CONTEXT.md`, e separá-las exigiria uma leitura de dentro do Linux antes de o
+`GLOSSARY.md`, e separá-las exigiria uma leitura de dentro do Linux antes de o
 Windows subir.
 
 **Isto corrige uma hipótese do ADR-0020 pela metade.** Ele nomeou como *não
