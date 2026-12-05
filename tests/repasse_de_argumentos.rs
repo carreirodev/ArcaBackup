@@ -142,18 +142,31 @@ fn dry_run_sobrevive_a_travessia() {
     );
 }
 
-/// O caminho do `eco_argumentos`, ao lado do executavel deste teste.
+/// O caminho do `eco_argumentos`, achado subindo a partir do executavel deste
+/// teste.
+///
+/// Sobe ate achar `examples/`, em vez de contar os niveis. Ate o cargo 1.99
+/// eram dois, `deps` e `debug`, e era isso que esta funcao subia. O 1.100
+/// passou a por o executavel de teste em `debug/build/arca/<hash>/out/`, e os
+/// mesmos dois niveis davam em `debug/build/arca/`, onde nao ha `examples/`.
+/// O workflow semanal reprovou em 23/11/2026 no mesmo commit em que tinha
+/// passado em 16/11, dizendo que o exemplo nao estava construido, e estava
+/// (WPC-655). O cargo so entrega o caminho pronto, em `CARGO_BIN_EXE_<nome>`,
+/// para alvo `[[bin]]`: para exemplo nao ha o que consultar.
 fn eco() -> PathBuf {
-    let mut caminho = std::env::current_exe().expect("caminho do executavel de teste");
-    caminho.pop(); // deps
-    caminho.pop(); // debug ou release
-    caminho.push("examples");
-    caminho.push("eco_argumentos.exe");
-    assert!(
-        caminho.exists(),
-        "o exemplo `eco_argumentos` precisa estar construido: cargo build --example eco_argumentos"
-    );
-    caminho
+    let executavel = std::env::current_exe().expect("caminho do executavel de teste");
+    executavel
+        .ancestors()
+        .map(|acima| acima.join("examples").join("eco_argumentos.exe"))
+        .find(|candidato| candidato.exists())
+        .unwrap_or_else(|| {
+            panic!(
+                "o exemplo `eco_argumentos` precisa estar construido: \
+                 cargo build --example eco_argumentos (procurado em `examples/` \
+                 de cada pasta acima de {})",
+                executavel.display()
+            )
+        })
 }
 
 #[test]
