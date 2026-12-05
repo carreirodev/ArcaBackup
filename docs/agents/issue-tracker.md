@@ -8,7 +8,10 @@ Use as ferramentas do MCP do Linear para todas as operações. O prefixo delas m
 
 ## Convenções
 
-- **Criar um issue**: `save_issue` com `team: "WPC Solutions"`, `project: "ArcaBackup"`, `title` e `description`. A descrição é Markdown com quebras de linha reais, sem `\n` escapado. Sem `id`: com `id`, o `save_issue` atualiza em vez de criar.
+- **Criar um issue**: `save_issue` com `team: "WPC Solutions"`, `project: "ArcaBackup"`, `title`, `description`, `state` e `estimate`. A descrição é Markdown com quebras de linha reais, sem `\n` escapado. Sem `id`: com `id`, o `save_issue` atualiza em vez de criar.
+- **Estado de quem nasce**: diga o `state` sempre, em vez de contar com o padrão do time. É `Backlog` para o que ainda pede triagem ou plano, e `Todo` quando a skill manda aplicar um papel `ready-for-*` (veja `docs/agents/triage-labels.md`), como fazem a `/to-spec` e a `/to-tickets`.
+- **Estimativa**: todo issue leva `estimate`, o número da escala T-Shirt: XS = 1, S = 2, M = 3, L = 5, XL = 8. Os modelos das skills não têm esse campo; preencha mesmo assim.
+- **Idioma**: título, descrição e comentários em português do Brasil, com o vocabulário do `GLOSSARY.md` e os termos técnicos em inglês. Os modelos das skills vêm em inglês (`## What to build`, `## Acceptance criteria`, `## Problem Statement`): mantenha a estrutura e traduza os títulos das seções.
 - **Ler um issue**: `get_issue` com o identificador (`WPC-53`) e `includeRelations: true`, para ver bloqueios e relacionados. Os comentários vêm de `list_comments` com o mesmo `issueId`.
 - **Listar issues**: `list_issues` com `project: "ArcaBackup"` e os filtros `state`, `label`, `assignee` e `parentId` apropriados.
 - **Fazer de um issue sub-issue de outro**: `save_issue` com `parentId: "<pai>"`, na criação ou depois, com `id`.

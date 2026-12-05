@@ -38,6 +38,14 @@ Repositório multi-context (indicado pela presença de `GLOSSARY-MAP.md` na raiz
         └── docs/adr/
 ```
 
+## Onde este repositório diverge do formato das skills
+
+A `/domain-modeling` traz um formato próprio para o glossário e para os ADRs. Os dois já existem aqui, mais antigos do que ela, e é a forma deles que vale:
+
+- **Os dois são em português.** O `GLOSSARY.md` marca os sinônimos proibidos com `_Evitar_`, e não com `_Avoid_`. O título `## Language` fica como está.
+- **Um termo carrega a distinção que o justifica**, com a data e o ADR quando ela custou a descobrir. Ao acrescentar ou afiar um termo, siga a forma dos vizinhos. Não encurte nem reformate os que já estão lá para caber nas "uma ou duas frases" do formato da skill.
+- **Um ADR novo segue a forma dos que estão em `docs/adr/`**: o título afirma a decisão, o começo diz a data e o que ela revê ou faz nascer, e o corpo traz o que aconteceu e o que foi medido. O parágrafo único do modelo da skill não basta aqui. O número é o seguinte ao maior que existir.
+
 ## Use o vocabulário do glossário
 
 Quando sua saída nomear um conceito de domínio (no título de um issue, numa proposta de refatoração, numa hipótese, no nome de um teste), use o termo como definido em `GLOSSARY.md`. Não derive para sinônimos que o glossário evita explicitamente.

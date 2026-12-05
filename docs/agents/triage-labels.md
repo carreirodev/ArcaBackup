@@ -12,6 +12,21 @@ As skills falam em termos de cinco papéis canônicos de triagem. Este arquivo m
 
 As três labels, `needs-info`, `ready-for-agent` e `ready-for-human`, já existem como labels do time **WPC Solutions**. Use essas; não crie outra igual como label do workspace. O time também tem `needs-triage` e `wontfix` como labels, mas aqui esses dois papéis são só estados (`Backlog` e `Canceled`), sem label.
 
+## Os dois papéis de categoria
+
+A `/triage` pede que todo issue triado leve, além do papel de estado, um papel de categoria: `bug` ou `enhancement`. No Linear os dois são labels que o time já tem, com outro nome:
+
+| Papel em mattpocock/skills | No Linear                          | Significado                                          |
+| -------------------------- | ---------------------------------- | ---------------------------------------------------- |
+| `bug`                      | label `Bug`                        | Algo está quebrado                                   |
+| `enhancement`              | label `Feature` ou `Improvement`   | Comportamento novo, ou melhoria de um que já existe  |
+
+Use `Feature` quando o ARCA passa a fazer algo que não fazia, e `Improvement` quando ele faz melhor o que já fazia. Não crie `bug` nem `enhancement` como labels: seriam duplicatas das que existem.
+
+## O que conta como pendente de triagem
+
+A `/triage` separa os issues "sem label" dos `needs-triage`. Aqui os dois são a mesma fila, porque `needs-triage` é só o estado `Backlog`: `list_issues` com `project: "ArcaBackup"` e `state: "Backlog"`. Dessa lista, os que levam a label `needs-info` esperam quem reportou, e só voltam a pedir atenção quando há comentário novo depois das notas de triagem (`list_comments`).
+
 ## Os estados são os do Linear
 
 A triagem não inventa estado. O issue anda pelo fluxo do time:
