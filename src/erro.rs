@@ -108,10 +108,10 @@ pub enum Erro {
     /// ha entrada do ARCA para reusar. Criar uma (`/copy`) sobre uma leitura
     /// que o `bcdedit` recusou e apostar que a listagem esta completa — e uma
     /// segunda entrada e exatamente o que C-4 proibe. A recusa acontece
-    /// **antes** do ponto sem volta do `arca prepare`, e por isso custa so
-    /// rodar de novo.
+    /// **antes** do ponto sem volta do `arca prepare` e antes da pergunta do
+    /// `arca sondar`, e por isso custa so rodar de novo.
     #[error(
-        "o `bcdedit /enum firmware` listou o firmware mas saiu com codigo {codigo}. Nao ha entrada `ARCA` nem `Clonezilla` nessa listagem para reusar, e o ARCA nao CRIA entrada de firmware a partir de uma leitura que o `bcdedit` recusou (C-15, C-4). Nada foi apagado. Rode `bcdedit /enum firmware` numa janela elevada, leia o que ele diz DEPOIS da listagem e conserte isso antes de preparar"
+        "o `bcdedit /enum firmware` listou o firmware mas saiu com codigo {codigo}. Nao ha entrada `ARCA` nem `Clonezilla` nessa listagem para reusar, e o ARCA nao CRIA entrada de firmware a partir de uma leitura que o `bcdedit` recusou (C-15, C-4). Nada foi apagado. Rode `bcdedit /enum firmware` numa janela elevada, leia o que ele diz DEPOIS da listagem, conserte isso e rode o comando de novo"
     )]
     EntradaNaoNasceDeLeituraRecusada { codigo: i32 },
 
@@ -240,11 +240,12 @@ pub enum Erro {
 
     /// C-4 sem nada a migrar: nao ha entrada `ARCA` nem a legada `Clonezilla`.
     ///
-    /// Criar uma entrada de firmware do zero e codigo sem original — nenhuma
-    /// captura mostra a forma —, e o lugar disso e o `arca prepare` da E10.
-    /// Armar nao e a hora de estrear a criacao de entrada de boot.
+    /// Armar nao cria entrada de boot. Quem cria e o `arca prepare` e, desde a
+    /// WPC-664, o `arca sondar` — e a recusa manda para o `sondar`, porque o
+    /// caso comum dela e um dispositivo pronto conectado a um computador que
+    /// nunca o viu, e o `prepare` comecaria apagando as imagens.
     #[error(
-        "nao ha entrada de firmware chamada `ARCA` nem a legada `Clonezilla`, e sem uma delas nao ha por onde a maquina bootar no dispositivo sem F12. Criar uma entrada do zero e trabalho do `arca prepare`, que a etapa E10 entrega — armar nao cria entrada de boot"
+        "nao ha entrada de firmware chamada `ARCA` nem a legada `Clonezilla` neste computador, e sem uma delas nao ha por onde ele bootar no dispositivo sem F12. Armar nao cria entrada de boot (C-4). Rode `arca sondar`: ele cria a entrada neste computador sem apagar nada do dispositivo"
     )]
     SemEntradaDeFirmware,
 

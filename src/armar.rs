@@ -153,14 +153,7 @@ pub fn executar(
 
     // O `ARCABOOT` tem letra — `caminho_do_grub` acabou de exigi-la —, e e
     // para ela que a entrada de firmware tem de apontar.
-    let letra_do_boot = pedido
-        .dispositivo
-        .boot
-        .as_ref()
-        .and_then(|boot| boot.letra)
-        .ok_or(Erro::VolumeSemLetra {
-            rotulo: crate::dispositivo::ARCABOOT,
-        })?;
+    let letra_do_boot = pedido.dispositivo.letra_do_boot()?;
 
     // Em maiuscula, e nao por estetica: [`Alvo::ler`] normaliza para maiuscula
     // o que vem do `bcdedit`, e a comparacao de [`EntradaDeFirmware::aponta_para`]
@@ -352,10 +345,12 @@ pub fn montar_as_linhas(armado: &Armado) -> String {
 /// o nome. Criar uma segunda deixaria duas entradas apontando para o mesmo
 /// lugar, e a ordem de boot passaria a ter uma que o ARCA nao gerencia.
 ///
-/// **Nao havendo entrada nenhuma, recusa.** Criar uma do zero e codigo sem
-/// original — nao ha captura de onde transcrever a forma —, e o lugar disso e
-/// o `arca prepare` da E10, que prepara dispositivo. Armar nao e a hora de
-/// estrear a criacao de entrada de firmware.
+/// **Nao havendo entrada nenhuma, recusa.** Quando isto foi escrito, criar uma
+/// do zero era codigo sem original, e o lugar disso ficou sendo o `arca
+/// prepare` da E10. Desde a WPC-664 o `arca sondar` tambem cria, antes de
+/// armar, pelo mesmo codigo ([`crate::entrada_de_firmware`]). Armar continua
+/// sem criar: chegar aqui sem entrada quer dizer que o computador nao foi
+/// apresentado ao dispositivo, e a recusa manda rodar o `sondar`.
 fn migrar_a_entrada(ferramenta: &dyn Firmware) -> Resultado<(String, Entrada)> {
     let leitura = firmware::enumerar(ferramenta, FIRMWARE)?;
     let achado = leitura

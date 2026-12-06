@@ -45,6 +45,16 @@
 //!
 //! A placa sem numero unico e recusada **antes** da pergunta, junto de C-6 e
 //! C-10: sem numero, a sondagem nao teria pasta que fosse so deste computador.
+//!
+//! # E cria a entrada de firmware que falta (WPC-664)
+//!
+//! A entrada `ARCA` mora na NVRAM de um computador, e ate a WPC-664 so o
+//! `arca prepare` a criava — comecando por apagar o disco. Num segundo
+//! computador, a entrada nao existia, e o unico jeito de cria-la custava as
+//! imagens do primeiro. Agora o `sondar` lê o firmware antes da pergunta, diz
+//! na tela que a entrada falta, e depois do sim a cria pelo mesmo codigo do
+//! `prepare` ([`crate::entrada_de_firmware`]) antes de armar. Ver C-4 e o
+//! ADR-0030.
 
 use crate::app::Contexto;
 use crate::armar;
@@ -52,7 +62,9 @@ use crate::blkdev;
 use crate::computador::{self, Computador, NomeDoComputador, NumeroDaPlaca, SemNumeroUnico};
 use crate::desarme;
 use crate::dispositivo::{self, Dispositivo};
+use crate::entrada_de_firmware::{self, EntradaCriada};
 use crate::erro::{Erro, Resultado};
+use crate::firmware;
 use crate::formato::{dia_e_hora, gigabytes, linha};
 use crate::prevoo;
 use crate::receita::{Operacao, Pedido, Receita, Selo};
@@ -122,6 +134,17 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
     // e uma recusa definitiva do computador, e nenhuma resposta a muda.
     let placa = placa.map_err(Erro::PlacaSemNumeroUnico)?;
 
+    // A entrada de firmware deste computador, lida antes da pergunta: quem
+    // responde `s` tem de saber que o firmware dele vai ganhar uma entrada
+    // (WPC-664). A leitura e a mesma do `prepare`, e com ela a recusa de C-15
+    // que nao deixa criar sobre uma listagem que o `bcdedit` recusou.
+    let firmware_antes =
+        entrada_de_firmware::ler_o_firmware_antes(contexto.firmware, contexto.registro)?;
+    print!(
+        "{}",
+        montar_a_entrada_que_falta(&firmware_antes, contexto.dry_run)
+    );
+
     if contexto.dry_run {
         print!("{}", ensaio_da_receita(&placa)?);
         return Ok(());
@@ -136,6 +159,28 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
     if !crate::confirmacao::perguntar_se_pode(contexto, "Reiniciar agora e sondar?")? {
         println!("Nada foi armado, e o dispositivo esta inerte.\n");
         return Ok(());
+    }
+
+    // Faltando a entrada, ela nasce aqui, depois do sim e antes de gravar o
+    // nome, pelo mesmo codigo do `prepare` (C-4, ADR-0017). Antes do nome
+    // porque apresentar e as duas coisas (GLOSSARY.md): um `/copy` recusado
+    // nao deixa o computador com nome e sem entrada. Havendo entrada, quem
+    // cuida dela e o `armar`, que a migra e a reaponta como em todo comando
+    // que arma — e que nao a tira da ordem permanente: uma entrada que o
+    // ciclo de boot pos la fica onde esta (ADR-0009). Decidido em 06/12/2026,
+    // na WPC-664.
+    if firmware_antes.entrada_do_arca().is_none() {
+        let criada = entrada_de_firmware::criar_a_entrada(
+            contexto.firmware,
+            dispositivo.letra_do_boot()?,
+            &firmware_antes,
+        )?;
+        contexto.registro.info(format!(
+            "entrada de firmware criada · {} · {}",
+            criada.identificador,
+            criada.alvo.como_bcdedit_escreve()
+        ));
+        print!("{}", montar_a_entrada_criada(&criada));
     }
 
     // O nome e gravado so depois do sim, e antes de armar. Quem responde nao
@@ -334,6 +379,43 @@ pub fn perguntar_o_nome(
             Err(recusa) => println!("Nome recusado: {recusa}. Digite outro."),
         }
     }
+}
+
+/// A linha que avisa, antes da pergunta, que este computador nao tem a
+/// entrada `ARCA` e vai ganha-la. Vazia quando a entrada existe.
+///
+/// So aparece quando falta, e e de proposito: num computador que ja tem a
+/// entrada nada muda no firmware alem do que todo armar faz, e uma linha
+/// dizendo "ja existe" seria ruido antes de uma pergunta que importa.
+pub fn montar_a_entrada_que_falta(antes: &firmware::Leitura, ensaio: bool) -> String {
+    if antes.entrada_do_arca().is_some() {
+        return String::new();
+    }
+    linha(
+        "Entrada de firmware",
+        if ensaio {
+            "este computador nao tem `ARCA` · fora do ensaio, ela seria criada antes de armar (C-4)"
+        } else {
+            "este computador nao tem `ARCA` · SERA CRIADA antes de armar, fora da ordem permanente (C-4)"
+        },
+    )
+}
+
+/// A linha que diz que a entrada nasceu, com o que a releitura mostrou.
+///
+/// O rotulo nao e o de [`armar::montar_as_linhas`], que vem logo abaixo e
+/// tambem fala da entrada: aqui e o que o `sondar` criou, la e o que o armar
+/// conferiu, e dois "Entrada de firmware" seguidos pareceriam repeticao.
+pub fn montar_a_entrada_criada(criada: &EntradaCriada) -> String {
+    linha(
+        "Entrada criada",
+        &format!(
+            "ok · {} · {} · {} · fora da ordem permanente, relido (C-5)",
+            firmware::ARCA,
+            criada.identificador,
+            criada.alvo.como_bcdedit_escreve()
+        ),
+    )
 }
 
 /// O que a sondagem faz, dito antes da pergunta.
@@ -1027,6 +1109,212 @@ mod testes {
             matches!(erro, Erro::PlacaSemNumeroUnico(SemNumeroUnico::Vazio)),
             "veio {erro}"
         );
+    }
+
+    // ─────────── a entrada de firmware que falta (WPC-664) ───────────
+
+    /// O identificador que o `/copy` do duplo devolve num computador novo.
+    const GUID_NOVO: &str = "{2b7e1d44-93c0-11f1-8a12-5c879c3e0a61}";
+
+    /// A captura desta maquina **sem** o bloco da entrada `ARCA`: o
+    /// `{fwbootmgr}` e o `{bootmgr}`, e mais nada — um computador que nunca
+    /// viu o dispositivo.
+    fn firmware_sem_a_entrada() -> String {
+        let inicio_da_arca = FIRMWARE_PT
+            .rfind("\r\nGerenciador de Inicialização do Windows")
+            .expect("a captura tem o bloco da entrada ARCA por ultimo");
+        let sem = FIRMWARE_PT[..inicio_da_arca].to_string();
+        assert!(!sem.contains("ARCA"), "{sem}");
+        sem
+    }
+
+    impl Bancada {
+        /// A mesma bancada num computador sem entrada `ARCA`, com o `/copy`
+        /// do duplo criando `GUID_NOVO`.
+        fn num_computador_novo(mut self) -> Bancada {
+            self.firmware = FirmwareDeMentira::novo()
+                .respondendo("firmware", &firmware_sem_a_entrada())
+                .modelando_o_fwbootmgr(&["{bootmgr}"])
+                .copiando_o_bootmgr_para(GUID_NOVO);
+            self
+        }
+
+        /// Em que posicao o `bcdedit` recebeu uma escrita que comeca assim.
+        fn posicao_de(&self, comeco: &[&str]) -> Option<usize> {
+            self.firmware.executados().iter().position(|argumentos| {
+                argumentos.len() >= comeco.len()
+                    && argumentos.iter().zip(comeco).all(|(a, b)| a == b)
+            })
+        }
+    }
+
+    #[test]
+    fn num_computador_sem_entrada_o_sondar_a_cria_antes_de_armar() {
+        // O caso do issue: o `NOTE-TRABALHO` nunca viu o dispositivo, e o
+        // firmware dele nao tem `ARCA`. O `sondar` cria a entrada, tira-a da
+        // ordem que o `/copy` sujou, e so entao arma o boot unico nela.
+        let bancada = Bancada::com_discos(crate::duplos::discos_desta_mesa()).num_computador_novo();
+
+        executar(&bancada.contexto()).expect("cria, arma e reinicia");
+
+        let copia = bancada
+            .posicao_de(&["/copy", "{bootmgr}"])
+            .expect("a entrada foi criada");
+        let boot_unico = bancada
+            .posicao_de(&["/set", "{fwbootmgr}", "bootsequence", GUID_NOVO])
+            .expect("o boot unico foi armado na entrada nova");
+        assert!(copia < boot_unico, "armou antes de criar");
+
+        // C-5: o `/copy` pos a entrada na ordem permanente, e ela saiu.
+        assert!(
+            bancada
+                .posicao_de(&["/set", "{fwbootmgr}", "displayorder", GUID_NOVO, "/remove"])
+                .is_some()
+        );
+        assert_eq!(bancada.firmware.ordem_permanente(), vec!["{bootmgr}"]);
+
+        assert!(
+            bancada
+                .arquivos
+                .conteudo_de(r"R:\arca\estado.json")
+                .is_some_and(|estado| estado.contains("\"situacao\": \"armado\""))
+        );
+        assert_eq!(bancada.sistema.reinicios(), 1);
+    }
+
+    #[test]
+    fn num_computador_com_entrada_o_sondar_nao_cria_outra() {
+        // C-4: uma entrada so. A que ja existe e do `armar`, que a reaponta.
+        let bancada = Bancada::com_discos(crate::duplos::discos_desta_mesa());
+
+        executar(&bancada.contexto()).expect("arma e reinicia");
+
+        assert_eq!(bancada.posicao_de(&["/copy"]), None);
+        assert_eq!(
+            bancada.posicao_de(&["/set", "{fwbootmgr}", "displayorder"]),
+            None
+        );
+        assert_eq!(bancada.sistema.reinicios(), 1);
+    }
+
+    #[test]
+    fn um_bcdedit_que_nao_cria_a_entrada_deixa_o_dispositivo_inerte() {
+        // O `/copy` responde sem identificador nenhum — o duplo sem
+        // `copiando_o_bootmgr_para` —, e o ARCA nao sabe que entrada criou.
+        // Nada e armado e a maquina nao reinicia.
+        let mut bancada = Bancada::com_discos(crate::duplos::discos_desta_mesa());
+        bancada.firmware = FirmwareDeMentira::novo()
+            .respondendo("firmware", &firmware_sem_a_entrada())
+            .modelando_o_fwbootmgr(&["{bootmgr}"]);
+
+        let erro = executar(&bancada.contexto()).unwrap_err();
+
+        assert!(
+            matches!(erro, Erro::EntradaNaoFoiCriada { quantos: 0, .. }),
+            "veio {erro}"
+        );
+        assert!(
+            bancada
+                .arquivos
+                .conteudo_de(r"R:\arca\estado.json")
+                .is_none()
+        );
+        assert_eq!(
+            bancada
+                .arquivos
+                .conteudo_de(r"R:\boot\grub\grub.cfg")
+                .as_deref(),
+            Some(GRUB_INERTE)
+        );
+        assert_eq!(
+            bancada.posicao_de(&["/set", "{fwbootmgr}", "bootsequence"]),
+            None
+        );
+        assert_eq!(bancada.sistema.reinicios(), 0);
+        // Apresentar e nome e entrada juntos: sem a entrada, o nome nao fica.
+        assert_eq!(nome_gravado(&bancada, PLACA_DO_WPC), None);
+    }
+
+    #[test]
+    fn um_copy_que_o_bcdedit_recusa_nao_arma_nem_grava_o_nome() {
+        // A outra forma de o `bcdedit` falhar ao criar: recusa com codigo,
+        // como sem privilegio. O desarmar de C-1 tolera a mesma recusa no
+        // `/deletevalue`, e quem para o comando e o `/copy`.
+        let mut bancada = Bancada::com_discos(crate::duplos::discos_desta_mesa());
+        bancada.firmware = FirmwareDeMentira::novo()
+            .respondendo("firmware", &firmware_sem_a_entrada())
+            .modelando_o_fwbootmgr(&["{bootmgr}"])
+            .copiando_o_bootmgr_para(GUID_NOVO)
+            .recusando_o_executar(Erro::FerramentaRecusou {
+                ferramenta: "bcdedit",
+                codigo: 1,
+                saida: "Acesso negado.".to_string(),
+            });
+
+        let erro = executar(&bancada.contexto()).unwrap_err();
+
+        assert!(
+            matches!(erro, Erro::FerramentaRecusou { codigo: 1, .. }),
+            "veio {erro}"
+        );
+        assert!(bancada.posicao_de(&["/copy"]).is_some(), "nao tentou criar");
+        assert!(
+            bancada
+                .arquivos
+                .conteudo_de(r"R:\arca\estado.json")
+                .is_none()
+        );
+        assert_eq!(nome_gravado(&bancada, PLACA_DO_WPC), None);
+        assert_eq!(bancada.firmware.ordem_permanente(), vec!["{bootmgr}"]);
+        assert_eq!(bancada.sistema.reinicios(), 0);
+    }
+
+    #[test]
+    fn o_ensaio_num_computador_sem_entrada_nao_a_cria() {
+        let bancada = Bancada::com_discos(crate::duplos::discos_desta_mesa()).num_computador_novo();
+
+        executar(&bancada.ensaio()).expect("ensaia");
+
+        assert!(
+            bancada.firmware.executados().is_empty(),
+            "o ensaio escreveu no firmware: {:?}",
+            bancada.firmware.executados()
+        );
+    }
+
+    #[test]
+    fn a_tela_diz_que_a_entrada_falta_so_quando_ela_falta() {
+        let sem = crate::firmware::ler(&firmware_sem_a_entrada());
+        let com = crate::firmware::ler(FIRMWARE_PT);
+
+        let saida = montar_a_entrada_que_falta(&sem, false);
+        assert!(saida.contains("Entrada de firmware"), "{saida}");
+        assert!(saida.contains("SERA CRIADA"), "{saida}");
+
+        let ensaio = montar_a_entrada_que_falta(&sem, true);
+        assert!(ensaio.contains("seria criada"), "{ensaio}");
+        assert!(!ensaio.contains("SERA CRIADA"), "{ensaio}");
+
+        assert_eq!(montar_a_entrada_que_falta(&com, false), "");
+        assert_eq!(montar_a_entrada_que_falta(&com, true), "");
+    }
+
+    #[test]
+    fn a_tela_diz_que_a_entrada_foi_criada_e_que_esta_fora_da_ordem() {
+        let criada = crate::entrada_de_firmware::EntradaCriada {
+            identificador: GUID_NOVO.to_string(),
+            ja_existia: false,
+            alvo: crate::firmware::Alvo::ParticaoComLetra('R'),
+            saiu_da_ordem: true,
+            ordem_sem_alvo: None,
+        };
+
+        let saida = montar_a_entrada_criada(&criada);
+
+        assert!(saida.contains("Entrada criada"), "{saida}");
+        assert!(saida.contains(GUID_NOVO), "{saida}");
+        assert!(saida.contains("partition=R:"), "{saida}");
+        assert!(saida.contains("fora da ordem permanente"), "{saida}");
     }
 
     #[test]

@@ -762,6 +762,18 @@ O nome é gravado só depois do `s` da confirmação, em `ARCA-LOGS\sondagem-<N�
 
 A sondagem da pasta `ARCA-LOGS\sondagem\`, de antes da WPC-663, não tem dono e é ignorada. Nada antigo é migrado.
 
+#### Ele cria a entrada de boot que falta
+
+A entrada de firmware `ARCA` mora no firmware de **um** computador. Um dispositivo preparado no `WPC` e conectado ao `NOTE-TRABALHO` não tem por onde bootar nele, e o `arca backup` recusaria por isso. O `arca sondar` resolve isso sem apagar nada (WPC-664): ele lê o firmware antes da pergunta e, faltando a entrada, diz na tela
+
+```
+  Entrada de firmware ............. este computador nao tem `ARCA` · SERA CRIADA antes de armar, fora da ordem permanente (C-4)
+```
+
+Depois do `s`, ele cria a entrada **pelo mesmo código do `arca prepare`**: uma cópia do `{bootmgr}` apontada para o `ARCABOOT` e tirada da ordem permanente, cada passo conferido por releitura ([ADR-0017](docs/adr/0017-a-entrada-de-firmware-nasce-de-uma-copia-do-bootmgr.md)). A tela diz `Entrada criada`, com o identificador, e só então o comando arma e reinicia.
+
+Num computador que **já tem** a entrada, a tela não fala dela: quem cuida da entrada que existe é o armar, como em todo comando que arma — migra a legada `Clonezilla` (C-4) e a reaponta para o dispositivo conectado (C-6). O `--dry-run` diz que criaria, e não cria.
+
 #### É a mais barata das quatro operações
 
 A receita da sondagem **não chama programa nenhum do Clonezilla** — nem `ocs-sr`, nem `ocs-chkimg` — e nada é escrito fora do `ARCAVAULT`. O pior caso é a máquina parar num menu, que é chato e não destrói nada.
@@ -2121,7 +2133,7 @@ Cada uma custou uma execução real para existir. Elas têm identificadores no c
 | **C-1** | Desarmar a receita anterior **incondicionalmente**, como primeiro passo, sem consultar estado nenhum |
 | **C-2** | Validar a receita **antes de gravar**: sem pipe, sem aspa, sem substituição de comando, sem caractere de controle, sem não-ASCII, e cabendo no `COMMAND_LINE_SIZE` |
 | **C-3** | **Nunca confiar no retorno do `bcdedit`** — sempre conferir com `/enum` e parsear **por valor** |
-| **C-4** | Manter **uma** entrada de firmware chamada `ARCA`; não havendo, migrar a legada em vez de criar outra |
+| **C-4** | Manter **uma** entrada de firmware chamada `ARCA`; não havendo, migrar a legada em vez de criar outra. Criam entrada o `arca prepare` e o `arca sondar`, pelo mesmo código. `backup`, `restore` e `verify` recusam sem ela e mandam rodar o `sondar`; `resultado` e `status` não criam |
 | **C-5** | Boot **único** — armar e desarmar nunca alteram a ordem permanente, e releem para provar que não a alteraram |
 | **C-6** | Recusar mídia removível como alvo de entrada de boot, e orientar F12 |
 | **C-7** | Repassar os argumentos **brutos** ao relançar com elevação |
@@ -2240,6 +2252,7 @@ src/
     grub.rs         # as duas operações inversas sobre o texto do grub.cfg
     menuentry.rs    # deriva o bloco do ARCA do live-toram do próprio dispositivo
     armar.rs        # a ordem das três gravações, com releitura de cada uma
+    entrada_de_firmware.rs  # cria a entrada ARCA, para o prepare e o sondar (C-4)
     desarme.rs      # o caminho de volta ao estado inerte
     estado.rs       # o estado.json, escrito e lido à mão
     desfecho.rs     # julga o arca-fim.txt pelo selo
@@ -2429,7 +2442,7 @@ O primeiro existe porque os testes provam o que a **string** contém, e não o q
 | **Imagem** | Uma pasta no `ARCAVAULT` com o resultado de um `savedisk`. Nomeada por você, **nunca sobrescrita** | backup, snapshot, ponto de restauração |
 | **Resíduo** | Pasta de imagem **sem `MD5SUMS`** — rastro de um backup interrompido. Não é imagem, e o ARCA nunca escreve por cima de uma | imagem corrompida, imagem parcial |
 | **Computador** | Aquilo de onde uma imagem sai e para onde ela volta. Reconhecido pelo número único da placa-mãe, e não pelo nome. O nome é o que você deu a ele no `arca sondar`, e vale naquele dispositivo | máquina, PC, host |
-| **Apresentar** | Fazer um dispositivo conhecer um computador: dar-lhe um nome e guardar a sondagem em nome dele. É o que o `arca sondar` faz | registrar, cadastrar, parear |
+| **Apresentar** | Fazer um dispositivo conhecer um computador: dar-lhe um nome, criar no firmware dele a entrada de boot que falta e guardar a sondagem em nome dele. É o que o `arca sondar` faz | registrar, cadastrar, parear |
 | **Receita** | A string que o Clonezilla executa sozinho no boot desatendido, gravada no `grub.cfg` a cada operação. Um pipe dentro dela invalida a string inteira | script, comando, configuração |
 | **Job** | Uma operação armada e ainda não colhida. Existe entre o reinício e a leitura do desfecho | tarefa, execução |
 | **Operação** | O que a receita executa, e o que dá nome à pasta do desfecho: **backup**, **restauração**, **verificação** ou **sondagem** | comando, ação |

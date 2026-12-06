@@ -339,16 +339,18 @@ fn secao_do_firmware(leitura: &Leitura, dispositivo: &Dispositivo) -> String {
         saida.push_str(&linha(&format!("Entrada {}", firmware::ARCA), "nenhuma"));
         saida.push_str(&linha(&format!("Entrada {}", firmware::LEGADA), "nenhuma"));
         // Esta frase dizia "a etapa E7 cria a entrada", e a E7 chegou fazendo
-        // o contrario: ela **recusa** em vez de criar, porque criar uma
-        // entrada de firmware do zero e codigo sem original (C-4). Quem cria e
-        // o `arca prepare` da E10. Uma linha de diagnostico que promete uma
-        // saida que nao existe e pior do que uma que so descreve.
+        // o contrario: ela **recusa** em vez de criar (C-4). Depois mandou
+        // para o `arca prepare`, que apaga o disco; desde a WPC-664 manda para
+        // o `arca sondar`, que cria a entrada sem apagar nada — o caso comum
+        // desta linha e um dispositivo pronto num computador que nunca o viu.
+        // Uma linha de diagnostico que promete uma saida que nao existe e pior
+        // do que uma que so descreve.
         saida.push_str(&format!(
             "  Nao ha por onde bootar no dispositivo sem passar pelo F12, e `arca backup`\n\
              \x20 recusa sem uma delas — armar migra a entrada que existe, e nao cria\n\
-             \x20 entrada de boot (C-4). Quem prepara um dispositivo do zero e o\n\
-             \x20 `arca prepare`, que a etapa E10 entrega. Ha {} entrada(s) de boot no\n\
-             \x20 firmware desta maquina.\n",
+             \x20 entrada de boot (C-4). `arca sondar` cria a entrada neste computador\n\
+             \x20 sem apagar nada do dispositivo. Ha {} entrada(s) de boot no\n\
+             \x20 firmware deste computador.\n",
             leitura.entradas.len()
         ));
         return saida;

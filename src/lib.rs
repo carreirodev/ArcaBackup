@@ -22,6 +22,7 @@ pub mod desfecho;
 pub mod dispositivo;
 pub mod duplos;
 pub mod elevacao;
+pub mod entrada_de_firmware;
 pub mod erro;
 pub mod espaco;
 pub mod estado;

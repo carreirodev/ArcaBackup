@@ -98,6 +98,19 @@ impl Dispositivo {
         }
     }
 
+    /// A letra do `ARCABOOT`, que e para onde a entrada de firmware aponta.
+    ///
+    /// O `armar` e o `sondar` a procuravam cada um do seu jeito, com o mesmo
+    /// texto (WPC-664).
+    pub fn letra_do_boot(&self) -> Resultado<char> {
+        match &self.boot {
+            Some(volume) => volume
+                .letra
+                .ok_or(Erro::VolumeSemLetra { rotulo: ARCABOOT }),
+            None => Err(Erro::ParticaoAusente { rotulo: ARCABOOT }),
+        }
+    }
+
     /// O caminho do `estado.json`, quando ha `ARCABOOT` para conte-lo.
     pub fn caminho_do_estado(&self) -> Resultado<PathBuf> {
         Ok(self.raiz_do_boot()?.join(ESTADO_DO_JOB))

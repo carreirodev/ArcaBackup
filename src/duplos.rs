@@ -143,7 +143,45 @@ pub struct FirmwareDeMentira {
     /// nao existe, que e o comportamento medido na E4.
     fwbootmgr: Option<RefCell<Fwbootmgr>>,
 
+    /// A entrada que um `/copy {bootmgr}` cria, **modelada** (WPC-664).
+    ///
+    /// Até a WPC-664 o duplo respondia ao `/copy` com texto vazio, e nenhum
+    /// teste com duplos passava pela criação: ela só rodava no teste de
+    /// hardware da E10. Com o `arca sondar` criando a entrada num computador
+    /// novo, a criação virou caminho comum, e o duplo passou a fazer o que o
+    /// `bcdedit` faz — ver [`FirmwareDeMentira::copiando_o_bootmgr_para`].
+    copia: Option<RefCell<EntradaCopiada>>,
+
     pub executados: RefCell<Vec<Vec<String>>>,
+}
+
+/// A entrada que o `/copy {bootmgr}` cria, com os três campos que a criação
+/// escreve e relê.
+#[derive(Debug, Clone)]
+struct EntradaCopiada {
+    identificador: String,
+
+    /// Se o `/copy` já aconteceu. Antes dele a entrada não existe, e o
+    /// `/enum` não a mostra.
+    criada: bool,
+
+    device: String,
+    path: String,
+    descricao: String,
+}
+
+/// Um bloco de entrada de boot como o `bcdedit` desta máquina o escreve, só
+/// com os campos que o ARCA lê: identificador, `device`, `path` e
+/// `description`.
+pub fn bloco_de_entrada(identificador: &str, descricao: &str, device: &str, path: &str) -> String {
+    format!(
+        "\r\nGerenciador de Inicialização do Windows\r\n\
+         ---------------------------------------\r\n\
+         identificador           {identificador}\r\n\
+         device                  {device}\r\n\
+         path                    {path}\r\n\
+         description             {descricao}\r\n"
+    )
 }
 
 /// O estado do `{fwbootmgr}` que o duplo modela.
@@ -229,6 +267,85 @@ impl FirmwareDeMentira {
         self
     }
 
+    /// Ensina o `/copy {bootmgr} /d <nome>` a criar uma entrada com este
+    /// `identificador`, como o `bcdedit` medido em 23/08/2026 faz:
+    ///
+    /// - a resposta traz o identificador entre chaves, que é por onde o ARCA o
+    ///   acha (`entrada_de_firmware`);
+    /// - a entrada nasce copiada do `{bootmgr}` da captura desta máquina —
+    ///   `device` e `path` do Windows — com a descrição pedida;
+    /// - e **entra sozinha no fim da ordem permanente**, se ela estiver
+    ///   modelada. É o achado da medição, e o que C-5 manda desfazer.
+    ///
+    /// Depois do `/copy`, os `/set` dessa entrada mudam os campos dela, o
+    /// `/enum firmware` a lista depois das outras, e o `/enum <identificador>`
+    /// a devolve sozinha.
+    pub fn copiando_o_bootmgr_para(mut self, identificador: &str) -> FirmwareDeMentira {
+        self.copia = Some(RefCell::new(EntradaCopiada {
+            identificador: identificador.to_string(),
+            criada: false,
+            device: r"partition=\Device\HarddiskVolume1".to_string(),
+            path: r"\EFI\Microsoft\Boot\bootmgfw.efi".to_string(),
+            descricao: String::new(),
+        }));
+        self
+    }
+
+    /// Aplica à entrada copiada o que o `bcdedit` faria. `None` quando a
+    /// escrita não é sobre ela.
+    fn aplicar_a_copia(&self, argumentos: &[&str]) -> Option<String> {
+        let copia = self.copia.as_ref()?;
+        match argumentos {
+            ["/copy", "{bootmgr}", "/d", descricao] => {
+                let identificador = {
+                    let mut copia = copia.borrow_mut();
+                    copia.criada = true;
+                    copia.descricao = descricao.to_string();
+                    copia.identificador.clone()
+                };
+                if let Some(modelo) = &self.fwbootmgr {
+                    modelo
+                        .borrow_mut()
+                        .ordem_permanente
+                        .push(identificador.clone());
+                }
+                Some(format!(
+                    "A entrada foi copiada com sucesso para {identificador}."
+                ))
+            }
+            ["/set", alvo, campo, valor] => {
+                let mut copia = copia.borrow_mut();
+                if !copia.criada || !copia.identificador.eq_ignore_ascii_case(alvo) {
+                    return None;
+                }
+                match *campo {
+                    "device" => copia.device = valor.to_string(),
+                    "path" => copia.path = valor.to_string(),
+                    "description" => copia.descricao = valor.to_string(),
+                    _ => return None,
+                }
+                Some("A operação foi concluída com êxito.".to_string())
+            }
+            _ => None,
+        }
+    }
+
+    /// O bloco da entrada copiada, se o `/copy` já aconteceu.
+    fn bloco_da_copia(&self) -> Option<(String, String)> {
+        let copia = self.copia.as_ref()?.borrow();
+        copia.criada.then(|| {
+            (
+                copia.identificador.clone(),
+                bloco_de_entrada(
+                    &copia.identificador,
+                    &copia.descricao,
+                    &copia.device,
+                    &copia.path,
+                ),
+            )
+        })
+    }
+
     fn ja_escreveu(&self) -> bool {
         !self.executados.borrow().is_empty()
     }
@@ -305,6 +422,22 @@ impl FirmwareDeMentira {
                 modelo.ordem_permanente.insert(0, identificador.to_string());
                 Some(true)
             }
+            // Medido a mão em 23/08/2026, com a entrada recém-copiada: sai da
+            // ordem, `exit 0`, e a segunda passada não muda nada — sai com
+            // código 0 também.
+            [
+                "/set",
+                "{fwbootmgr}",
+                "displayorder",
+                identificador,
+                "/remove",
+            ] => {
+                modelo
+                    .borrow_mut()
+                    .ordem_permanente
+                    .retain(|id| !id.eq_ignore_ascii_case(identificador));
+                Some(true)
+            }
             // Escrita em outro alvo — a descricao de C-4, o `device` de C-6.
             // O modelo so conhece o `{fwbootmgr}`.
             _ => None,
@@ -344,6 +477,10 @@ impl Firmware for FirmwareDeMentira {
             return Err(clonar_a_recusa(recusa));
         }
 
+        if let Some(resposta) = self.aplicar_a_copia(argumentos) {
+            return Ok(resposta);
+        }
+
         if let Some(deu_certo) = self.aplicar_ao_modelo(argumentos) {
             if deu_certo {
                 return Ok("A operação foi concluída com êxito.".to_string());
@@ -364,6 +501,18 @@ impl Firmware for FirmwareDeMentira {
 impl FirmwareDeMentira {
     /// O texto que o `/enum <alvo>` responde, antes de qualquer recusa.
     fn o_que_o_enum_responde(&self, alvo: &str) -> String {
+        // A entrada copiada responde por si mesma no `/enum {guid}`, e entra
+        // no fim do `/enum firmware`, depois das que o teste deu.
+        match self.bloco_da_copia() {
+            Some((identificador, bloco)) if identificador.eq_ignore_ascii_case(alvo) => bloco,
+            Some((_, bloco)) if alvo == "firmware" => {
+                self.o_que_o_enum_responde_sem_a_copia(alvo) + &bloco
+            }
+            _ => self.o_que_o_enum_responde_sem_a_copia(alvo),
+        }
+    }
+
+    fn o_que_o_enum_responde_sem_a_copia(&self, alvo: &str) -> String {
         // **Os dois alvos nao respondem a mesma coisa, e o duplo os tratava
         // como se respondessem.** Medido em 23/08/2026, rodando o comando de
         // verdade: `/enum {fwbootmgr}` devolve o bloco do gerenciador
