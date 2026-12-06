@@ -1980,7 +1980,7 @@ Nenhuma das fontes entregou o pacote, e cada linha diz o que uma delas respondeu
 Há dois caminhos:
 
 1. **Rode o mesmo comando de novo.** O que já veio fica no `.parcial`, em `%LOCALAPPDATA%\ARCA\`, e a próxima tentativa continua de onde parou, em vez de começar do zero.
-2. **Baixe pelo navegador** a URL que a mensagem dá — a da primeira fonte — e passe o arquivo com `--iso`. O SHA256 é conferido do mesmo jeito, e o arquivo que passa fica guardado neste PC: ele é copiado para o pacote guardado, e o próximo `arca prepare` sem `--iso` não baixa (PR-2). A cópia manual acontece uma vez por PC, e não a cada preparo ([Instalar sem rede](#instalar-sem-rede)).
+2. **Baixe pelo navegador** a URL que a mensagem dá — a do SourceForge, que serve a versão fixada mesmo depois de sair a seguinte — e passe o arquivo com `--iso`. O SHA256 é conferido do mesmo jeito, e o arquivo que passa fica guardado neste PC: ele é copiado para o pacote guardado, e o próximo `arca prepare` sem `--iso` não baixa (PR-2). A cópia manual acontece uma vez por PC, e não a cada preparo ([Instalar sem rede](#instalar-sem-rede)).
 
 ### `nao deu para guardar o pacote em ...`
 
