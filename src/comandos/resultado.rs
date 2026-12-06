@@ -645,11 +645,33 @@ fn conselho(colheita: &Colheita) -> String {
              \x20 nao a apaga (B-10) — apague a mao depois de olhar.\n",
             nome_da_pasta(colheita)
         ),
+        // **A terceira causa veio do marco da WPC-658, e o `arca status` nao a
+        // via.** Em 06/12/2026 dois dispositivos armaram com a releitura de C-6
+        // limpa — entrada apontada para o ARCABOOT, `bootsequence` marcado — e
+        // o computador voltou direto para o Windows em 24 s. Um boot pelo F8
+        // consertou. O teste da tarde derrubou a suspeita de que fosse a ordem
+        // permanente: sem a entrada "UEFI OS" no `displayorder`, o boot unico
+        // rodou do mesmo jeito. O que o F8 muda e estado do firmware que o
+        // `bcdedit` nao mostra, e por isso o ARCA nao confere antes de reiniciar:
+        // so diz a saida aqui, onde ela e util. Texto aprovado palavra por
+        // palavra no WPC-661.
         Encontrado::SemArquivo => concat!(
-            "\n  O BOOT NAO ACONTECEU, ou o Clonezilla abriu o menu em vez de executar a\n",
-            "  receita (C-12). As duas causas deixam o mesmo rastro, que e nenhum.\n",
-            "  O dispositivo ja foi desarmado acima. Antes de tentar de novo, confira\n",
-            "  com `arca status` para onde a entrada de firmware aponta.\n"
+            "\n  O CLONEZILLA NAO RODOU: nao ha `arca-fim.txt` (C-12).\n",
+            "  Tres causas deixam este mesmo rastro, que e nenhum:\n",
+            "    - a maquina voltou direto para o Windows: o firmware\n",
+            "      ignorou o boot unico, mesmo com a entrada conferida;\n",
+            "    - o Clonezilla abriu o menu em vez de executar a receita;\n",
+            "    - o boot nao aconteceu.\n",
+            "  O dispositivo ja foi desarmado acima.\n",
+            "\n",
+            "  Se a maquina voltou direto para o Windows, faca um boot\n",
+            "  pelo dispositivo uma vez, a mao: reinicie, aperte a tecla\n",
+            "  do menu de boot (F8, F11 ou F12, conforme a placa), escolha\n",
+            "  o dispositivo, espere o menu do Clonezilla e desligue.\n",
+            "  Depois arme de novo.\n",
+            "\n",
+            "  Nos outros casos, confira com `arca status` para onde a\n",
+            "  entrada de firmware aponta antes de tentar de novo.\n"
         )
         .to_string(),
         Encontrado::NaoDeuParaLer { .. } => concat!(
@@ -1745,15 +1767,49 @@ mod testes {
     }
 
     #[test]
-    fn sem_arca_fim_a_saida_nomeia_as_duas_causas() {
-        // C-12: ausencia de desfecho e falha, nunca silencio, e as duas causas
-        // possiveis sao nomeadas.
+    fn sem_arca_fim_a_saida_nomeia_as_tres_causas_e_o_boot_pelo_menu() {
+        // C-12: ausencia de desfecho e falha, nunca silencio. O texto e o que
+        // o usuario aprovou palavra por palavra em 06/12/2026 (WPC-661), e por
+        // isso o teste compara o bloco inteiro: uma frase reescrita aqui deixa
+        // de ser o texto aprovado, e tem de voltar a ele pelo issue.
+        const TEXTO_APROVADO: &str = concat!(
+            "\n  O CLONEZILLA NAO RODOU: nao ha `arca-fim.txt` (C-12).\n",
+            "  Tres causas deixam este mesmo rastro, que e nenhum:\n",
+            "    - a maquina voltou direto para o Windows: o firmware\n",
+            "      ignorou o boot unico, mesmo com a entrada conferida;\n",
+            "    - o Clonezilla abriu o menu em vez de executar a receita;\n",
+            "    - o boot nao aconteceu.\n",
+            "  O dispositivo ja foi desarmado acima.\n",
+            "\n",
+            "  Se a maquina voltou direto para o Windows, faca um boot\n",
+            "  pelo dispositivo uma vez, a mao: reinicie, aperte a tecla\n",
+            "  do menu de boot (F8, F11 ou F12, conforme a placa), escolha\n",
+            "  o dispositivo, espere o menu do Clonezilla e desligue.\n",
+            "  Depois arme de novo.\n",
+            "\n",
+            "  Nos outros casos, confira com `arca status` para onde a\n",
+            "  entrada de firmware aponta antes de tentar de novo.\n",
+        );
         let saida = colher(Encontrado::SemArquivo, None);
 
-        assert!(saida.contains("O BOOT NAO ACONTECEU"), "{saida}");
-        assert!(saida.contains("abriu o menu"), "{saida}");
+        assert!(saida.contains(TEXTO_APROVADO), "{saida}");
         assert!(saida.contains("Job"), "{saida}");
         assert!(saida.contains("encerrado"), "{saida}");
+    }
+
+    #[test]
+    fn com_arca_fim_o_boot_pelo_menu_nao_aparece() {
+        // O conselho do F8 so cabe quando nada rodou. Num desfecho lido, ele
+        // mandaria a pessoa refazer um boot que funcionou.
+        for desfecho in [
+            Encontrado::Arquivo(Julgamento::Concluida),
+            Encontrado::Arquivo(Julgamento::Falhou),
+            Encontrado::Arquivo(Julgamento::Truncado),
+        ] {
+            let saida = colher(desfecho, Some(Veredito::Aprovada));
+            assert!(!saida.contains("menu de boot"), "{saida}");
+            assert!(!saida.contains("NAO RODOU"), "{saida}");
+        }
     }
 
     #[test]

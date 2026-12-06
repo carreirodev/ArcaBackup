@@ -1358,3 +1358,27 @@ versão fixada seja a que boota nesta mesa.
 **O que ela ainda não prova: que o dispositivo boota.** O `grub.cfg` é o que
 o firmware vai ler, e quem diz se o Clonezilla sobe com ele são os passos
 seguintes do marco.
+
+## O teste da ordem de boot (WPC-661, 06/12/2026)
+
+De manhã, dois dispositivos armaram com a releitura de C-6 limpa, e o computador
+voltou direto para o Windows. A suspeita era a ordem permanente: um boot pelo
+F8 tinha posto a entrada "UEFI OS" no `displayorder`, e tudo passou a bootar
+depois disso. À tarde, com o SanDisk SDSSDE10 conectado, a entrada foi tirada
+da ordem com `bcdedit /set {fwbootmgr} displayorder {b6d56a37-…} /remove`, a
+releitura mostrou só o `{bootmgr}`, e o `arca sondar` rodou o Clonezilla do
+mesmo jeito.
+
+`bcdedit /enum firmware` numa sessão elevada, redirecionado para arquivo pelo
+usuário e convertido de CP850 para UTF-8 na gravação, e só nisso.
+
+| Arquivo | O que é | Bytes | SHA256 |
+|---|---|---|---|
+| `bcdedit-enum-firmware-2026-12-06-antes-do-teste-da-hipotese.txt` | Antes do `/remove`: `{bootmgr}` e a "UEFI OS" na ordem | 1681 | `0180fd9d…364dec67` |
+| `bcdedit-enum-firmware-2026-12-06-depois-do-teste-da-hipotese.txt` | Depois do reinício da sondagem | 1681 | `0180fd9d…364dec67` |
+
+**As duas são iguais byte a byte, e é isso que elas provam.** O `/remove`
+aconteceu entre elas e foi conferido na tela, mas não foi capturado: o
+firmware recolocou a "UEFI OS" no mesmo lugar durante o boot. Então a ordem de
+boot que o Windows lê não explica a falha da manhã, e uma conferência dela
+antes de reiniciar recusaria um boot que funciona.

@@ -1008,7 +1008,7 @@ São independentes: **um backup pode terminar e a imagem ser reprovada.** Mostra
 | Selo bate, sem `ARCA_FIM` | Truncado — desligamento no meio | Falha; a pasta é resíduo |
 | Selo não bate | **Job fantasma** | Ignora o arquivo e avisa |
 | Sem linha de selo, selo repetido, ou sem marcador de desfecho | Não é desfecho de job nenhum do ARCA | Recusa nomeando qual dos três. **Nunca diz "o selo não bate": não há selo a bater** |
-| Sem `arca-fim.txt`, com job pendente | O boot não aconteceu, **ou** o Clonezilla abriu menu | Falha, **nomeando as duas causas** |
+| Sem `arca-fim.txt`, com job pendente | O firmware ignorou o boot único e voltou ao Windows, **ou** o boot não aconteceu, **ou** o Clonezilla abriu menu | Falha, **nomeando as três causas** e o boot à mão pelo menu do firmware (WPC-661) |
 | `arca-fim.txt` presente e ilegível | "Não consegui olhar" | **Não encerra o job** — a linha diz `CONTINUA PENDENTE` |
 
 **Nenhuma linha desta tabela é silêncio.** Ausência de desfecho é falha, nunca "deu certo".
@@ -1892,12 +1892,13 @@ arca desarmar
 ### O boot não aconteceu: `arca resultado` diz que não há desfecho
 
 ```
-Sem `arca-fim.txt`, com job pendente: o boot nao aconteceu, ou o Clonezilla
-abriu menu
+O CLONEZILLA NAO RODOU: nao ha `arca-fim.txt` (C-12).
+Tres causas deixam este mesmo rastro, que e nenhum:
 ```
 
-**São as duas causas, e o ARCA não escolhe uma.** O que investigar:
+**São três causas, e o ARCA não escolhe uma.** O que investigar:
 
+- O computador voltou direto para o Windows, no tempo de um reinício normal? O firmware ignorou o boot único, mesmo com a entrada conferida. Aconteceu em 06/12/2026 com dois dispositivos, e o `arca status` não mostrava nada de errado. Faça um boot pelo dispositivo uma vez, à mão, pelo menu de boot do firmware (F8, F11 ou F12, conforme a placa): espere o menu do Clonezilla, desligue e arme de novo. Mexer na ordem de boot não reproduziu o problema, e por isso o ARCA não tem o que conferir antes de reiniciar (WPC-661).
 - O SSD estava conectado no momento do reinício?
 - A entrada de firmware ainda aponta para o `ARCABOOT` deste dispositivo? (`arca status`)
 - O `grub.cfg` do dispositivo ainda tem a receita? Se o Clonezilla abriu o menu e alguém desligou a máquina, o dispositivo continua armado.

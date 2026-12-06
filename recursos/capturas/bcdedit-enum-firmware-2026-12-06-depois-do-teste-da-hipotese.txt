@@ -1,0 +1,43 @@
+
+Gerenciador de Inicialização de Firmware
+----------------------------------------
+identificador           {fwbootmgr}
+displayorder            {bootmgr}
+                        {b6d56a37-f189-11f1-b895-806e6f6e6963}
+timeout                 1
+
+Gerenciador de Inicialização do Windows
+---------------------------------------
+identificador           {0d3122bf-eb18-11f1-9025-e02332dbc80d}
+device                  partition=E:
+path                    \EFI\boot\bootx64.efi
+description             ARCA
+locale                  pt-BR
+inherit                 {globalsettings}
+default                 {0d3122bc-eb18-11f1-9025-e02332dbc80d}
+resumeobject            {0d3122bb-eb18-11f1-9025-e02332dbc80d}
+displayorder            {0d3122bc-eb18-11f1-9025-e02332dbc80d}
+toolsdisplayorder       {memdiag}
+timeout                 30
+
+Gerenciador de Inicialização do Windows
+---------------------------------------
+identificador           {bootmgr}
+device                  partition=\Device\HarddiskVolume1
+path                    \EFI\Microsoft\Boot\bootmgfw.efi
+description             Windows Boot Manager
+locale                  pt-BR
+inherit                 {globalsettings}
+flightsigning           Yes
+default                 {current}
+resumeobject            {0d3122c0-eb18-11f1-9025-e02332dbc80d}
+displayorder            {current}
+toolsdisplayorder       {memdiag}
+timeout                 30
+
+Aplicativo de Firmware (101fffff)
+---------------------------------
+identificador           {b6d56a37-f189-11f1-b895-806e6f6e6963}
+device                  partition=E:
+path                    \EFI\BOOT\BOOTX64.EFI
+description             UEFI OS
