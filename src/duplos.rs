@@ -1002,6 +1002,31 @@ pub fn placa_do_wpc() -> crate::computador::NumeroDaPlaca {
         .expect("a placa dos duplos tem a forma de um UUID")
 }
 
+/// O `computador.txt` do `WPC` num `ARCAVAULT` em `E:`: com ele, o dispositivo
+/// dos duplos conhece o computador padrao de [`SistemaDeMentira`].
+///
+/// Desde a WPC-665 quem arma recusa o computador nao apresentado, e toda
+/// bancada que chega a armar precisa deste arquivo — e da entrada `ARCA` no
+/// firmware, que a captura desta mesa ja traz.
+pub const NOME_DO_WPC_NO_DISPOSITIVO: &str =
+    r"E:\ARCA-LOGS\sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732\computador.txt";
+
+/// A captura do `bcdedit /enum firmware` desta mesa **sem** o bloco da entrada
+/// `ARCA`: o `{fwbootmgr}` e o `{bootmgr}`, e mais nada — um computador que
+/// nunca viu o dispositivo.
+///
+/// Recortada da captura, e nao escrita a mao: o resto do texto continua sendo
+/// o que o `bcdedit` desta maquina escreveu.
+pub fn firmware_sem_a_entrada() -> String {
+    let captura = include_str!("../recursos/capturas/bcdedit-enum-firmware-pt.txt");
+    let inicio_da_arca = captura
+        .rfind("\r\nGerenciador de Inicialização do Windows")
+        .expect("a captura tem o bloco da entrada ARCA por ultimo");
+    let sem = captura[..inicio_da_arca].to_string();
+    assert!(!sem.contains("ARCA"), "{sem}");
+    sem
+}
+
 /// Um sistema de mentira: responde o que lhe ensinaram sobre a Inicializacao
 /// Rapida e sobre o `chkdsk`.
 ///

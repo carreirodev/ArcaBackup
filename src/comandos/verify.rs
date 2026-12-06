@@ -98,7 +98,7 @@ pub fn executar(contexto: &Contexto, nome_bruto: &str, completo: bool) -> Result
     let pasta = achar(&pastas, &nome).map_err(Erro::VerificacaoRecusada)?;
 
     if completo {
-        return armada(contexto, &dispositivo, &nome, pasta);
+        return armada(contexto, &dispositivo, &nome, pasta, &raiz_do_vault);
     }
     aqui_mesmo(contexto, &dispositivo, &nome, pasta, &raiz_do_vault)
 }
@@ -384,6 +384,7 @@ fn armada(
     dispositivo: &Dispositivo,
     nome: &Nome,
     pasta: &Pasta,
+    raiz_do_vault: &Path,
 ) -> Resultado<()> {
     let caminho_do_grub = dispositivo.caminho_do_grub()?;
 
@@ -392,6 +393,9 @@ fn armada(
     // `arca restore` — uma falha depois dele subiria antes do cabecalho, e a
     // noticia do desarme se perderia. A E11 nasceu sem ela (WPC-53).
     let discos = contexto.discos.discos_fisicos()?;
+    // Pelo mesmo motivo, e tambem so aqui: V-1 nao arma, e nao exige o
+    // computador apresentado (WPC-665).
+    let do_windows = contexto.sistema.computador()?;
 
     // C-1, incondicionalmente e como primeiro passo — este comando arma.
     let desarme = if contexto.dry_run {
@@ -454,6 +458,16 @@ fn armada(
     // imagem para ouvir um nao que o WMI ja sabia dar. Ver
     // [`crate::prevoo::julgar_o_dispositivo`] para os dois furos.
     crate::prevoo::julgar_o_dispositivo(dispositivo, &discos).map_err(Erro::PreVooRecusou)?;
+
+    // O computador nao apresentado, tambem antes da confirmacao e tambem no
+    // ensaio (WPC-665). A imagem pode ser de outro computador — conferir nao
+    // nomeia disco (ADR-0030) —, mas o boot unico e deste.
+    crate::computador::exigir_que_esteja_apresentado(
+        &do_windows,
+        contexto.arquivos,
+        contexto.firmware,
+        raiz_do_vault,
+    )?;
 
     if contexto.dry_run {
         print!("{}", ensaio_da_receita(nome)?);
@@ -560,7 +574,8 @@ mod testes {
     use crate::adaptadores::RelogioDoSistema;
     use crate::duplos::{
         ArquivosEmMemoria, ConsoleDeMentira, DiscosDeMentira, EntropiaDeMentira, FirmwareDeMentira,
-        ParticionadorDeMentira, RelogioParado, SistemaDeMentira, momento,
+        NOME_DO_WPC_NO_DISPOSITIVO, PLACA_DO_NOTE, ParticionadorDeMentira, RelogioParado,
+        SistemaDeMentira, firmware_sem_a_entrada, momento,
     };
     use crate::portas::{DiscoFisico, TipoDeMidia};
     use crate::prevoo::RecusaDoPreVoo;
@@ -815,6 +830,7 @@ mod testes {
                         &format!("{RESUMO_DO_DISK}  disk\n"),
                     )
                     .com(format!(r"E:\{IMAGEM}\disk"), "nvme0n1")
+                    .com(NOME_DO_WPC_NO_DISPOSITIVO, "WPC\n")
                     .com(r"R:\boot\grub\grub.cfg", GRUB_INERTE),
                 discos: DiscosDeMentira::com_dispositivo().com_discos(discos),
                 firmware: FirmwareDeMentira::novo()
@@ -1029,5 +1045,66 @@ mod testes {
         executar(&bancada.contexto(), IMAGEM, false).expect("V-1 aprova");
 
         assert_eq!(bancada.discos.consultas_aos_discos.get(), 0);
+    }
+
+    // ──────────── o computador nao apresentado (WPC-665) ────────────
+
+    impl Bancada {
+        /// A mesma bancada no `NOTE-TRABALHO`, que o dispositivo nao conhece.
+        fn no_note(mut self) -> Bancada {
+            self.sistema = SistemaDeMentira::novo()
+                .no_computador(PLACA_DO_NOTE, "NOTE-TRABALHO")
+                .com_resumo(&format!(r"E:\{IMAGEM}\disk"), RESUMO_DO_DISK);
+            self
+        }
+    }
+
+    #[test]
+    fn o_completo_recusa_o_computador_que_o_dispositivo_nao_conhece() {
+        // A imagem pode ser de qualquer computador (ADR-0030), mas o boot
+        // unico e o deste — e o firmware dele nunca foi apresentado.
+        let bancada = Bancada::com_discos(crate::duplos::discos_desta_mesa()).no_note();
+
+        let erro = executar(&bancada.contexto(), IMAGEM, true).unwrap_err();
+
+        assert!(
+            matches!(
+                erro,
+                Erro::PreVooRecusou(RecusaDoPreVoo::ComputadorNaoApresentado { .. })
+            ),
+            "veio {erro}"
+        );
+        assert!(erro.to_string().contains("arca sondar"), "{erro}");
+        bancada.nada_foi_armado();
+    }
+
+    #[test]
+    fn o_completo_recusa_o_computador_conhecido_sem_a_entrada_arca() {
+        let mut bancada = Bancada::com_discos(crate::duplos::discos_desta_mesa());
+        bancada.firmware = FirmwareDeMentira::novo()
+            .respondendo("firmware", &firmware_sem_a_entrada())
+            .modelando_o_fwbootmgr(&["{bootmgr}"]);
+
+        let erro = executar(&bancada.contexto(), IMAGEM, true).unwrap_err();
+
+        assert!(
+            matches!(
+                &erro,
+                Erro::PreVooRecusou(RecusaDoPreVoo::SemEntradaNoFirmware { nome }) if nome == "WPC"
+            ),
+            "veio {erro}"
+        );
+        assert!(erro.to_string().contains("arca sondar"), "{erro}");
+        bancada.nada_foi_armado();
+    }
+
+    #[test]
+    fn sem_completo_o_computador_nao_apresentado_confere_do_mesmo_jeito() {
+        // V-1 nao arma, e conferir vale para a imagem de qualquer computador
+        // (ADR-0030): nem o nome do dispositivo nem o firmware entram nisso.
+        let mut bancada = Bancada::com_discos(crate::duplos::discos_desta_mesa()).no_note();
+        bancada.firmware = FirmwareDeMentira::novo();
+
+        executar(&bancada.contexto(), IMAGEM, false).expect("V-1 aprova");
     }
 }

@@ -1025,7 +1025,7 @@ pub fn executar(contexto: &Contexto, nome_pedido: Option<&str>) -> Resultado<()>
     let discos = contexto.discos.discos_fisicos()?;
     // Antes do desarme, como a consulta dos discos: e outra pergunta ao WMI,
     // e falhar depois do desarme cortaria a linha que conta que ele aconteceu.
-    let placa = crate::computador::placa_deste(contexto.sistema)?;
+    let do_windows = contexto.sistema.computador()?;
 
     // C-1, incondicionalmente e como primeiro passo. Vale a mesma licao que a
     // E7 pagou no backup: o desarmar acontece antes de qualquer recusa, e por
@@ -1059,6 +1059,15 @@ pub fn executar(contexto: &Contexto, nome_pedido: Option<&str>) -> Resultado<()>
     // versao deste comando tinha por nao as chamar.
     prevoo::julgar_o_dispositivo(&dispositivo, &discos).map_err(Erro::PreVooRecusou)?;
 
+    // O computador nao apresentado, antes da escolha da imagem — que, sem nome
+    // pedido, ja e uma pergunta (WPC-665). No ensaio tambem.
+    let placa = crate::computador::exigir_que_esteja_apresentado(
+        &do_windows,
+        contexto.arquivos,
+        contexto.firmware,
+        &raiz_do_vault,
+    )?;
+
     let oferta = Oferta::de(&pastas);
     let imagem = escolher_a_imagem(contexto, &oferta, nome_pedido)?;
 
@@ -1076,12 +1085,8 @@ pub fn executar(contexto: &Contexto, nome_pedido: Option<&str>) -> Resultado<()>
     // A lista vem de `backup::fontes_do_oraculo`, e nao de uma copia daqui: uma
     // segunda montagem deixaria o `arca backup` achando o disco por uma fonte
     // que o `arca restore` nao lê, sobre a mesma maquina e no mesmo minuto.
-    let listas = super::backup::fontes_do_oraculo(
-        contexto.arquivos,
-        &raiz_do_vault,
-        &pastas,
-        placa.as_ref(),
-    );
+    let listas =
+        super::backup::fontes_do_oraculo(contexto.arquivos, &raiz_do_vault, &pastas, &placa);
     let destino = escolher_o_destino(&discos, &dispositivo, &retrato, &listas)
         .map_err(Erro::RestauracaoRecusada)?;
 
@@ -2335,5 +2340,197 @@ Sector size (logical/physical): 512/512 bytes
                 "o aviso de {ordem:?} nao fala da janela:\n{saida}"
             );
         }
+    }
+}
+
+/// O comando inteiro, com os duplos: so o que vem antes da primeira pergunta.
+#[cfg(test)]
+mod o_computador_nao_apresentado {
+    use super::*;
+    use crate::adaptadores::RelogioDoSistema;
+    use crate::duplos::{
+        ArquivosEmMemoria, ConsoleDeMentira, DiscosDeMentira, EntropiaDeMentira, FirmwareDeMentira,
+        NOME_DO_WPC_NO_DISPOSITIVO, PLACA_DO_NOTE, ParticionadorDeMentira, RelogioParado,
+        SistemaDeMentira, firmware_sem_a_entrada,
+    };
+    use crate::prevoo::RecusaDoPreVoo;
+    use crate::registro::Registro;
+
+    const GRUB_INERTE: &str = include_str!("../../recursos/capturas/grub-inerte-arcaboot.cfg");
+    const FIRMWARE_PT: &str = include_str!("../../recursos/capturas/bcdedit-enum-firmware-pt.txt");
+
+    struct Bancada {
+        arquivos: ArquivosEmMemoria,
+        discos: DiscosDeMentira,
+        firmware: FirmwareDeMentira,
+        relogio: RelogioParado,
+        sistema: SistemaDeMentira,
+        entropia: EntropiaDeMentira,
+        console: ConsoleDeMentira,
+        particionador: ParticionadorDeMentira,
+        registro: Registro,
+    }
+
+    impl Bancada {
+        /// O `WPC`, que o dispositivo conhece, com a entrada `ARCA` no
+        /// firmware, uma imagem a oferecer e alguem que escolhe a imagem 9 —
+        /// que nao existe. A escolha e a primeira pergunta do comando, e e o
+        /// contador dela que diz se a recusa veio antes.
+        fn no_wpc() -> Bancada {
+            Bancada {
+                arquivos: ArquivosEmMemoria::novo()
+                    .com(NOME_DO_WPC_NO_DISPOSITIVO, "WPC\n")
+                    .com(r"E:\2026-08-22_Apps\MD5SUMS", "abc")
+                    .com(r"R:\boot\grub\grub.cfg", GRUB_INERTE),
+                discos: DiscosDeMentira::com_dispositivo()
+                    .com_discos(crate::duplos::discos_desta_mesa()),
+                firmware: FirmwareDeMentira::novo()
+                    .respondendo("firmware", FIRMWARE_PT)
+                    .modelando_o_fwbootmgr(&["{bootmgr}"]),
+                relogio: RelogioParado::em("2026-12-06T10:30:00"),
+                sistema: SistemaDeMentira::novo(),
+                entropia: EntropiaDeMentira::com(&[0xa3, 0xf1, 0xc9, 0xe0, 0x7b, 0x2d, 0x48, 0x56]),
+                console: ConsoleDeMentira::respondendo(&["9"]),
+                particionador: ParticionadorDeMentira::desta_mesa(),
+                registro: Registro::em(
+                    std::env::temp_dir().join(format!(
+                        "arca-restore-{}-{:?}",
+                        std::process::id(),
+                        std::thread::current().id()
+                    )),
+                    Box::new(RelogioDoSistema),
+                ),
+            }
+        }
+
+        /// O `NOTE-TRABALHO`, que o dispositivo nao conhece.
+        fn no_note() -> Bancada {
+            let mut bancada = Bancada::no_wpc();
+            bancada.sistema =
+                SistemaDeMentira::novo().no_computador(PLACA_DO_NOTE, "NOTE-TRABALHO");
+            bancada
+        }
+
+        fn contexto(&self, dry_run: bool) -> Contexto<'_> {
+            Contexto {
+                dry_run,
+                registro: &self.registro,
+                firmware: &self.firmware,
+                discos: &self.discos,
+                arquivos: &self.arquivos,
+                relogio: &self.relogio,
+                sistema: &self.sistema,
+                entropia: &self.entropia,
+                console: &self.console,
+                particionador: &self.particionador,
+            }
+        }
+
+        /// Nenhuma pergunta feita, e nada armado. O desarmar de C-1 escreve no
+        /// firmware e tem de escrever; o que nao pode e uma escrita que arme.
+        fn recusou_antes_de_perguntar(&self) {
+            assert_eq!(
+                self.console.lidas.get(),
+                0,
+                "perguntou antes de saber que ia recusar"
+            );
+            assert!(
+                self.arquivos.conteudo_de(r"R:\arca\estado.json").is_none(),
+                "gravou estado de job"
+            );
+            assert_eq!(
+                self.arquivos
+                    .conteudo_de(r"R:\boot\grub\grub.cfg")
+                    .as_deref(),
+                Some(GRUB_INERTE),
+                "armou o grub.cfg"
+            );
+            let escritas = self.firmware.executados();
+            assert!(
+                escritas.iter().all(
+                    |argumentos| argumentos.first().map(String::as_str) == Some("/deletevalue")
+                ),
+                "escreveu no firmware alem do desarmar de C-1: {escritas:?}"
+            );
+            assert_eq!(self.sistema.reinicios(), 0);
+        }
+    }
+
+    impl Drop for Bancada {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(self.registro.caminho().parent().unwrap());
+        }
+    }
+
+    #[test]
+    fn o_computador_que_o_dispositivo_nao_conhece_e_recusado_antes_da_escolha() {
+        // Sem nome pedido, a primeira pergunta e qual imagem — e a recusa vem
+        // antes dela (WPC-665).
+        let bancada = Bancada::no_note();
+
+        let erro = executar(&bancada.contexto(false), None).unwrap_err();
+
+        assert!(
+            matches!(
+                &erro,
+                Erro::PreVooRecusou(RecusaDoPreVoo::ComputadorNaoApresentado { nome_no_windows })
+                    if nome_no_windows == "NOTE-TRABALHO"
+            ),
+            "veio {erro}"
+        );
+        assert!(erro.to_string().contains("arca sondar"), "{erro}");
+        bancada.recusou_antes_de_perguntar();
+    }
+
+    #[test]
+    fn o_computador_conhecido_sem_a_entrada_arca_e_recusado_antes_da_escolha() {
+        let mut bancada = Bancada::no_wpc();
+        bancada.firmware = FirmwareDeMentira::novo()
+            .respondendo("firmware", &firmware_sem_a_entrada())
+            .modelando_o_fwbootmgr(&["{bootmgr}"]);
+
+        let erro = executar(&bancada.contexto(false), None).unwrap_err();
+
+        assert!(
+            matches!(
+                &erro,
+                Erro::PreVooRecusou(RecusaDoPreVoo::SemEntradaNoFirmware { nome }) if nome == "WPC"
+            ),
+            "veio {erro}"
+        );
+        assert!(erro.to_string().contains("arca sondar"), "{erro}");
+        bancada.recusou_antes_de_perguntar();
+    }
+
+    #[test]
+    fn o_ensaio_tambem_recusa_o_computador_nao_apresentado() {
+        let bancada = Bancada::no_note();
+
+        assert!(matches!(
+            executar(&bancada.contexto(true), Some("2026-08-22_Apps")).unwrap_err(),
+            Erro::PreVooRecusou(RecusaDoPreVoo::ComputadorNaoApresentado { .. })
+        ));
+        assert!(
+            bancada.firmware.executados().is_empty(),
+            "o ensaio desarmou"
+        );
+    }
+
+    #[test]
+    fn o_computador_apresentado_chega_a_pergunta() {
+        // O controle das recusas acima: sem ele, um comando que recusasse
+        // todo computador passaria nelas.
+        let bancada = Bancada::no_wpc();
+
+        let erro = executar(&bancada.contexto(false), None).unwrap_err();
+
+        assert!(
+            matches!(
+                erro,
+                Erro::RestauracaoRecusada(RecusaDaRestauracao::EscolhaInvalida { .. })
+            ),
+            "veio {erro}"
+        );
+        assert_eq!(bancada.console.lidas.get(), 1);
     }
 }

@@ -93,7 +93,9 @@ pub fn executar(contexto: &Contexto, nome_bruto: &str) -> Resultado<()> {
     // prova de que os dois rotulos estao no mesmo dispositivo fisico (C-10).
     let discos = contexto.discos.discos_fisicos()?;
     let origem = disco_de_origem(&discos, &dispositivo)?;
-    let placa = crate::computador::placa_deste(contexto.sistema)?;
+    // Outra consulta ao WMI, e antes do desarme pelo mesmo motivo: falhar
+    // depois dele cortaria a linha que conta que ele aconteceu (WPC-663).
+    let do_windows = contexto.sistema.computador()?;
     let espaco = prevoo::estimar(&pastas, origem, dispositivo.vault.livre_bytes);
 
     // C-1: desarmar acontece **incondicionalmente**, como primeiro passo, sem
@@ -139,13 +141,18 @@ pub fn executar(contexto: &Contexto, nome_bruto: &str) -> Resultado<()> {
 
     prevoo::julgar(&nome, &pastas, &espaco, &dispositivo, &discos).map_err(Erro::PreVooRecusou)?;
 
-    let disco = descobrir_o_disco(
+    // O computador nao apresentado, depois das recusas que se resolvem sem
+    // reiniciar e antes do disco de origem: e a sondagem que o `arca sondar`
+    // grava que da nome ao disco, e um computador sem ela sairia daqui com o
+    // disco "por determinar" e o motivo errado (WPC-665). No ensaio tambem.
+    let placa = crate::computador::exigir_que_esteja_apresentado(
+        &do_windows,
         contexto.arquivos,
+        contexto.firmware,
         &raiz_do_vault,
-        &pastas,
-        placa.as_ref(),
-        origem,
-    );
+    )?;
+
+    let disco = descobrir_o_disco(contexto.arquivos, &raiz_do_vault, &pastas, &placa, origem);
 
     // B-5 e B-6, nesta ordem: a leitura do registro e instantanea, e o
     // `chkdsk /scan` leva dezesseis segundos nesta maquina. Quem for recusado
@@ -390,7 +397,7 @@ fn descobrir_o_disco(
     arquivos: &dyn Arquivos,
     raiz_do_vault: &Path,
     pastas: &[Pasta],
-    placa: Option<&NumeroDaPlaca>,
+    placa: &NumeroDaPlaca,
     origem: &DiscoFisico,
 ) -> DiscoDeOrigem {
     let listas = fontes_do_oraculo(arquivos, raiz_do_vault, pastas, placa);
@@ -420,12 +427,12 @@ pub fn fontes_do_oraculo(
     arquivos: &dyn Arquivos,
     raiz_do_vault: &Path,
     pastas: &[Pasta],
-    placa: Option<&NumeroDaPlaca>,
+    placa: &NumeroDaPlaca,
 ) -> Vec<blkdev::Lista> {
     // A sondagem primeiro na lista, e isso e so ordem de leitura: quem decide
     // a precedencia e [`blkdev::nome_do_disco`], que filtra por fonte em vez
     // de confiar na posicao.
-    let sondagem = placa.and_then(|placa| crate::sondagem::ler(arquivos, raiz_do_vault, placa));
+    let sondagem = crate::sondagem::ler(arquivos, raiz_do_vault, placa);
 
     let das_imagens = pastas
         .iter()
@@ -568,9 +575,11 @@ mod testes {
     use crate::adaptadores::RelogioDoSistema;
     use crate::duplos::{
         ArquivosEmMemoria, ConsoleDeMentira, DiscosDeMentira, EntropiaDeMentira, FirmwareDeMentira,
-        ParticionadorDeMentira, RelogioParado, SistemaDeMentira,
+        NOME_DO_WPC_NO_DISPOSITIVO, PLACA_DO_NOTE, ParticionadorDeMentira, RelogioParado,
+        SistemaDeMentira, firmware_sem_a_entrada,
     };
     use crate::portas::Volume;
+    use crate::prevoo::RecusaDoPreVoo;
     use crate::registro::Registro;
 
     fn dispositivo_conectado() -> Dispositivo {
@@ -868,9 +877,11 @@ mod testes {
         }
     }
 
-    /// O `ARCAVAULT` desta mesa, como o pre-voo o encontra.
+    /// O `ARCAVAULT` desta mesa, como o pre-voo o encontra: com as imagens, e
+    /// conhecendo o `WPC` (WPC-665).
     fn vault_com_as_imagens() -> ArquivosEmMemoria {
         ArquivosEmMemoria::novo()
+            .com(NOME_DO_WPC_NO_DISPOSITIVO, "WPC\n")
             .com(r"E:\2026-08-21_WindowsCompleto\MD5SUMS", "abc")
             .com(r"E:\2026-08-21_WindowsCompleto\blkdev.list", BLKDEV)
             .com(r"E:\ARCA-TESTE-03\MD5SUMS", "abc")
@@ -1051,6 +1062,7 @@ mod testes {
             DiscosDeMentira::com_dispositivo(),
             // Sem `blkdev.list`: nao ha de onde lê o nome do disco.
             ArquivosEmMemoria::novo()
+                .com(NOME_DO_WPC_NO_DISPOSITIVO, "WPC\n")
                 .com(r"E:\2026-08-21_WindowsCompleto\MD5SUMS", "abc")
                 .com(r"R:\boot\grub\grub.cfg", GRUB_INERTE),
         )
@@ -1166,7 +1178,11 @@ mod testes {
             DiscosDeMentira::com_dispositivo(),
             vault_com_as_imagens().com(r"R:\boot\grub\grub.cfg", armado),
         )
-        .com_firmware(FirmwareDeMentira::novo().respondendo("{fwbootmgr}", FWBOOTMGR_INERTE));
+        .com_firmware(
+            FirmwareDeMentira::novo()
+                .respondendo("firmware", FIRMWARE_PT)
+                .respondendo("{fwbootmgr}", FWBOOTMGR_INERTE),
+        );
 
         executar(&bancada.contexto(true), "2026-08-22_Apps").expect("o ensaio roda");
 
@@ -1198,7 +1214,8 @@ mod testes {
     #[test]
     fn o_ensaio_nao_escreve_nada_em_lugar_nenhum() {
         // "Nao toca em nada" e criterio de aceite, e nao promessa.
-        let bancada = Bancada::com(DiscosDeMentira::com_dispositivo(), vault_com_as_imagens());
+        let bancada = Bancada::com(DiscosDeMentira::com_dispositivo(), vault_com_as_imagens())
+            .com_firmware(firmware_que_obedece());
         executar(&bancada.contexto(true), "2026-08-22_Apps").expect("o ensaio roda");
 
         for caminho in [
@@ -1235,7 +1252,7 @@ mod testes {
             &arquivos,
             std::path::Path::new(r"E:\"),
             &pastas,
-            None,
+            &crate::duplos::placa_do_wpc(),
             origem,
         ) {
             DiscoDeOrigem::Descoberto(achado) => {
@@ -1256,7 +1273,13 @@ mod testes {
         let origem = disco_de_origem(&discos, &dispositivo).unwrap();
 
         assert!(matches!(
-            descobrir_o_disco(&vazio, std::path::Path::new(r"E:\"), &[], None, origem),
+            descobrir_o_disco(
+                &vazio,
+                std::path::Path::new(r"E:\"),
+                &[],
+                &crate::duplos::placa_do_wpc(),
+                origem
+            ),
             DiscoDeOrigem::PorDeterminar(_)
         ));
     }
@@ -1288,14 +1311,14 @@ mod testes {
 
         assert!(
             matches!(
-                descobrir_o_disco(&arquivos, raiz, &[], Some(&note), origem),
+                descobrir_o_disco(&arquivos, raiz, &[], &note, origem),
                 DiscoDeOrigem::PorDeterminar(_)
             ),
             "o NOTE-TRABALHO achou o disco na sondagem do WPC"
         );
 
         // O controle: no `WPC`, a mesma sondagem responde.
-        match descobrir_o_disco(&arquivos, raiz, &[], Some(&wpc), origem) {
+        match descobrir_o_disco(&arquivos, raiz, &[], &wpc, origem) {
             DiscoDeOrigem::Descoberto(achado) => {
                 assert_eq!(achado.disco.como_texto(), "nvme0n1");
             }
@@ -1303,19 +1326,123 @@ mod testes {
         }
     }
 
-    #[test]
-    fn a_placa_deste_computador_sem_numero_nao_tem_sondagem_e_nao_e_erro() {
-        // Quem recusa o computador nao apresentado e a WPC-665. Aqui a placa
-        // sem numero so fica sem sondagem propria, e o oraculo segue com as
-        // imagens.
-        let sistema = SistemaDeMentira::novo().no_computador("", "PC");
-        assert_eq!(crate::computador::placa_deste(&sistema).unwrap(), None);
+    // ──────────── o computador nao apresentado (WPC-665) ────────────
 
-        let wpc = SistemaDeMentira::novo();
-        assert_eq!(
-            crate::computador::placa_deste(&wpc).unwrap(),
-            Some(NumeroDaPlaca::novo(crate::duplos::PLACA_DO_WPC).unwrap())
+    impl Bancada {
+        /// A mesma bancada noutro computador, como o WMI o responde.
+        fn no_computador(mut self, numero_da_placa: &str, nome: &str) -> Bancada {
+            self.sistema = SistemaDeMentira::novo().no_computador(numero_da_placa, nome);
+            self
+        }
+
+        /// O que "recusou antes da confirmacao" quer dizer, uma coisa por
+        /// linha. O desarmar de C-1 escreve no firmware e tem de escrever; o
+        /// que nao pode e uma escrita que **arme**.
+        fn recusou_antes_da_confirmacao(&self) {
+            assert_eq!(
+                self.console.lidas.get(),
+                0,
+                "pediu a confirmacao antes de saber que ia recusar"
+            );
+            assert!(
+                self.arquivos.conteudo_de(r"R:\arca\estado.json").is_none(),
+                "gravou estado de job"
+            );
+            assert_eq!(
+                self.arquivos
+                    .conteudo_de(r"R:\boot\grub\grub.cfg")
+                    .as_deref(),
+                Some(GRUB_INERTE),
+                "armou o grub.cfg"
+            );
+            let escritas = self.firmware.executados();
+            assert!(
+                escritas.iter().all(
+                    |argumentos| argumentos.first().map(String::as_str) == Some("/deletevalue")
+                ),
+                "escreveu no firmware alem do desarmar de C-1: {escritas:?}"
+            );
+            assert_eq!(self.sistema.reinicios(), 0);
+        }
+    }
+
+    #[test]
+    fn o_computador_que_o_dispositivo_nao_conhece_e_recusado_antes_da_confirmacao() {
+        // O caso da WPC-657: o dispositivo preparado no `WPC` levado ao
+        // `NOTE-TRABALHO`, que tem a entrada `ARCA` de outra vida mas nunca
+        // foi apresentado a ele. Ate aqui o comando so recusava depois do nome
+        // digitado, se recusasse — e com a entrada presente, armava.
+        let bancada = bancada_completa()
+            .no_computador(PLACA_DO_NOTE, "NOTE-TRABALHO")
+            .digitando(&["2026-08-22_Apps"]);
+
+        let erro = executar(&bancada.contexto(false), "2026-08-22_Apps").unwrap_err();
+
+        assert!(
+            matches!(
+                &erro,
+                Erro::PreVooRecusou(RecusaDoPreVoo::ComputadorNaoApresentado { nome_no_windows })
+                    if nome_no_windows == "NOTE-TRABALHO"
+            ),
+            "veio {erro}"
         );
+        assert!(erro.to_string().contains("arca sondar"), "{erro}");
+        assert!(!erro.to_string().contains("arca prepare"), "{erro}");
+        bancada.recusou_antes_da_confirmacao();
+    }
+
+    #[test]
+    fn o_computador_conhecido_sem_a_entrada_arca_e_recusado_antes_da_confirmacao() {
+        // O dispositivo conhece o `WPC`, e o firmware dele perdeu a entrada —
+        // uma NVRAM zerada, uma placa atualizada. Armar recusaria do mesmo
+        // jeito, mas so depois do nome digitado (ADR-0030, amarra 1).
+        let bancada = bancada_completa()
+            .com_firmware(
+                FirmwareDeMentira::novo()
+                    .respondendo("firmware", &firmware_sem_a_entrada())
+                    .modelando_o_fwbootmgr(&["{bootmgr}"]),
+            )
+            .digitando(&["2026-08-22_Apps"]);
+
+        let erro = executar(&bancada.contexto(false), "2026-08-22_Apps").unwrap_err();
+
+        assert!(
+            matches!(
+                &erro,
+                Erro::PreVooRecusou(RecusaDoPreVoo::SemEntradaNoFirmware { nome })
+                    if nome == "WPC"
+            ),
+            "veio {erro}"
+        );
+        assert!(erro.to_string().contains("arca sondar"), "{erro}");
+        bancada.recusou_antes_da_confirmacao();
+    }
+
+    #[test]
+    fn a_placa_sem_numero_unico_e_recusada_antes_da_confirmacao() {
+        // Ela nao pode ser apresentada (ADR-0030), entao nunca estara
+        // apresentada. Ate a WPC-665 o comando seguia, com o oraculo so nas
+        // imagens.
+        let bancada = bancada_completa()
+            .no_computador("", "PC")
+            .digitando(&["2026-08-22_Apps"]);
+
+        assert!(matches!(
+            executar(&bancada.contexto(false), "2026-08-22_Apps").unwrap_err(),
+            Erro::PlacaSemNumeroUnico(_)
+        ));
+        bancada.recusou_antes_da_confirmacao();
+    }
+
+    #[test]
+    fn o_ensaio_tambem_recusa_o_computador_nao_apresentado() {
+        // O ensaio mostra o que o comando faria, e o comando recusaria.
+        let bancada = bancada_completa().no_computador(PLACA_DO_NOTE, "NOTE-TRABALHO");
+
+        assert!(matches!(
+            executar(&bancada.contexto(true), "2026-08-22_Apps").unwrap_err(),
+            Erro::PreVooRecusou(RecusaDoPreVoo::ComputadorNaoApresentado { .. })
+        ));
     }
 
     #[test]

@@ -1116,17 +1116,7 @@ mod testes {
     /// O identificador que o `/copy` do duplo devolve num computador novo.
     const GUID_NOVO: &str = "{2b7e1d44-93c0-11f1-8a12-5c879c3e0a61}";
 
-    /// A captura desta maquina **sem** o bloco da entrada `ARCA`: o
-    /// `{fwbootmgr}` e o `{bootmgr}`, e mais nada — um computador que nunca
-    /// viu o dispositivo.
-    fn firmware_sem_a_entrada() -> String {
-        let inicio_da_arca = FIRMWARE_PT
-            .rfind("\r\nGerenciador de Inicialização do Windows")
-            .expect("a captura tem o bloco da entrada ARCA por ultimo");
-        let sem = FIRMWARE_PT[..inicio_da_arca].to_string();
-        assert!(!sem.contains("ARCA"), "{sem}");
-        sem
-    }
+    use crate::duplos::firmware_sem_a_entrada;
 
     impl Bancada {
         /// A mesma bancada num computador sem entrada `ARCA`, com o `/copy`

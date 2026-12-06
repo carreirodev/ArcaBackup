@@ -898,6 +898,7 @@ O nome é julgado **antes de tocar no dispositivo**: um nome recusado não preci
    - **B-4** — cabe? O mínimo é o maior entre *maior imagem × 1,3* e *em uso × 0,45*. Entre 1× e 1,5× disso: avisa e pede confirmação.
    - **C-6** — o dispositivo é mídia removível que o `bcdedit` recusaria como alvo?
    - **C-10** — o `ARCAVAULT` e o volume de boot estão em discos físicos diferentes, como dois dispositivos meio prontos? (Mais de um dispositivo inteiro já foi recusado no passo 2.)
+   - **O computador está apresentado?** O dispositivo tem de conhecê-lo, e o firmware dele tem de ter a entrada `ARCA`. Faltando uma das duas, recusa e manda rodar `arca sondar` ([ADR-0030](docs/adr/0030-um-dispositivo-serve-a-varios-computadores.md)). A placa-mãe sem número único também é recusada aqui: ela nunca pode ser apresentada.
 6. **Lê a Inicialização Rápida** (B-5) — direto do registro, em `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Power` → `HiberbootEnabled`. Nunca do `powercfg /a`, que responde traduzido. Valor ausente é **"não se sabe"**, nunca "desativada".
 7. **Roda `chkdsk /scan`** no volume do **sistema** (B-6) — julgado pelo **código de saída**, nunca pelo texto, que vem traduzido. Leva ~16 s nesta máquina.
 8. **Descobre o disco de origem** no oráculo (§4.5).
@@ -1236,7 +1237,7 @@ Sem `--completo`, o comando **não desarma** — desarmar é obrigação dos com
 
 Os dois caminhos recusam **antes** de conferir ou armar qualquer coisa: imagem inexistente, pasta que é resíduo, ou `MD5SUMS` que não serve.
 
-O `--completo` recusa ainda, depois do desarme e **antes** da confirmação digitada, as duas coisas que todo comando que arma recusa sobre o **dispositivo**: o disco do `ARCABOOT` que o Windows classifica como mídia removível (**C-6**), e o `ARCAVAULT` e o `ARCABOOT` em discos físicos diferentes (**C-10**) — também no `--dry-run`, que não desarma mas recusa igual. Ninguém digita o nome inteiro de uma imagem para ouvir um não que o WMI já sabia dar. Sem `--completo` o comando não arma, e não faz essa consulta.
+O `--completo` recusa ainda, depois do desarme e **antes** da confirmação digitada, as duas coisas que todo comando que arma recusa sobre o **dispositivo**: o disco do `ARCABOOT` que o Windows classifica como mídia removível (**C-6**), e o `ARCAVAULT` e o `ARCABOOT` em discos físicos diferentes (**C-10**) — também no `--dry-run`, que não desarma mas recusa igual. Ninguém digita o nome inteiro de uma imagem para ouvir um não que o WMI já sabia dar. Recusa também, no mesmo momento, o computador que não foi apresentado ao dispositivo, e manda rodar `arca sondar`: a imagem pode ser de qualquer computador, mas o boot único é o deste. Sem `--completo` o comando não arma, e não faz nenhuma dessas consultas: confere a imagem em qualquer computador.
 
 ---
 
@@ -1266,6 +1267,7 @@ Um script antigo que passe a flag recebe erro de uso, e não um argumento ignora
 |---|---|---|
 | 1 | Desarma incondicionalmente e **imprime que desarmou** antes de qualquer recusa | Um job sumir em silêncio |
 | 2 | Recusa mídia removível como alvo de entrada de boot, mais de um dispositivo conectado e o dispositivo partido entre dois discos (C-6, C-10) | Armar num dispositivo errado, ou num partido entre dois |
+| 2a | Recusa o computador que não foi apresentado ao dispositivo, antes de mostrar a lista, e manda rodar `arca sondar` | Armar num computador cujos discos ninguém sondou, ou cujo firmware não tem a entrada `ARCA` |
 | 3 | Resíduo nunca ganha número na lista | Digitar um número que não se pode restaurar |
 | 4 | Confere a imagem contra o que há dentro dela — `disk`, `<disco>-gpt.sgdisk`, `blkdev.list` | Restaurar uma imagem incompleta |
 | 5 | **R-7: os setores têm de bater exatamente** com o que o `MSFT_Disk` responde para o disco na mesa | Restaurar no disco errado. A medição prova **identidade**, não capacidade: para mais **ou** para menos, recusa |
@@ -1910,6 +1912,14 @@ Há dois volumes de boot na mesa, com nomes iguais ou diferentes. Um exemplo é 
 
 Atribua uma no Gerenciamento de Disco. Sem letra não há caminho por onde lê-lo do lado Windows.
 
+### `este computador (...) ainda nao foi apresentado a este dispositivo`
+
+O dispositivo não conhece o computador em que está conectado. Rode `arca sondar` nele: o comando pergunta o nome do computador, cria a entrada `ARCA` no firmware se ela faltar e reinicia uma vez para descobrir os discos. Não apaga nada, e as imagens dos outros computadores ficam onde estão. Depois disso, `arca backup`, `arca restore` e `arca verify --completo` seguem.
+
+### `o dispositivo conhece este computador como ..., mas o firmware dele nao tem a entrada ARCA`
+
+O computador já foi apresentado, e o firmware dele perdeu a entrada de boot, como depois de uma atualização da placa-mãe. Rode `arca sondar` de novo: ele cria a entrada e mantém o nome.
+
 ### `o nome que o Linux da ao disco de origem nao foi determinado`
 
 Rode `arca sondar`, religue, e `arca resultado`. Depois disso o `arca backup` acha o disco sozinho.
@@ -2256,7 +2266,7 @@ src/
     desarme.rs      # o caminho de volta ao estado inerte
     estado.rs       # o estado.json, escrito e lido à mão
     desfecho.rs     # julga o arca-fim.txt pelo selo
-    prevoo.rs       # B-3, B-4, C-6, C-10, B-5, B-6
+    prevoo.rs       # B-3, B-4, C-6, C-10, computador apresentado, B-5, B-6
     preparacao.rs   # as sete defesas, o plano de partições e a oferta do menu
     blkdev.rs       # o parser do oráculo (§4.5)
     gpt.rs          # o parser do sgdisk de dentro da imagem (R-7)

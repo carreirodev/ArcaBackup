@@ -23,8 +23,10 @@
 //! conta propria seria o ARCA mexer em mais coisa do que anunciou.
 
 use crate::blkdev::{NomeDoDisco, SemNome};
+use crate::computador::{Computador, NumeroDaPlaca};
 use crate::dispositivo::Dispositivo;
 use crate::espaco::{self, Estimativa, Veredito};
+use crate::firmware::Leitura;
 use crate::formato::{gigabytes, linha, tamanho};
 use crate::imagens::Pasta;
 use crate::nome::Nome;
@@ -101,6 +103,15 @@ pub enum RecusaDoPreVoo {
 
     /// O `ARCABOOT` esta em midia que o `bcdedit` recusa em silencio (C-6).
     MidiaRemovivel,
+
+    /// O dispositivo nao conhece este computador (WPC-665, ADR-0030). O nome
+    /// e o do Windows, porque aqui ele ainda nao tem outro.
+    ComputadorNaoApresentado { nome_no_windows: String },
+
+    /// O dispositivo conhece este computador, e o firmware dele nao tem a
+    /// entrada `ARCA` nem a legada (C-4, WPC-665). O nome e o que o usuario
+    /// lhe deu no dispositivo.
+    SemEntradaNoFirmware { nome: String },
 }
 
 impl fmt::Display for RecusaDoPreVoo {
@@ -135,6 +146,14 @@ impl fmt::Display for RecusaDoPreVoo {
             RecusaDoPreVoo::MidiaRemovivel => write!(
                 f,
                 "o Windows classifica o dispositivo como midia removivel, e o bcdedit recusa esse alvo em silencio — responde \"exito\" e mantem o valor antigo (C-6). Um dispositivo assim boota por F12, nunca por entrada de firmware"
+            ),
+            RecusaDoPreVoo::ComputadorNaoApresentado { nome_no_windows } => write!(
+                f,
+                "este computador (`{nome_no_windows}` no Windows) ainda nao foi apresentado a este dispositivo: o dispositivo nao sabe como ele se chama nem quais sao os discos dele. Rode `arca sondar`: ele apresenta o computador sem apagar nada do dispositivo, e as imagens dos outros computadores ficam onde estao"
+            ),
+            RecusaDoPreVoo::SemEntradaNoFirmware { nome } => write!(
+                f,
+                "o dispositivo conhece este computador como `{nome}`, mas o firmware dele nao tem a entrada `ARCA` nem a legada `Clonezilla`, e sem uma delas nao ha por onde ele bootar no dispositivo sem F12. Armar nao cria entrada de boot (C-4). Rode `arca sondar`: ele cria a entrada neste computador sem apagar nada do dispositivo"
             ),
         }
     }
@@ -292,6 +311,47 @@ pub fn julgar_o_dispositivo(
         {
             return Err(RecusaDoPreVoo::DispositivoPartido { vault, boot });
         }
+    }
+
+    Ok(())
+}
+
+/// Se este computador esta apresentado a este dispositivo: se o dispositivo o
+/// conhece, e se o firmware dele tem a entrada do ARCA (WPC-665, ADR-0030).
+///
+/// # Por que antes da confirmacao, e nao so no armar
+///
+/// O armar ja recusava o firmware sem entrada (`SemEntradaDeFirmware`), mas
+/// **depois** do nome digitado — e a mensagem mandava preparar, o que apagaria
+/// as imagens do outro computador. E o computador que o dispositivo nao
+/// conhece nem era recusado: com uma entrada `ARCA` de outra vida no firmware,
+/// ele armava sem sondagem propria, e o oraculo do disco ficava so com as
+/// imagens — que sao de outro computador.
+///
+/// As duas metades sao julgadas juntas porque a saida e uma so, o `arca
+/// sondar`. Na ordem em que ele as resolve: primeiro quem e o computador,
+/// depois a entrada dele.
+///
+/// Nao vale para o `arca sondar`, que e quem apresenta.
+pub fn julgar_a_apresentacao(
+    placa: &NumeroDaPlaca,
+    nome_no_windows: &str,
+    apresentados: &[Computador],
+    firmware: &Leitura,
+) -> Result<(), RecusaDoPreVoo> {
+    let Some(este) = apresentados
+        .iter()
+        .find(|apresentado| apresentado.placa == *placa)
+    else {
+        return Err(RecusaDoPreVoo::ComputadorNaoApresentado {
+            nome_no_windows: nome_no_windows.to_string(),
+        });
+    };
+
+    if firmware.entrada_do_arca().is_none() {
+        return Err(RecusaDoPreVoo::SemEntradaNoFirmware {
+            nome: este.nome.to_string(),
+        });
     }
 
     Ok(())

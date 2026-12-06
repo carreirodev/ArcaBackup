@@ -35,7 +35,7 @@
 //! dentro dela, a cada listagem (ADR-0030, "O que muda nas regras escritas").
 
 use crate::erro::{Erro, Resultado};
-use crate::portas::{Arquivos, OQueHa, Sistema};
+use crate::portas::{Arquivos, DoWindows, Firmware, OQueHa};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -311,22 +311,48 @@ pub fn apresentados(arquivos: &dyn Arquivos, raiz_do_vault: &Path) -> Resultado<
     Ok(computadores)
 }
 
-/// O numero da placa deste computador, quando ela tem um que sirva.
+/// Exige que este computador esteja apresentado ao dispositivo, e devolve o
+/// numero da placa dele: o pre-voo de todo comando que arma, menos o `arca
+/// sondar`, que e quem apresenta (WPC-665, ADR-0030).
 ///
-/// E o que escolhe **qual** sondagem o oraculo lê no `arca backup` e no
-/// `arca restore` (WPC-663).
+/// O julgamento e [`crate::prevoo::julgar_a_apresentacao`]; aqui so se colhe o
+/// que ele julga. A placa sem numero unico e recusada primeiro, com a mesma
+/// recusa do `arca sondar`: ela nunca pode ser apresentada, e mandar rodar o
+/// `sondar` seria mandar para outra recusa.
 ///
-/// # `None` para a placa sem numero, e por que isso nao e recusa aqui
+/// # O `do_windows` chega pronto
 ///
-/// Uma placa sem numero unico nao pode ser apresentada, entao nao tem sondagem
-/// propria: o oraculo segue so com as imagens, como antes da E12. Recusar o
-/// computador nao apresentado, antes da confirmacao, e a WPC-665, e ela vai
-/// recusar este caso junto. O que **nao** vira `None` e o WMI nao responder:
-/// isso e erro, e sobe.
-pub fn placa_deste(sistema: &dyn Sistema) -> Resultado<Option<NumeroDaPlaca>> {
-    let do_windows = sistema.computador()?;
-    Ok(NumeroDaPlaca::novo(&do_windows.numero_da_placa).ok())
+/// Quem arma pergunta ao WMI **antes** do desarme de C-1, porque uma falha
+/// depois dele cortaria a linha que conta que ele aconteceu. Isto roda depois
+/// do cabecalho, e por isso so lê arquivo e firmware.
+///
+/// # Um firmware que nao se leu nao e um firmware sem entrada
+///
+/// Sem o gerenciador na listagem, nao ha prova de que a entrada falta — e
+/// mandar rodar o `sondar` sobre "nao consegui olhar" seria o que o ADR-0005
+/// proibe. A recusa e a mesma do `sondar` e do `prepare`.
+pub fn exigir_que_esteja_apresentado(
+    do_windows: &DoWindows,
+    arquivos: &dyn Arquivos,
+    ferramenta: &dyn Firmware,
+    raiz_do_vault: &Path,
+) -> Resultado<NumeroDaPlaca> {
+    let placa =
+        NumeroDaPlaca::novo(&do_windows.numero_da_placa).map_err(Erro::PlacaSemNumeroUnico)?;
+    let apresentados = apresentados(arquivos, raiz_do_vault)?;
+
+    let leitura = crate::firmware::enumerar(ferramenta, FIRMWARE)?;
+    if !leitura.viu_o_gerenciador {
+        return Err(Erro::FirmwareIlegivel { alvo: FIRMWARE });
+    }
+
+    crate::prevoo::julgar_a_apresentacao(&placa, &do_windows.nome, &apresentados, &leitura)
+        .map_err(Erro::PreVooRecusou)?;
+    Ok(placa)
 }
+
+/// O alvo do `bcdedit /enum` que traz o gerenciador e as entradas juntos.
+const FIRMWARE: &str = "firmware";
 
 /// Grava o nome do computador na pasta da sondagem dele.
 ///
