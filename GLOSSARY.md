@@ -11,7 +11,7 @@ O SSD externo que carrega o Clonezilla e as imagens juntos, com as partições `
 _Evitar_: pendrive, mídia, unidade, drive
 
 **Preparar**:
-Transformar um disco num dispositivo: apagar a tabela de partição, criar as duas, rotulá-las, instalar o Clonezilla e criar a entrada de boot. É a **única** operação do ARCA que destrói dados sem reiniciar a máquina, e a única que roda antes de existirem os rótulos pelos quais todas as outras se localizam.
+Transformar um disco num dispositivo: apagar a tabela de partição, criar as duas, rotulá-las, instalar o Clonezilla e criar a entrada de boot. É a **única** operação do ARCA que destrói dados sem reiniciar o computador, e a única que roda antes de existirem os rótulos pelos quais todas as outras se localizam.
 _Evitar_: formatar, instalar, inicializar
 
 **Pacote guardado**:
@@ -23,7 +23,7 @@ A cópia conferida do zip do Clonezilla neste PC, em `%LOCALAPPDATA%\ARCA\`, na 
 _Evitar_: cache, cópia local, pacote baixado, ISO
 
 **ARCABOOT**:
-A partição FAT32 do dispositivo, de onde a máquina boota. Guarda o Clonezilla, o `grub.cfg` e o estado do job. Está sempre fora da imagem. **O nome é o papel, e o rótulo pode ser outro**: o `arca prepare` grava `ARCABOOT`, e o usuário pode renomeá-lo no Explorer para `ARCA-<texto>`, com até 6 caracteres depois do hífen (C-16). Um volume cujo rótulo tem uma dessas duas formas é um **volume de boot**. Ele só é o `ARCABOOT` do dispositivo quando é o único na mesa e está no mesmo disco físico do `ARCAVAULT`. Um pendrive rotulado `ARCA-...` é um volume de boot, e não é o `ARCABOOT` de ninguém (C-10).
+A partição FAT32 do dispositivo, de onde o computador boota. Guarda o Clonezilla, o `grub.cfg` e o estado do job. Está sempre fora da imagem. **O nome é o papel, e o rótulo pode ser outro**: o `arca prepare` grava `ARCABOOT`, e o usuário pode renomeá-lo no Explorer para `ARCA-<texto>`, com até 6 caracteres depois do hífen (C-16). Um volume cujo rótulo tem uma dessas duas formas é um **volume de boot**. Ele só é o `ARCABOOT` do dispositivo quando é o único na mesa e está no mesmo disco físico do `ARCAVAULT`. Um pendrive rotulado `ARCA-...` é um volume de boot, e não é o `ARCABOOT` de ninguém (C-10).
 _Evitar_: partição de boot, EFI
 
 **ARCAVAULT**:
@@ -44,6 +44,22 @@ O que uma pasta do `ARCAVAULT` diz sobre si, num `arca-descricao.txt` dentro del
 **Não é o veredito nem o desfecho**: os dois são julgamentos que o ARCA colhe do que o Clonezilla escreveu, e esta é a única linha da listagem que uma pessoa escreveu para outra ler. Por isso ela aparece só no `arca list`, e não nas telas de diagnóstico.
 _Evitar_: comentário, nota, legenda, rótulo, anotação
 
+### O computador
+
+**Computador**:
+Aquilo de onde uma imagem sai e para onde ela volta. Cada imagem, cada sondagem e cada job é de um computador só, e um dispositivo serve a vários. Decidido em 05/12/2026 (WPC-657): até ali o dispositivo só servia ao computador que o preparou, e nada nele dizia de quem era cada coisa.
+
+**Quem ele é vem da placa-mãe, e não do nome nem do Windows.** É o número único dela, que o Clonezilla grava no `Info-dmi.txt` de toda imagem e que o Windows responde igual — medido em 05/12/2026. Reinstalar o Windows ou renomeá-lo não faz dele outro computador, e trocar a placa-mãe faz. Um computador cuja placa não informa número único não pode ser apresentado.
+
+**O nome é o que o usuário deu ao apresentá-lo, e vale naquele dispositivo.** O nome do Windows é só a sugestão. Dois computadores não levam o mesmo nome no mesmo dispositivo.
+
+**Só a restauração fica presa a ele.** Uma imagem só restaura no computador de onde saiu. Listar, conferir e verificar valem para a imagem de qualquer um.
+_Evitar_: máquina, PC, host, estação
+
+**Apresentar**:
+Fazer um dispositivo conhecer um computador: dar-lhe um nome, criar no firmware dele a entrada de boot que falta e guardar a sondagem em nome dele. É o que o `arca sondar` faz, uma vez por computador em cada dispositivo, e os comandos que armam o exigem antes de qualquer confirmação. **Não apaga nada, e é isso que o separa de preparar**: preparar faz um dispositivo, e apresentar o leva a mais um computador.
+_Evitar_: adotar, registrar, cadastrar, parear
+
 ### A operação
 
 **Receita**:
@@ -61,17 +77,19 @@ O que a receita executa, e o que dá nome à pasta do desfecho: **backup**, **re
 _Evitar_: comando, ação, tarefa
 
 **Sondagem**:
-A operação que descobre os discos desta máquina: um boot único que roda `lsblk`, grava a saída no `ARCAVAULT` e desliga. **Ela não chama programa nenhum do Clonezilla** — nem `ocs-sr`, nem `ocs-chkimg` — e nada escreve fora do `ARCAVAULT`, o que faz dela a operação mais barata do ARCA e a única cujo pior caso não envolve gravação.
+A operação que descobre os discos deste computador: um boot único que roda `lsblk`, grava a saída no `ARCAVAULT` e desliga. **Cada computador tem a sua, e a de um não substitui a de outro**: é ela que **apresenta** o computador ao dispositivo (WPC-657). **Ela não chama programa nenhum do Clonezilla** — nem `ocs-sr`, nem `ocs-chkimg` — e nada escreve fora do `ARCAVAULT`, o que faz dela a operação mais barata do ARCA e a única cujo pior caso não envolve gravação.
 
 Existe por uma consequência do §4.5: o nome que o Linux dá ao disco vem de um `blkdev.list`, e um dispositivo recém-preparado não tem imagem de onde lê-lo. A sondagem é a **segunda fonte** para aquele arquivo, e ela não depende de imagem nenhuma ([ADR-0019](docs/adr/0019-a-sondagem-e-a-quarta-operacao.md)).
 _Evitar_: scan, detecção, descoberta, inventário
 
 **Oráculo**:
-O `blkdev.list` de onde sai o nome que o **Linux** dá ao disco — um par nome-modelo que o Windows não conhece e que o ARCA não inventa. Há **duas fontes**: o de dentro de cada imagem, que descreve a máquina de quando o backup foi feito, e o da sondagem, que descreve a de agora. Havendo as duas, a sondagem ganha, e a divergência é dita na tela.
+O `blkdev.list` de onde sai o nome que o **Linux** dá ao disco — um par nome-modelo que o Windows não conhece e que o ARCA não inventa. Há **duas fontes**: o de dentro de cada imagem, que descreve o computador de quando o backup foi feito, e o da sondagem, que descreve o de agora. Havendo as duas, a sondagem ganha, e a divergência é dita na tela. **Só valem as fontes deste computador**: o que outro computador deixou no dispositivo descreve os discos dele, e não os daqui (WPC-657).
 _Evitar_: mapa de discos, tabela, cache
 
 **Colher**:
 Ler o que há no lugar do desfecho, julgá-lo pelo selo e dizer o que era. Encerra o job — inclusive quando o que se encontra é nada, que é uma resposta. O que não encerra é não ter conseguido ler.
+
+**Qualquer computador colhe o job de outro, e uma parte fica para o dono.** Toda receita termina desligando, e o dispositivo sai dali para outro computador antes de alguém colher. Quem o recebe colhe e diz de quem era o job. Devolver o Windows ao topo da ordem permanente só o computador que armou pode fazer, e ele o faz no próximo comando que rodar (WPC-657).
 _Evitar_: verificar, conferir, finalizar
 
 **Armar**:
@@ -83,13 +101,13 @@ Devolver o `grub.cfg` ao estado inerte e limpar a marca de boot único. Acontece
 _Evitar_: cancelar, limpar, resetar
 
 **Boot único**:
-O `bootsequence` do `{fwbootmgr}`: a marca que manda o firmware bootar por uma entrada **no próximo reinício, uma vez só**. O firmware a consome ao usá-la. É o único jeito pelo qual o ARCA leva a máquina ao dispositivo, e funciona sobre uma entrada que não está na ordem permanente — medido em 22/08/2026.
+O `bootsequence` do `{fwbootmgr}`: a marca que manda o firmware bootar por uma entrada **no próximo reinício, uma vez só**. O firmware a consome ao usá-la. É o único jeito pelo qual o ARCA leva o computador ao dispositivo, e funciona sobre uma entrada que não está na ordem permanente — medido em 22/08/2026.
 _Evitar_: BootNext, boot temporário, agendamento de boot
 
 **Ordem permanente**:
-O `displayorder` do `{fwbootmgr}`: por onde a máquina boota quando ninguém pediu nada. **Ela é a `BootOrder` da NVRAM, e não um espelho dela no disco** — medido em 24/08/2026, quando um religar limpo acrescentou a ela três entradas que só o firmware escreve ([ADR-0020](docs/adr/0020-o-bcdedit-enum-firmware-le-a-nvram.md)). Tem **quatro donos**, e nenhum deles é quem se supunha: o ciclo de boot pelo dispositivo põe a entrada dele na frente ([ADR-0009](docs/adr/0009-a-ordem-permanente-muda-no-ciclo-de-boot.md)); **o firmware acrescenta as classes de dispositivo que enumera no POST** — `UEFI:CD/DVD Drive`, `UEFI:Removable Device`, `UEFI:Network Device` —, e um religar limpo basta; o Windows a espelha do BCD ao subir; e uma **restauração a devolve ao que está dentro da imagem**, porque o BCD mora na partição EFI e ela é restaurada junto ([ADR-0012](docs/adr/0012-a-restauracao-devolve-a-ordem-permanente-de-dentro-da-imagem.md)).
+O `displayorder` do `{fwbootmgr}`: por onde o computador boota quando ninguém pediu nada. **Ela é a `BootOrder` da NVRAM, e não um espelho dela no disco** — medido em 24/08/2026, quando um religar limpo acrescentou a ela três entradas que só o firmware escreve ([ADR-0020](docs/adr/0020-o-bcdedit-enum-firmware-le-a-nvram.md)). Tem **quatro donos**, e nenhum deles é quem se supunha: o ciclo de boot pelo dispositivo põe a entrada dele na frente ([ADR-0009](docs/adr/0009-a-ordem-permanente-muda-no-ciclo-de-boot.md)); **o firmware acrescenta as classes de dispositivo que enumera no POST** — `UEFI:CD/DVD Drive`, `UEFI:Removable Device`, `UEFI:Network Device` —, e um religar limpo basta; o Windows a espelha do BCD ao subir; e uma **restauração a devolve ao que está dentro da imagem**, porque o BCD mora na partição EFI e ela é restaurada junto ([ADR-0012](docs/adr/0012-a-restauracao-devolve-a-ordem-permanente-de-dentro-da-imagem.md)).
 
-**Nem toda entrada dela diz para onde aponta.** As que o firmware acrescenta trazem só `identificador` e `description` — sem `device` nem `path` —, e o ARCA lia a ausência de alvo como *não leva ao dispositivo*. **Desde 24/08/2026 ele lê como não sei** (C-14, [ADR-0021](docs/adr/0021-uma-entrada-sem-alvo-na-ordem-nao-e-seguranca.md)): o julgamento tem três estados, e `não se sabe` não autoriza afirmação de segurança em nenhuma tela. O discriminante é a falta de `device` — o `{bootmgr}` aponta para `partition=\Device\HarddiskVolume1`, que é alvo concreto, e tratá-lo como opaco faria o aviso disparar sempre. **P-28 fechou no mesmo dia**: posta em **primeiro** na ordem, `UEFI:Removable Device` não levou ao dispositivo — a máquina subiu o Windows —, e no POST seguinte o firmware **apagou as três**, da ordem e da enumeração, devolvendo o `bcdedit /enum firmware` byte a byte ao que era antes de elas aparecerem. C-14 não dependia dessa resposta e não mudou com ela.
+**Nem toda entrada dela diz para onde aponta.** As que o firmware acrescenta trazem só `identificador` e `description` — sem `device` nem `path` —, e o ARCA lia a ausência de alvo como *não leva ao dispositivo*. **Desde 24/08/2026 ele lê como não sei** (C-14, [ADR-0021](docs/adr/0021-uma-entrada-sem-alvo-na-ordem-nao-e-seguranca.md)): o julgamento tem três estados, e `não se sabe` não autoriza afirmação de segurança em nenhuma tela. O discriminante é a falta de `device` — o `{bootmgr}` aponta para `partition=\Device\HarddiskVolume1`, que é alvo concreto, e tratá-lo como opaco faria o aviso disparar sempre. **P-28 fechou no mesmo dia**: posta em **primeiro** na ordem, `UEFI:Removable Device` não levou ao dispositivo — o computador subiu o Windows —, e no POST seguinte o firmware **apagou as três**, da ordem e da enumeração, devolvendo o `bcdedit /enum firmware` byte a byte ao que era antes de elas aparecerem. C-14 não dependia dessa resposta e não mudou com ela.
 
 **O ARCA a toca em dois lugares, e nunca para acrescentar caminho**: ao colher, ele põe o `{bootmgr}` no topo (C-13, [ADR-0013](docs/adr/0013-colher-devolve-o-bootmgr-ao-topo-da-ordem.md)) — sem remover nada; e ao **preparar**, tira dela a entrada de firmware que acabou de criar, porque o `bcdedit /copy` a acrescenta sozinho ([ADR-0017](docs/adr/0017-a-entrada-de-firmware-nasce-de-uma-copia-do-bootmgr.md)). As duas conferem com uma releitura, e nenhuma acrescenta caminho para o dispositivo. Armar e desarmar continuam proibidos de mexer nela (C-5), e releem para provar que não mexeram. `arca status` só lê e avisa.
 _Evitar_: BootOrder, ordem de boot, boot padrão
@@ -101,7 +119,7 @@ O `grub.cfg` sem nenhum `menuentry --id arca-backup` e com `set default="live-de
 _Evitar_: estado limpo, estado original, estado padrão
 
 **`set default`**:
-A diretiva do `grub.cfg` que decide em que entrada a máquina boota sozinha. É ela que faz o boot ser desatendido — o `menuentry` da receita, sozinho, só põe mais uma linha no menu.
+A diretiva do `grub.cfg` que decide em que entrada o computador boota sozinho. É ela que faz o boot ser desatendido — o `menuentry` da receita, sozinho, só põe mais uma linha no menu.
 _Evitar_: entrada padrão, boot padrão
 
 **Selo**:

@@ -2,6 +2,14 @@
 
 Decidido em 23/08/2026, na etapa E10.
 
+> **Revisto em parte pelo
+> [ADR-0030](0030-um-dispositivo-serve-a-varios-computadores.md), em
+> 05/12/2026: o `arca sondar` também cria a entrada.** Este ADR fecha dizendo
+> que só o `arca prepare` cria entrada de firmware, e isso prendia o
+> dispositivo ao computador que o preparou. A forma da criação, medida aqui,
+> não muda: é ela que o `sondar` passa a usar. O ADR-0030 é decisão ainda não
+> construída (WPC-657).
+
 ## O que estava em aberto, e há quanto tempo
 
 C-4 diz que **armar não cria entrada de firmware**: procura a `ARCA`, não
