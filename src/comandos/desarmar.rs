@@ -20,7 +20,7 @@
 //!
 //! **A E8 chegou e aquele caso ganhou outra saida**, e este comando continua
 //! valendo. O `arca resultado` de hoje atende a ausencia de desfecho: reporta
-//! as duas causas de C-12, desarma e encerra o job. O que ele **nao** faz e
+//! as causas de C-12, desarma e encerra o job. O que ele **nao** faz e
 //! desarmar quando nao ha job nenhum a colher — misturar "colhi" com "arrumei"
 //! tiraria de quem lê a saida a informacao de qual das duas aconteceu. E o
 //! primeiro motivo acima nao muda: exercitar a idempotencia de C-1 sem armar

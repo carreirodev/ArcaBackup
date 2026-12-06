@@ -25,8 +25,8 @@
 //!
 //! Encerra quando o ARCA **chegou a um veredito sobre este job**: achou o
 //! `arca-fim.txt` e o julgou (qualquer das cinco linhas do §5.5), ou nao achou
-//! arquivo nenhum — que e o C-12 na letra, "o boot nao aconteceu, ou o
-//! Clonezilla abriu menu". As duas sao respostas.
+//! arquivo nenhum — que e o C-12 na letra: o Clonezilla nao rodou, e as tres
+//! causas que deixam esse rastro sao todas respostas.
 //!
 //! **Nao** encerra quando o arquivo esta la e nao se deixou lê. "Nao consegui
 //! olhar" nao e veredito, e essa e exatamente a distincao que a revisao da E5

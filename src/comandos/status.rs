@@ -1550,7 +1550,7 @@ mod testes {
     }
 
     #[test]
-    fn sem_arca_fim_no_lugar_do_desfecho_o_comando_nomeia_as_duas_causas() {
+    fn sem_arca_fim_no_lugar_do_desfecho_o_comando_diz_que_o_clonezilla_nao_rodou() {
         // C-12: ausencia de desfecho e falha, nunca silencio.
         let arquivos = ArquivosEmMemoria::novo()
             .com(r"E:\2026-08-21_WindowsCompleto\MD5SUMS", "abc")
@@ -1560,7 +1560,7 @@ mod testes {
         match ler_o_job(&arquivos, &dispositivo, std::path::Path::new(r"E:\")) {
             EstadoDoJob::Pendente { desfecho, .. } => {
                 assert_eq!(desfecho, Encontrado::SemArquivo);
-                assert!(desfecho.to_string().contains("boot nao aconteceu"));
+                assert!(desfecho.to_string().contains("o Clonezilla nao rodou"));
             }
             outro => panic!("esperava job pendente, veio {outro:?}"),
         }

@@ -2096,7 +2096,7 @@ Cada uma custou uma execução real para existir. Elas têm identificadores no c
 | **C-9** | Avisar para remover o SSD **depois de armado e antes de reiniciar** — é a última coisa que alguém lê antes de a tela apagar |
 | **C-10** | Recusar mais de um dispositivo conectado — dois `ARCAVAULT`, ou dois volumes de boot (`ARCABOOT` ou `ARCA-<texto>`, iguais ou não) — e o dispositivo partido entre dois discos |
 | **C-11** | Gerar um **selo** ao armar, gravá-lo no `estado.json` e embuti-lo na receita |
-| **C-12** | **Ausência de desfecho é falha, nunca silêncio** — e reporta as duas causas possíveis |
+| **C-12** | **Ausência de desfecho é falha, nunca silêncio** — e reporta as três causas possíveis |
 | **C-13** | Ao colher, devolver o `{bootmgr}` ao topo da ordem permanente — sem remover nada |
 | **C-14** | **Ausência de resposta do firmware nunca vira segurança.** Três estados: leva, não leva, não se sabe |
 | **C-15** | **A recusa do `bcdedit` não apaga o que ele listou** — listagem com código é leitura; e nenhuma leitura com código cria entrada |

@@ -221,7 +221,9 @@ pub enum Encontrado {
     Arquivo(Julgamento),
 
     /// Ha job pendente e nao ha `arca-fim.txt`. **Nunca e silencio** (C-12):
-    /// o boot nao aconteceu, ou o Clonezilla abriu o menu.
+    /// o Clonezilla nao rodou. A linha so resume; as tres causas ficam no
+    /// conselho do `arca resultado`, porque esta linha sai tambem no
+    /// `arca status`, onde nao ha nada abaixo dela (WPC-661, 06/12/2026).
     SemArquivo,
 
     /// O arquivo esta la e nao se deixou lê.
@@ -256,7 +258,7 @@ impl fmt::Display for Encontrado {
             }
             Encontrado::SemArquivo => write!(
                 f,
-                "nao ha `arca-fim.txt`: ou o boot nao aconteceu, ou o Clonezilla abriu o menu em vez de executar a receita"
+                "nao ha `arca-fim.txt`: o Clonezilla nao rodou, e o `arca resultado` diz as tres causas"
             ),
             Encontrado::NaoDeuParaLer { motivo } => write!(
                 f,
@@ -478,12 +480,13 @@ mod testes {
     }
 
     #[test]
-    fn sem_arquivo_nenhum_a_mensagem_nomeia_as_duas_causas() {
-        // C-12: ausencia de desfecho e falha, nunca silencio, e as duas causas
-        // possiveis tem de aparecer.
-        let mensagem = Encontrado::SemArquivo.to_string();
-        assert!(mensagem.contains("boot nao aconteceu"), "{mensagem}");
-        assert!(mensagem.contains("menu"), "{mensagem}");
+    fn sem_arquivo_nenhum_a_mensagem_diz_que_o_clonezilla_nao_rodou() {
+        // C-12: ausencia de desfecho e falha, nunca silencio. Texto aprovado
+        // pelo usuario em 06/12/2026 (WPC-661).
+        assert_eq!(
+            Encontrado::SemArquivo.to_string(),
+            "nao ha `arca-fim.txt`: o Clonezilla nao rodou, e o `arca resultado` diz as tres causas"
+        );
     }
 
     #[test]
