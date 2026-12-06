@@ -110,9 +110,24 @@ fn o_bloco_deriva_do_grub_cfg_que_esta_no_dispositivo_agora() {
     let bloco = menuentry::derivar(&corrente, receita().parametros())
         .expect("o grub.cfg do dispositivo tem de onde derivar o bloco do ARCA");
 
+    // O `hostname` e o da versao do Clonezilla que o dispositivo tem, e ate
+    // 06/12/2026 este teste o fixava em `cl-3.3.3-15`. O primeiro dispositivo
+    // preparado com a `3.3.5-3`, no marco da WPC-658, o reprovou. Agora ele e
+    // lido do proprio `grub.cfg`, e tem de ser de uma das versoes que este
+    // repositorio conhece: um Clonezilla que ninguem comparou continua
+    // reprovando aqui.
+    let hostname = corrente
+        .split_whitespace()
+        .find(|palavra| palavra.starts_with("hostname=cl-"))
+        .expect("o grub.cfg do dispositivo tem `hostname=cl-<versao>`");
+    assert!(
+        ["hostname=cl-3.3.3-15", "hostname=cl-3.3.5-3"].contains(&hostname),
+        "o dispositivo tem um Clonezilla que este repositorio nao conhece: `{hostname}`"
+    );
+
     // A configuracao **deste** hardware atravessa — e a razao inteira de
     // derivar em vez de transcrever.
-    for herdado in ["hostname=cl-3.3.3-15", "nvme.poll_queues=1", "toram="] {
+    for herdado in [hostname, "nvme.poll_queues=1", "toram="] {
         assert!(
             bloco.contains(herdado),
             "o bloco derivado do dispositivo perdeu `{herdado}`"

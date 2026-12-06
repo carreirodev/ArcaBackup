@@ -1338,3 +1338,23 @@ supõe do Clonezilla continua escrito no Clonezilla novo. Quem prova que ele
 boota, faz o backup, confere e restaura é o marco em hardware da WPC-658 — e
 a correção da 3.3.4-16 no `restoredisk`, que liga a criação da tabela de
 partição, só uma restauração de verdade mostra.
+
+### O primeiro dispositivo preparado com a 3.3.5-3 (marco da WPC-658)
+
+| Arquivo | O que é | Bytes | SHA256 |
+|---|---|---|---|
+| `grub-inerte-arcaboot-3.3.5-3.cfg` | `E:\boot\grub\grub.cfg` — o `ARCABOOT` que o `arca prepare` deixou às 11:29 de 06/12/2026, no disco `SANDISK SANDISK SSD` de 931,5 GB, copiado minutos depois | 11652 | `13243ef7…86b9d8a7` |
+
+Conferido por SHA256 contra o dispositivo depois de gravado. O preparo rodou
+com `--iso`, sobre o zip baixado do SourceForge nesta mesma WPC.
+
+**É o pacote desarmado, byte a byte.** A `3.3.3-15` chegou a esta mesa pelo
+ISO, preparado à mão, e o inerte dela difere do zip em duas coisas de origem.
+Este nasceu do zip, pelo próprio ARCA, e não difere em nada: há teste em
+`tests/e10_preparar_o_dispositivo.rs`. É a captura que o ADR-0018 pedia para
+quando a versão mudasse, e é ela que `src/pacote.rs` usa para exigir que a
+versão fixada seja a que boota nesta mesa.
+
+**O que ela ainda não prova: que o dispositivo boota.** O `grub.cfg` é o que
+o firmware vai ler, e quem diz se o Clonezilla sobe com ele são os passos
+seguintes do marco.

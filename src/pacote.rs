@@ -657,22 +657,22 @@ mod testes {
     }
 
     #[test]
-    fn a_versao_e_a_do_pacote_capturado() {
-        // Ate 06/12/2026 o oraculo era o `grub.cfg` capturado do dispositivo
-        // desta mesa, e o teste se chamava
-        // `a_versao_e_a_que_esta_bootando_nesta_mesa`. O ADR-0018 previa que
-        // trocar de versao o quebraria de proposito, e que o certo era
-        // recapturar de um dispositivo que rodou a versao nova.
+    fn a_versao_e_a_que_esta_bootando_nesta_mesa() {
+        // O oráculo é o `grub.cfg` capturado do dispositivo: ele traz
+        // `hostname=cl-<versao>` em cada `menuentry`. Fixar outra versão
+        // passaria a instalar um Clonezilla que nada neste repositório viu
+        // funcionar — e este teste falaria.
         //
-        // Ate o marco da WPC-658 nenhum dispositivo rodou a `3.3.5-3`, e por
-        // isso o oraculo e, por enquanto, o `grub.cfg` de dentro do zip: fixar
-        // outra versao sem capturar o pacote dela continua quebrando aqui. O
-        // marco devolve o oraculo ao dispositivo.
-        const GRUB: &str =
-            include_str!("../recursos/capturas/grub-clonezilla-do-pacote-3.3.5-3.cfg");
+        // Até 06/12/2026 a captura era `grub-inerte-arcaboot.cfg`, da
+        // `3.3.3-15`. O ADR-0018 previa que trocar de versão quebraria este
+        // teste de propósito, e que o certo era recapturar de um dispositivo
+        // que rodou a versão nova. Foi o que o marco da WPC-658 fez: o
+        // `grub.cfg` do dispositivo que o `arca prepare` acabou de preparar
+        // com a `3.3.5-3`.
+        const GRUB: &str = include_str!("../recursos/capturas/grub-inerte-arcaboot-3.3.5-3.cfg");
         assert!(
             GRUB.contains(&format!("hostname=cl-{VERSAO}")),
-            "a versao fixada nao e a do pacote capturado"
+            "a versao fixada nao e a que o dispositivo desta mesa roda"
         );
 
         // E o nome do arquivo e as fontes carregam a mesma versao. Trocar a

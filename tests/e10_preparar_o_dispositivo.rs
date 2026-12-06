@@ -372,6 +372,23 @@ fn o_bloco_do_arca_deriva_do_live_toram_do_pacote_da_3_3_5_3() {
     );
 }
 
+/// O `boot/grub/grub.cfg` do dispositivo que o `arca prepare` preparou com a
+/// `3.3.5-3` no marco da WPC-658, em 06/12/2026, copiado byte a byte.
+const INERTE_3_3_5_3: &str = include_str!("../recursos/capturas/grub-inerte-arcaboot-3.3.5-3.cfg");
+
+#[test]
+fn o_dispositivo_preparado_com_a_3_3_5_3_e_o_pacote_desarmado_byte_a_byte() {
+    // O oráculo que a `3.3.3-15` tinha contra o dispositivo desta mesa, agora
+    // para a `3.3.5-3` e sem as duas diferenças de origem: o dispositivo
+    // nasceu do zip, pelo próprio `arca prepare`. O que ele instalou é
+    // exatamente o `grub.cfg` do pacote desarmado — nem uma linha a mais.
+    let desarmado = grub::desarmar(DO_PACOTE_3_3_5_3).expect("desarma").texto;
+    assert_eq!(
+        desarmado, INERTE_3_3_5_3,
+        "o dispositivo preparado nao e o pacote desarmado"
+    );
+}
+
 #[test]
 fn o_live_toram_do_pacote_da_3_3_5_3_cabe_na_reserva_da_linha_do_kernel() {
     // §10.2.3, sobre a `3.3.5-3`. O `pci=pcie_bus_perf` acrescenta 18 bytes
