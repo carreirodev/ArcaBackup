@@ -844,6 +844,7 @@ mod testes {
                 veredito: Some(Veredito::Aprovada),
             },
             descricao: None,
+            placa: None,
         }]
     }
 

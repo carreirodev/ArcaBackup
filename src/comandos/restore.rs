@@ -1375,6 +1375,7 @@ Sector size (logical/physical): 512/512 bytes
             modificado_em: Some(momento("2026-08-22T09:14:02")),
             especie: Especie::Imagem { veredito },
             descricao: None,
+            placa: None,
         }
     }
 
@@ -1385,6 +1386,7 @@ Sector size (logical/physical): 512/512 bytes
             modificado_em: Some(momento("2026-08-22T03:11:00")),
             especie: Especie::Residuo,
             descricao: None,
+            placa: None,
         }
     }
 

@@ -139,6 +139,8 @@
 
 use crate::andamento::{self, Medicao};
 use crate::app::Contexto;
+use crate::comandos::list;
+use crate::computador::{Donos, Grupo};
 use crate::confirmacao;
 use crate::dispositivo::{self, ARCABOOT, ARCAVAULT};
 use crate::entrada_de_firmware::{self, EntradaCriada};
@@ -146,6 +148,7 @@ use crate::erro::{Erro, Resultado};
 use crate::firmware;
 use crate::formato::{linha, tamanho};
 use crate::grub;
+use crate::imagens;
 use crate::pacote;
 use crate::portas::OQueHa;
 use crate::portas::particionador::{DiscoParaPreparar, ParticoesFeitas};
@@ -197,7 +200,11 @@ pub fn executar(
 
     // ─────────── 2. o plano inteiro na tela (PR-4, 1º tempo) ───────────
 
-    print!("{}", montar_o_plano(&preparacao, &pacote, &firmware_antes));
+    let imagens = ler_as_imagens(contexto, &preparacao.disco)?;
+    print!(
+        "{}",
+        montar_o_plano(&preparacao, &pacote, &firmware_antes, &imagens)
+    );
 
     if contexto.dry_run {
         print!("{}", montar_o_ensaio(&preparacao));
@@ -1374,6 +1381,7 @@ pub fn montar_o_plano(
     preparacao: &Preparacao,
     pacote_do_pre_voo: &PacoteDoPreVoo,
     firmware_antes: &firmware::Leitura,
+    imagens: &AsImagens,
 ) -> String {
     let disco = &preparacao.disco;
     let mut saida = String::new();
@@ -1453,6 +1461,7 @@ pub fn montar_o_plano(
              \x20 Se o que voce quer e reinstalar o Clonezilla sem perder as imagens,\n\
              \x20 este comando NAO faz isso: ele comeca reescrevendo a tabela de particao.\n",
         );
+        saida.push_str(&montar_as_imagens(imagens));
     }
 
     saida.push_str("\nO QUE VAI FICAR NO LUGAR:\n");
@@ -1533,6 +1542,116 @@ pub fn montar_o_plano(
     );
 
     saida
+}
+
+/// As imagens que o preparo vai apagar, lidas antes do plano (WPC-666).
+///
+/// Um dispositivo serve a vários computadores desde o ADR-0030, e preparar
+/// por cima apaga as imagens de todos — inclusive as de um computador que não
+/// é o que está na mesa. O parágrafo do aviso dizia "AS IMAGENS — todas", e
+/// isso só bastava enquanto todas eram de quem estava lendo.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AsImagens {
+    /// O disco não é um dispositivo ARCA: não há aviso, nem imagem a listar.
+    NaoSeAplica,
+
+    /// O `ARCAVAULT` do disco não tem letra, e sem letra não há caminho por
+    /// onde olhar dentro dele.
+    SemLetra,
+
+    /// Lidas e agrupadas por computador, como o `arca list` as mostra.
+    Lidas(Vec<Grupo>),
+
+    /// A leitura falhou, e este é o motivo.
+    ///
+    /// # Por que isto não recusa o preparo
+    ///
+    /// Quem prepara por cima de um dispositivo cujo `ARCAVAULT` não se deixa
+    /// ler é justamente quem mais precisa do preparo, e recusar o deixaria sem
+    /// saída dentro do ARCA. A falha não é engolida: vai inteira para a tela,
+    /// no lugar da lista, e para o `arca.log`. Quem decide é a confirmação
+    /// digitada, como sempre (PR-4).
+    Ilegiveis(String),
+}
+
+/// Lê o `ARCAVAULT` do disco que vai ser preparado, quando ele é um
+/// dispositivo ARCA.
+///
+/// Pela letra da partição, e não por [`dispositivo::encontrar`]: o disco
+/// escolhido no menu pode não ser o dispositivo conectado que os outros
+/// comandos acham pelo rótulo.
+fn ler_as_imagens(contexto: &Contexto, disco: &DiscoParaPreparar) -> Resultado<AsImagens> {
+    if !e_um_dispositivo_arca(disco) {
+        return Ok(AsImagens::NaoSeAplica);
+    }
+    let letra = disco
+        .particoes
+        .iter()
+        .find(|particao| {
+            particao
+                .rotulo
+                .as_deref()
+                .is_some_and(|rotulo| rotulo.eq_ignore_ascii_case(ARCAVAULT))
+        })
+        .and_then(|particao| particao.letra);
+    let Some(letra) = letra else {
+        return Ok(AsImagens::SemLetra);
+    };
+
+    // O WMI fica fora do `Ilegiveis`: é a mesma consulta de que o resto do
+    // preparo depende, e uma falha dele não é do dispositivo.
+    let do_windows = contexto.sistema.computador()?;
+
+    let raiz = PathBuf::from(format!("{letra}:\\"));
+    let lidas = imagens::enumerar(contexto.arquivos, &raiz)
+        .and_then(|pastas| Ok(Donos::ler(contexto.arquivos, &raiz, &do_windows)?.agrupar(pastas)));
+    Ok(match lidas {
+        Ok(grupos) => AsImagens::Lidas(grupos),
+        Err(erro) => {
+            contexto.registro.aviso(format!(
+                "prepare: o ARCAVAULT em {} nao se deixou listar: {erro}",
+                raiz.display()
+            ));
+            AsImagens::Ilegiveis(erro.to_string())
+        }
+    })
+}
+
+/// O fim do aviso: as imagens que vão ser apagadas, ou por que elas não
+/// aparecem — e nos dois casos a frase de que preparar apaga todas.
+fn montar_as_imagens(imagens: &AsImagens) -> String {
+    match imagens {
+        AsImagens::NaoSeAplica => String::new(),
+        AsImagens::SemLetra => {
+            "\n  O ARCAVAULT dele nao tem letra, e o ARCA nao tem como listar as imagens\n\
+             \x20 que estao la. Preparar por cima apaga todas elas.\n"
+                .to_string()
+        }
+        AsImagens::Ilegiveis(motivo) => format!(
+            "\n  Nao deu para listar as imagens dele ({motivo}).\n\
+             \x20 Preparar por cima apaga todas elas.\n"
+        ),
+        AsImagens::Lidas(grupos) if grupos.is_empty() => {
+            "\n  O ARCAVAULT dele nao tem imagem nenhuma hoje.\n".to_string()
+        }
+        AsImagens::Lidas(grupos) => {
+            // A lista do `arca list`, sem descrição e sem o espaço livre:
+            // a descrição não ajuda a decidir apagar, e o espaço livre de um
+            // disco que vai ser apagado não diz nada.
+            let lista = list::montar_os_grupos(grupos, list::Descricoes::Omitir);
+            let recuada: String = lista
+                .lines()
+                .map(|linha| {
+                    if linha.is_empty() {
+                        "\n".to_string()
+                    } else {
+                        format!("    {linha}\n")
+                    }
+                })
+                .collect();
+            format!("\n  AS IMAGENS QUE VAO SER APAGADAS, de todos os computadores:\n\n{recuada}")
+        }
+    }
 }
 
 /// Se o disco a preparar já é um dispositivo ARCA.
@@ -1727,10 +1846,12 @@ fn perguntar_se_pode(contexto: &Contexto) -> Resultado<bool> {
 mod testes {
     use super::*;
     use crate::adaptadores::RelogioDoSistema;
+    use crate::computador::{Dono, NomeDoComputador};
     use crate::duplos::{
         ArquivosEmMemoria, ArquivosQueRecusam, ConsoleDeMentira, DiscosDeMentira,
-        EntropiaDeMentira, FirmwareDeMentira, ParticionadorDeMentira, RelogioParado,
-        SistemaDeMentira, amostra, discos_para_preparar_desta_mesa, o_que_o_particionamento_deixou,
+        EntropiaDeMentira, FirmwareDeMentira, PLACA_DO_NOTE, PLACA_DO_WPC, ParticionadorDeMentira,
+        RelogioParado, SistemaDeMentira, amostra, discos_para_preparar_desta_mesa,
+        o_que_o_particionamento_deixou,
     };
     use crate::entrada_de_firmware::CAMINHO_DO_EFI;
     use crate::firmware::Alvo;
@@ -2813,6 +2934,7 @@ mod testes {
             &preparacao_da_mesa(),
             &PacoteDoPreVoo::PorBaixar,
             &sem_entrada(),
+            &AsImagens::NaoSeAplica,
         );
         assert!(
             plano.contains(
@@ -2843,7 +2965,12 @@ mod testes {
 
     #[test]
     fn o_plano_com_pacote_guardado_nao_promete_download() {
-        let plano = montar_o_plano(&preparacao_da_mesa(), &guardado_da_mesa(), &sem_entrada());
+        let plano = montar_o_plano(
+            &preparacao_da_mesa(),
+            &guardado_da_mesa(),
+            &sem_entrada(),
+            &AsImagens::NaoSeAplica,
+        );
 
         assert!(
             plano.contains(
@@ -2923,7 +3050,12 @@ mod testes {
             )
         );
 
-        let plano = montar_o_plano(&preparacao_da_mesa(), &pacote.unwrap(), &sem_entrada());
+        let plano = montar_o_plano(
+            &preparacao_da_mesa(),
+            &pacote.unwrap(),
+            &sem_entrada(),
+            &AsImagens::NaoSeAplica,
+        );
         assert!(
             plano.contains(&format!(
                 "  Clonezilla 3.3.5-3 · do arquivo local {NA_PASTA_DE_DOWNLOADS} (PR-2)\n"
@@ -5036,7 +5168,12 @@ mod testes {
         // PR-4 na letra: quem vai perder dados tem de poder reconhece-los. Uma
         // contagem — "2 particoes" — nao serve, porque ninguem reconhece um
         // disco por uma contagem.
-        let saida = montar_o_plano(&preparacao_da_mesa(), &guardado_da_mesa(), &sem_entrada());
+        let saida = montar_o_plano(
+            &preparacao_da_mesa(),
+            &guardado_da_mesa(),
+            &sem_entrada(),
+            &AsImagens::NaoSeAplica,
+        );
 
         assert!(saida.contains("Dell Beta Apps NO IA WSL"), "{saida}");
         assert!(saida.contains("NTFS"), "{saida}");
@@ -5047,7 +5184,12 @@ mod testes {
 
     #[test]
     fn o_plano_mostra_as_duas_particoes_que_vao_ficar() {
-        let saida = montar_o_plano(&preparacao_da_mesa(), &guardado_da_mesa(), &sem_entrada());
+        let saida = montar_o_plano(
+            &preparacao_da_mesa(),
+            &guardado_da_mesa(),
+            &sem_entrada(),
+            &AsImagens::NaoSeAplica,
+        );
 
         assert!(saida.contains("ARCAVAULT"), "{saida}");
         assert!(saida.contains("ARCABOOT"), "{saida}");
@@ -5067,7 +5209,12 @@ mod testes {
         // desenvolvimento na tela de quem só quer preparar um disco.
         //
         // O porquê do esquema é registro de projeto, e mora no ADR.
-        let saida = montar_o_plano(&preparacao_da_mesa(), &guardado_da_mesa(), &sem_entrada());
+        let saida = montar_o_plano(
+            &preparacao_da_mesa(),
+            &guardado_da_mesa(),
+            &sem_entrada(),
+            &AsImagens::NaoSeAplica,
+        );
 
         for vazamento in [
             "ADR-",
@@ -5096,7 +5243,12 @@ mod testes {
         // valores ao lado, quem lê pode conferir a afirmacao. E a mesma razao
         // pela qual o §6.1 imprime os dois discos em setores em vez do
         // veredito de R-7 resumido.
-        let saida = montar_o_plano(&preparacao_da_mesa(), &guardado_da_mesa(), &sem_entrada());
+        let saida = montar_o_plano(
+            &preparacao_da_mesa(),
+            &guardado_da_mesa(),
+            &sem_entrada(),
+            &AsImagens::NaoSeAplica,
+        );
 
         assert!(saida.contains("IsSystem false"), "{saida}");
         assert!(saida.contains("IsBoot false"), "{saida}");
@@ -5107,7 +5259,12 @@ mod testes {
         // Criar entrada de boot mexe na NVRAM, que e o lugar onde um erro
         // deixa alguem sem bootar. Quem lê um plano antes de apagar um disco
         // tem o direito de saber que o plano nao para no disco.
-        let saida = montar_o_plano(&preparacao_da_mesa(), &guardado_da_mesa(), &sem_entrada());
+        let saida = montar_o_plano(
+            &preparacao_da_mesa(),
+            &guardado_da_mesa(),
+            &sem_entrada(),
+            &AsImagens::NaoSeAplica,
+        );
 
         assert!(saida.contains("entrada de boot"), "{saida}");
         assert!(saida.contains("tirada da ordem permanente"), "{saida}");
@@ -5127,7 +5284,12 @@ mod testes {
         let preparacao = preparacao::julgar(2, dispositivo, &[0, 1, 2], Some('C'))
             .expect("ele passa as defesas");
 
-        let saida = montar_o_plano(&preparacao, &guardado_da_mesa(), &sem_entrada());
+        let saida = montar_o_plano(
+            &preparacao,
+            &guardado_da_mesa(),
+            &sem_entrada(),
+            &AsImagens::NaoSeAplica,
+        );
         assert!(saida.contains("JA E UM DISPOSITIVO ARCA"), "{saida}");
         assert!(saida.contains("AS IMAGENS"), "{saida}");
         assert!(saida.contains("B-10"), "{saida}");
@@ -5143,7 +5305,12 @@ mod testes {
         let preparacao = preparacao::julgar(2, dispositivo, &[0, 1, 2], Some('C'))
             .expect("ele passa as defesas");
 
-        let saida = montar_o_plano(&preparacao, &guardado_da_mesa(), &sem_entrada());
+        let saida = montar_o_plano(
+            &preparacao,
+            &guardado_da_mesa(),
+            &sem_entrada(),
+            &AsImagens::NaoSeAplica,
+        );
         assert!(
             saida.contains("ESTE DISCO JA E UM DISPOSITIVO ARCA"),
             "{saida}"
@@ -5151,11 +5318,170 @@ mod testes {
         assert!(saida.contains("AS IMAGENS"), "{saida}");
     }
 
+    // ───────────── as imagens de cada computador, no aviso (WPC-666) ─────────────
+
+    /// O disco 2 desta mesa, que ja e um dispositivo ARCA, julgado.
+    fn preparacao_do_dispositivo() -> Preparacao {
+        let discos = discos_para_preparar_desta_mesa();
+        let dispositivo = discos.iter().find(|disco| disco.indice == 2);
+        preparacao::julgar(2, dispositivo, &[0, 1, 2], Some('C')).expect("ele passa as defesas")
+    }
+
+    /// O `ARCAVAULT` do disco 2 (`D:`) com o exemplo da WPC-657: o `WPC` e o
+    /// `NOTE-TRABALHO` apresentados, uma imagem de cada e uma sem
+    /// `Info-dmi.txt`.
+    fn vault_de_dois_computadores(arquivos: ArquivosEmMemoria) -> ArquivosEmMemoria {
+        let info_dmi = |numero: &str| format!("System Information\n\tUUID: {numero}\n");
+        arquivos
+            .com(
+                format!(r"D:\ARCA-LOGS\sondagem-{PLACA_DO_WPC}\computador.txt"),
+                "WPC\n",
+            )
+            .com(
+                format!(r"D:\ARCA-LOGS\sondagem-{PLACA_DO_NOTE}\computador.txt"),
+                "NOTE-TRABALHO\n",
+            )
+            .com(r"D:\2026-08-22_Apps\MD5SUMS", "abc")
+            .com(r"D:\2026-08-22_Apps\Info-dmi.txt", &info_dmi(PLACA_DO_WPC))
+            .com(r"D:\2026-09-03_Trabalho\MD5SUMS", "abc")
+            .com(
+                r"D:\2026-09-03_Trabalho\Info-dmi.txt",
+                &info_dmi(PLACA_DO_NOTE),
+            )
+            .com(r"D:\2026-08-30_Antiga\MD5SUMS", "abc")
+    }
+
+    #[test]
+    fn as_imagens_do_dispositivo_sao_lidas_agrupadas_antes_do_plano() {
+        let mut bancada = Bancada::nova("imagens-agrupadas", ConsoleDeMentira::mudo());
+        bancada.arquivos = vault_de_dois_computadores(std::mem::take(&mut bancada.arquivos));
+
+        match ler_as_imagens(&bancada.contexto(false), &preparacao_do_dispositivo().disco).unwrap()
+        {
+            AsImagens::Lidas(grupos) => {
+                let nome = |texto: &str| NomeDoComputador::novo(texto).unwrap();
+                let donos: Vec<Dono> = grupos.into_iter().map(|grupo| grupo.dono).collect();
+                assert_eq!(
+                    donos,
+                    vec![
+                        Dono::Este(nome("WPC")),
+                        Dono::Outro(nome("NOTE-TRABALHO")),
+                        Dono::Desconhecido,
+                    ]
+                );
+            }
+            outra => panic!("esperava as imagens lidas, veio {outra:?}"),
+        }
+    }
+
+    #[test]
+    fn um_disco_qualquer_nao_tem_imagem_a_ler() {
+        let bancada = Bancada::nova("imagens-disco-qualquer", ConsoleDeMentira::mudo());
+        assert_eq!(
+            ler_as_imagens(&bancada.contexto(false), &preparacao_da_mesa().disco).unwrap(),
+            AsImagens::NaoSeAplica
+        );
+    }
+
+    #[test]
+    fn o_arcavault_sem_letra_nao_se_deixa_listar() {
+        let bancada = Bancada::nova("imagens-sem-letra", ConsoleDeMentira::mudo());
+        let mut preparacao = preparacao_do_dispositivo();
+        preparacao.disco.particoes[0].letra = None;
+
+        assert_eq!(
+            ler_as_imagens(&bancada.contexto(false), &preparacao.disco).unwrap(),
+            AsImagens::SemLetra
+        );
+    }
+
+    #[test]
+    fn um_arcavault_que_nao_se_le_nao_impede_o_preparo() {
+        // Quem prepara por cima de um dispositivo que nao se deixa ler e
+        // justamente quem mais precisa do preparo. A falha vai para a tela, e
+        // a decisao continua sendo da confirmacao digitada.
+        let bancada = Bancada::nova("imagens-ilegiveis", ConsoleDeMentira::mudo());
+
+        assert!(matches!(
+            ler_as_imagens(&bancada.contexto(false), &preparacao_do_dispositivo().disco).unwrap(),
+            AsImagens::Ilegiveis(_)
+        ));
+    }
+
+    #[test]
+    fn o_aviso_lista_as_imagens_de_todos_os_computadores_agrupadas() {
+        let mut bancada = Bancada::nova("imagens-no-aviso", ConsoleDeMentira::mudo());
+        bancada.arquivos = vault_de_dois_computadores(std::mem::take(&mut bancada.arquivos));
+        let preparacao = preparacao_do_dispositivo();
+        let imagens = ler_as_imagens(&bancada.contexto(false), &preparacao.disco).unwrap();
+
+        let saida = montar_o_plano(&preparacao, &guardado_da_mesa(), &sem_entrada(), &imagens);
+
+        assert!(
+            saida.contains(
+                "  AS IMAGENS QUE VAO SER APAGADAS, de todos os computadores:\n\
+                 \n\
+                 \x20   WPC (este computador):\n\
+                 \x20     2026-08-22_Apps       "
+            ),
+            "{saida}"
+        );
+        assert!(
+            saida.contains("    NOTE-TRABALHO:\n      2026-09-03_Trabalho   "),
+            "{saida}"
+        );
+        assert!(
+            saida.contains("    Computador desconhecido:\n      2026-08-30_Antiga     "),
+            "{saida}"
+        );
+        assert!(
+            !saida.contains("livres"),
+            "o espaco livre e do `arca list`: {saida}"
+        );
+    }
+
+    #[test]
+    fn o_aviso_diz_quando_nao_deu_para_listar_as_imagens() {
+        let preparacao = preparacao_do_dispositivo();
+
+        let sem_letra = montar_o_plano(
+            &preparacao,
+            &guardado_da_mesa(),
+            &sem_entrada(),
+            &AsImagens::SemLetra,
+        );
+        assert!(
+            sem_letra.contains("O ARCAVAULT dele nao tem letra"),
+            "{sem_letra}"
+        );
+
+        let ilegiveis = montar_o_plano(
+            &preparacao,
+            &guardado_da_mesa(),
+            &sem_entrada(),
+            &AsImagens::Ilegiveis("acesso negado".to_string()),
+        );
+        assert!(ilegiveis.contains("acesso negado"), "{ilegiveis}");
+
+        let vazio = montar_o_plano(
+            &preparacao,
+            &guardado_da_mesa(),
+            &sem_entrada(),
+            &AsImagens::Lidas(Vec::new()),
+        );
+        assert!(vazio.contains("nao tem imagem nenhuma"), "{vazio}");
+    }
+
     #[test]
     fn um_disco_qualquer_nao_ganha_o_aviso_das_imagens() {
         // Conselho que aparece sempre vira ruido — a licao que a E10 pagou no
         // `arca resultado` e a E11 repetiu em V-1.
-        let saida = montar_o_plano(&preparacao_da_mesa(), &guardado_da_mesa(), &sem_entrada());
+        let saida = montar_o_plano(
+            &preparacao_da_mesa(),
+            &guardado_da_mesa(),
+            &sem_entrada(),
+            &AsImagens::NaoSeAplica,
+        );
         assert!(!saida.contains("JA E UM DISPOSITIVO ARCA"), "{saida}");
     }
 
@@ -5177,7 +5503,12 @@ mod testes {
         let mut preparacao = preparacao_da_mesa();
         preparacao.disco.particoes.clear();
 
-        let saida = montar_o_plano(&preparacao, &guardado_da_mesa(), &sem_entrada());
+        let saida = montar_o_plano(
+            &preparacao,
+            &guardado_da_mesa(),
+            &sem_entrada(),
+            &AsImagens::NaoSeAplica,
+        );
         assert!(saida.contains("o disco esta em branco"), "{saida}");
     }
 
@@ -5191,7 +5522,12 @@ mod testes {
         preparacao.disco.particoes[0].sistema_de_arquivos = None;
         preparacao.disco.particoes[0].letra = None;
 
-        let saida = montar_o_plano(&preparacao, &guardado_da_mesa(), &sem_entrada());
+        let saida = montar_o_plano(
+            &preparacao,
+            &guardado_da_mesa(),
+            &sem_entrada(),
+            &AsImagens::NaoSeAplica,
+        );
         assert!(saida.contains("crua"), "{saida}");
         assert!(saida.contains("(sem rotulo)"), "{saida}");
         assert!(saida.contains("(sem letra)"), "{saida}");
@@ -5203,6 +5539,7 @@ mod testes {
             &preparacao_da_mesa(),
             &PacoteDoPreVoo::DoIso(PathBuf::from(r"D:\cz.zip")),
             &sem_entrada(),
+            &AsImagens::NaoSeAplica,
         );
 
         assert!(saida.contains(r"D:\cz.zip"), "{saida}");
@@ -5869,13 +6206,23 @@ mod testes {
             ordem_desta_mesa(),
             entrada_com(firmware::ARCA, "partition=X:", CAMINHO_DO_EFI)
         ));
-        let saida = montar_o_plano(&preparacao_da_mesa(), &guardado_da_mesa(), &com_entrada);
+        let saida = montar_o_plano(
+            &preparacao_da_mesa(),
+            &guardado_da_mesa(),
+            &com_entrada,
+            &AsImagens::NaoSeAplica,
+        );
         assert!(saida.contains("REAPONTADA"), "{saida}");
         assert!(saida.contains(GUID_DA_ENTRADA), "{saida}");
         assert!(saida.contains("C-4"), "{saida}");
         assert!(!saida.contains("e criada no firmware"), "{saida}");
 
-        let saida = montar_o_plano(&preparacao_da_mesa(), &guardado_da_mesa(), &sem_entrada());
+        let saida = montar_o_plano(
+            &preparacao_da_mesa(),
+            &guardado_da_mesa(),
+            &sem_entrada(),
+            &AsImagens::NaoSeAplica,
+        );
         assert!(saida.contains("e criada no firmware"), "{saida}");
         assert!(!saida.contains("REAPONTADA"), "{saida}");
     }

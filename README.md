@@ -611,6 +611,25 @@ arca prepare --dispositivo 1 --iso "C:\Users\<voce>\Downloads\clonezilla-live-3.
 
 Um caminho que não existe, uma pasta no lugar do arquivo, um pacote de outra versão e um zip sem o `bootx64.efi` são recusados no pré-voo, **antes do passo 5** — o disco fica intacto.
 
+#### Preparar por cima de um dispositivo usado
+
+O dispositivo serve a vários computadores ([ADR-0030](docs/adr/0030-um-dispositivo-serve-a-varios-computadores.md)), e preparar por cima apaga as imagens de **todos**. Por isso o aviso do plano lista as imagens do `ARCAVAULT` daquele disco agrupadas por computador, como o [`arca list`](#65-arca-list) — sem descrição e sem o espaço livre:
+
+```
+  ESTE DISCO JA E UM DISPOSITIVO ARCA. Os rotulos acima sao os dele, e o
+  ...
+
+  AS IMAGENS QUE VAO SER APAGADAS, de todos os computadores:
+
+    WPC (este computador):
+      2026-08-22_Apps       22/08 · 39,7 GB · aprovada
+
+    NOTE-TRABALHO:
+      2026-09-03_Trabalho   03/09 · 20,0 GB · aprovada
+```
+
+Se o `ARCAVAULT` não tem letra, ou não se deixa ler, o aviso diz isso no lugar da lista, com o motivo, e o preparo **segue**: quem prepara por cima de um dispositivo que não se lê é quem mais precisa do preparo. Quem decide continua sendo a confirmação digitada.
+
 #### Ver o plano sem executá-lo
 
 ```powershell
@@ -894,7 +913,7 @@ O nome é julgado **antes de tocar no dispositivo**: um nome recusado não preci
 3. **Desarma incondicionalmente** — sem consultar estado nenhum. Num dispositivo já inerte isso não escreve nada.
 4. **Imprime o cabeçalho** — inclusive a linha do desarmar, **antes** de qualquer recusa poder cortar a saída. (Uma versão antiga recusava antes de imprimir, e quem rodasse `arca backup <nome-que-já-existe>` num dispositivo armado via só o erro: a ação acontecia e a saída não contava.)
 5. **Julga o pré-voo**:
-   - **B-3** — o nome já existe? Recusa mesmo se a pasta for resíduo.
+   - **B-3** — o nome já existe? Recusa mesmo se a pasta for resíduo. As imagens de todos os computadores ficam lado a lado na raiz do `ARCAVAULT`, e quando a pasta é de outro computador a recusa diz de qual: *"ja ha uma imagem chamada `2026-08-22_Apps` no dispositivo, e ela e do `WPC`"*.
    - **B-4** — cabe? O mínimo é o maior entre *maior imagem × 1,3* e *em uso × 0,45*. Entre 1× e 1,5× disso: avisa e pede confirmação.
    - **C-6** — o dispositivo é mídia removível que o `bcdedit` recusaria como alvo?
    - **C-10** — o `ARCAVAULT` e o volume de boot estão em discos físicos diferentes, como dois dispositivos meio prontos? (Mais de um dispositivo inteiro já foi recusado no passo 2.)
@@ -1071,18 +1090,43 @@ Lista as imagens do dispositivo conectado. **Lê e nada mais**: não escreve no 
 arca list
 ```
 
-#### Exemplo real
+#### Exemplo
+
+No `WPC`, com um dispositivo que também serve ao `NOTE-TRABALHO`:
 
 ```
 > arca list
 
 Imagens em ARCAVAULT:
+
+WPC (este computador):
   2026-08-21_WindowsCompleto   21/08 · 36,2 GB · aprovada
   2026-08-22_Apps              22/08 · 39,7 GB · aprovada
-  ARCA-TESTE-03                22/08 · 32,9 GB · aprovada
 
-125 GB livres
+NOTE-TRABALHO:
+  2026-09-03_Trabalho          03/09 · 20,0 GB · aprovada
+  2026-09-10_Interrompido      10/09 · 512 B · residuo
+
+Computador desconhecido:
+  2026-08-30_Antiga            30/08 · 30,0 GB · sem veredito
+
+183 GB livres
 ```
+
+#### Agrupada por computador
+
+Um dispositivo serve a vários computadores, e o `ARCAVAULT` é um só ([ADR-0030](docs/adr/0030-um-dispositivo-serve-a-varios-computadores.md)). A listagem mostra **todas** as imagens, de todos eles:
+
+| | |
+|---|---|
+| **De quem é cada imagem** | É lido de dentro dela, a cada listagem: o `Info-dmi.txt` que o Clonezilla grava em toda imagem traz, na linha `UUID` do bloco `System Information`, o número da placa-mãe de onde ela saiu. Nada guarda essa resposta — é o que L-1 exige |
+| **O nome do grupo** | É o que o computador recebeu ao ser apresentado no [`arca sondar`](#62-arca-sondar), e não o do Windows |
+| **A ordem** | Este computador primeiro, marcado `(este computador)`; os outros em ordem de nome; e por último `Computador desconhecido` |
+| **`Computador desconhecido`** | A imagem sem `Info-dmi.txt` legível, e a de um computador que este dispositivo não conhece. Ela continua aparecendo: uma imagem escondida da lista continuaria ocupando o espaço da última linha |
+| **O espaço livre** | Um só, no fim, porque o `ARCAVAULT` é um só |
+| **Resíduo** | Entra no grupo do computador dele quando já tem o `Info-dmi.txt`, e continua sendo julgado como sempre (L-2) |
+
+O `arca status` e o `arca resultado`, que reusam a listagem como diagnóstico, continuam sem grupos.
 
 Com o dispositivo vazio — o caso de um recém-preparado:
 
@@ -1115,6 +1159,8 @@ Uma imagem pode carregar uma descrição: um `arca-descricao.txt` dentro da past
 
 ```
 Imagens em ARCAVAULT:
+
+WPC (este computador):
   2026-08-21_WindowsCompleto   21/08 · 36,2 GB · aprovada
       Windows recém-instalado, antes dos apps.
   2026-08-22_Apps              22/08 · 39,7 GB · aprovada
@@ -2273,7 +2319,8 @@ src/
     md5sums.rs      # o parser do MD5SUMS
     verificacao.rs  # a conferência de V-1
     nome.rs         # B-2
-    imagens.rs      # imagem × resíduo × veredito
+    imagens.rs      # imagem × resíduo × veredito, e a placa de onde cada uma saiu
+    computador.rs   # a placa, o nome no dispositivo, e de quem é cada imagem
     andamento.rs    # a barra do download e o julgamento da fonte lenta (PR-7)
     espaco.rs, formato.rs, ordem.rs, firmware.rs, sondagem.rs,
     pacote.rs, resumo.rs, dispositivo.rs, confirmacao.rs,

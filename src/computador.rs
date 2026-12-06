@@ -35,6 +35,7 @@
 //! dentro dela, a cada listagem (ADR-0030, "O que muda nas regras escritas").
 
 use crate::erro::{Erro, Resultado};
+use crate::imagens::Pasta;
 use crate::portas::{Arquivos, DoWindows, Firmware, OQueHa};
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -370,6 +371,160 @@ pub fn gravar(
     Ok(arquivo)
 }
 
+/// De quem e uma imagem, para quem esta olhando deste computador (WPC-666).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Dono {
+    /// Este computador, apresentado ao dispositivo com este nome.
+    Este(NomeDoComputador),
+
+    /// Outro computador apresentado ao dispositivo.
+    Outro(NomeDoComputador),
+
+    /// A imagem nao diz de qual computador saiu, ou diz um que o dispositivo
+    /// nao conhece. As duas coisas ficam juntas porque, para quem lê a
+    /// listagem, dao no mesmo: nao ha nome a mostrar.
+    Desconhecido,
+}
+
+/// As pastas de um computador, na ordem em que a enumeracao as deu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Grupo {
+    pub dono: Dono,
+    pub pastas: Vec<Pasta>,
+}
+
+/// Quem e quem num dispositivo, visto deste computador: o que separa as
+/// imagens em grupos (WPC-666, ADR-0030).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Donos {
+    este: Option<NumeroDaPlaca>,
+    apresentados: Vec<Computador>,
+}
+
+impl Donos {
+    pub fn novo(este: Option<NumeroDaPlaca>, apresentados: Vec<Computador>) -> Donos {
+        Donos { este, apresentados }
+    }
+
+    /// Os computadores apresentados ao dispositivo, e qual deles e este.
+    ///
+    /// # A placa sem numero unico nao e erro aqui
+    ///
+    /// Quem arma recusa essa placa ([`exigir_que_esteja_apresentado`]), e
+    /// quem so lista nao tem o que recusar: um computador que nunca pode ser
+    /// apresentado so nao tem grupo `(este computador)`, e as imagens dos
+    /// outros continuam aparecendo com o nome deles. A falha do WMI, essa sim,
+    /// chega aqui como erro, antes, em quem perguntou.
+    pub fn ler(
+        arquivos: &dyn Arquivos,
+        raiz_do_vault: &Path,
+        do_windows: &DoWindows,
+    ) -> Resultado<Donos> {
+        Ok(Donos::novo(
+            NumeroDaPlaca::novo(&do_windows.numero_da_placa).ok(),
+            apresentados(arquivos, raiz_do_vault)?,
+        ))
+    }
+
+    /// De quem e a imagem que saiu da placa `placa`.
+    ///
+    /// Pela placa, e nunca pelo nome: o nome muda a cada `arca sondar` que o
+    /// usuario quiser, e uma imagem gravada antes da troca continua sendo do
+    /// mesmo computador.
+    pub fn de(&self, placa: Option<&NumeroDaPlaca>) -> Dono {
+        let Some(placa) = placa else {
+            return Dono::Desconhecido;
+        };
+        match self
+            .apresentados
+            .iter()
+            .find(|computador| computador.placa == *placa)
+        {
+            Some(computador) if self.este.as_ref() == Some(placa) => {
+                Dono::Este(computador.nome.clone())
+            }
+            Some(computador) => Dono::Outro(computador.nome.clone()),
+            None => Dono::Desconhecido,
+        }
+    }
+
+    /// As pastas separadas por computador: este primeiro, os outros em ordem
+    /// de nome, e o grupo sem dono conhecido por ultimo. So sai grupo que
+    /// tenha pasta.
+    ///
+    /// Este primeiro porque e dele que quem lista quase sempre quer saber; o
+    /// grupo sem dono por ultimo porque e o unico sem nome para ordenar, e e
+    /// o que menos se procura. Ele nunca some: uma imagem escondida da
+    /// listagem continuaria ocupando o espaco que a ultima linha mostra.
+    pub fn agrupar(&self, pastas: Vec<Pasta>) -> Vec<Grupo> {
+        let mut grupos: Vec<Grupo> = Vec::new();
+        for pasta in pastas {
+            let dono = self.de(pasta.placa.as_ref());
+            match grupos.iter_mut().find(|grupo| grupo.dono == dono) {
+                Some(grupo) => grupo.pastas.push(pasta),
+                None => grupos.push(Grupo {
+                    dono,
+                    pastas: vec![pasta],
+                }),
+            }
+        }
+
+        grupos.sort_by_key(|grupo| match &grupo.dono {
+            Dono::Este(_) => (0, String::new()),
+            Dono::Outro(nome) => (1, nome.como_texto().to_ascii_lowercase()),
+            Dono::Desconhecido => (2, String::new()),
+        });
+        grupos
+    }
+}
+
+/// O arquivo que o Clonezilla grava em toda imagem, com a saida do
+/// `dmidecode`, sem que a receita peca (ADR-0030).
+pub const INFO_DMI: &str = "Info-dmi.txt";
+
+/// O computador de onde a imagem saiu, lido do [`INFO_DMI`] dela (WPC-666).
+///
+/// E a linha `UUID` do bloco `System Information`, e so dela: o mesmo numero
+/// que o `Win32_ComputerSystemProduct` responde, medido em 05/12/2026. O
+/// arquivo medido tinha uma linha `UUID` so, e mesmo assim a leitura fica
+/// presa ao bloco — o `dmidecode` lista outros blocos com numero de serie, e
+/// um numero de outro bloco faria a imagem de um computador virar de outro.
+///
+/// `None` quando o bloco ou a linha faltam, ou quando o numero nao serve para
+/// reconhecer computador nenhum (o enchimento de [`NumeroDaPlaca::novo`]):
+/// nos tres casos a imagem nao diz de quem e, e a listagem a mostra assim, sem
+/// esconde-la.
+///
+/// # Lido a cada listagem, e nunca guardado
+///
+/// Guardar a qual computador cada imagem pertence seria o catalogo que L-1
+/// proibe. O arquivo anda dentro da pasta da imagem, como o `arca-check.log`.
+pub fn placa_do_info_dmi(texto: &str) -> Option<NumeroDaPlaca> {
+    // O `dmidecode` escreve o titulo do bloco na coluna zero e os campos
+    // recuados por tabulacao; uma linha em branco separa um bloco do outro.
+    let mut no_bloco = false;
+    for linha in texto.lines() {
+        let aparada = linha.trim();
+        if aparada.is_empty() {
+            no_bloco = false;
+            continue;
+        }
+        if !linha.starts_with([' ', '\t']) {
+            no_bloco = aparada.eq_ignore_ascii_case("System Information");
+            continue;
+        }
+        if !no_bloco {
+            continue;
+        }
+        if let Some((campo, valor)) = aparada.split_once(':') {
+            if campo.trim().eq_ignore_ascii_case("UUID") {
+                return NumeroDaPlaca::novo(valor).ok();
+            }
+        }
+    }
+    None
+}
+
 /// O numero da placa de uma pasta `sondagem-<numero>`, quando ela e uma.
 fn placa_da_pasta(nome_da_pasta: &str) -> Option<NumeroDaPlaca> {
     let prefixo = format!("{}-", crate::receita::Operacao::Sondagem.nome());
@@ -465,6 +620,282 @@ mod testes {
         assert!(
             enchimento.contains("igual em muitas placas"),
             "{enchimento}"
+        );
+    }
+
+    // ──────────────────────── o `Info-dmi.txt` ────────────────────────
+
+    /// Um `Info-dmi.txt` na forma da saida do `dmidecode`, que e o que o
+    /// Clonezilla grava. **Montado, e nao capturado**: o dispositivo desta mesa
+    /// foi preparado de novo depois da medicao de 05/12/2026 e nao tem imagem
+    /// de onde copiar um (WPC-666). O numero vem em minuscula, como o
+    /// `dmidecode` o escreve, e o bloco `Base Board Information` vem depois,
+    /// com o numero de serie da placa, para que um parser que pegasse qualquer
+    /// numero no arquivo errasse aqui.
+    const INFO_DMI_DO_WPC: &str = concat!(
+        "# dmidecode 3.6\n",
+        "Getting SMBIOS data from sysfs.\n",
+        "SMBIOS 3.3.0 present.\n",
+        "\n",
+        "Handle 0x0000, DMI type 0, 26 bytes\n",
+        "BIOS Information\n",
+        "\tVendor: American Megatrends Inc.\n",
+        "\tVersion: 2803\n",
+        "\n",
+        "Handle 0x0001, DMI type 1, 27 bytes\n",
+        "System Information\n",
+        "\tManufacturer: System manufacturer\n",
+        "\tProduct Name: System Product Name\n",
+        "\tVersion: System Version\n",
+        "\tSerial Number: System Serial Number\n",
+        "\tUUID: 4c4c4544-0042-3510-8052-b4c04f4d3732\n",
+        "\tWake-up Type: Power Switch\n",
+        "\tSKU Number: SKU\n",
+        "\tFamily: To be filled by O.E.M.\n",
+        "\n",
+        "Handle 0x0002, DMI type 2, 15 bytes\n",
+        "Base Board Information\n",
+        "\tManufacturer: ASUSTeK COMPUTER INC.\n",
+        "\tSerial Number: 210686890001234\n",
+    );
+
+    #[test]
+    fn a_placa_da_imagem_e_o_uuid_do_bloco_system_information() {
+        // Em minuscula no arquivo, e o mesmo computador que o Windows
+        // responde em maiuscula (ADR-0030).
+        assert_eq!(
+            placa_do_info_dmi(INFO_DMI_DO_WPC),
+            Some(placa(PLACA_DO_WPC))
+        );
+    }
+
+    #[test]
+    fn o_uuid_de_outro_bloco_nao_e_o_da_placa() {
+        // So o `System Information` diz quem o computador e. Um `UUID` que
+        // aparecesse noutro bloco antes dele nao pode ganhar a vez.
+        let texto = INFO_DMI_DO_WPC.replace(
+            "BIOS Information\n",
+            &format!("BIOS Information\n\tUUID: {PLACA_DO_NOTE}\n"),
+        );
+        assert_eq!(placa_do_info_dmi(&texto), Some(placa(PLACA_DO_WPC)));
+    }
+
+    #[test]
+    fn o_info_dmi_com_crlf_e_lido_do_mesmo_jeito() {
+        let texto = INFO_DMI_DO_WPC.replace('\n', "\r\n");
+        assert_eq!(placa_do_info_dmi(&texto), Some(placa(PLACA_DO_WPC)));
+    }
+
+    #[test]
+    fn sem_o_bloco_ou_sem_o_uuid_a_imagem_nao_diz_de_quem_e() {
+        assert_eq!(placa_do_info_dmi(""), None);
+        assert_eq!(
+            placa_do_info_dmi(
+                &INFO_DMI_DO_WPC.replace("System Information", "Chassis Information")
+            ),
+            None
+        );
+        assert_eq!(
+            placa_do_info_dmi(
+                &INFO_DMI_DO_WPC.replace("\tUUID: 4c4c4544-0042-3510-8052-b4c04f4d3732\n", "")
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn o_uuid_de_enchimento_nao_diz_de_quem_e_a_imagem() {
+        // Uma placa que responde o enchimento nunca foi apresentada (o `arca
+        // sondar` a recusa), e nao pode virar dona de imagem nenhuma.
+        let texto = INFO_DMI_DO_WPC.replace(
+            "4c4c4544-0042-3510-8052-b4c04f4d3732",
+            "03000200-0400-0500-0006-000700080009",
+        );
+        assert_eq!(placa_do_info_dmi(&texto), None);
+    }
+
+    // ──────────────────────── de quem e cada imagem ────────────────────────
+
+    fn pasta(nome: &str, numero: Option<&str>) -> Pasta {
+        Pasta {
+            nome: nome.to_string(),
+            tamanho_bytes: 1024,
+            modificado_em: None,
+            especie: crate::imagens::Especie::Imagem { veredito: None },
+            descricao: None,
+            placa: numero.map(placa),
+        }
+    }
+
+    /// O `WPC` e o `NOTE-TRABALHO`, os dois do exemplo da WPC-657, vistos do
+    /// `WPC`.
+    fn donos_vistos_do_wpc() -> Donos {
+        Donos::novo(
+            Some(placa(PLACA_DO_WPC)),
+            vec![
+                computador(PLACA_DO_NOTE, "NOTE-TRABALHO"),
+                computador(PLACA_DO_WPC, "WPC"),
+            ],
+        )
+    }
+
+    /// Uma placa que nenhum computador apresentado tem.
+    const PLACA_DE_FORA: &str = "9A8B7C6D-1111-2222-3333-444455556666";
+
+    fn nomes(grupo: &Grupo) -> Vec<&str> {
+        grupo
+            .pastas
+            .iter()
+            .map(|pasta| pasta.nome.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn o_dono_e_este_computador_outro_ou_desconhecido() {
+        let donos = donos_vistos_do_wpc();
+
+        assert_eq!(
+            donos.de(Some(&placa(PLACA_DO_WPC))),
+            Dono::Este(NomeDoComputador::novo("WPC").unwrap())
+        );
+        assert_eq!(
+            donos.de(Some(&placa(PLACA_DO_NOTE))),
+            Dono::Outro(NomeDoComputador::novo("NOTE-TRABALHO").unwrap())
+        );
+        assert_eq!(donos.de(Some(&placa(PLACA_DE_FORA))), Dono::Desconhecido);
+        assert_eq!(donos.de(None), Dono::Desconhecido);
+    }
+
+    #[test]
+    fn as_imagens_saem_agrupadas_com_este_computador_primeiro() {
+        // Duas de cada computador, uma sem `Info-dmi.txt` e uma de um
+        // computador que o dispositivo nao conhece, em ordem de nome, como a
+        // enumeracao as entrega.
+        let pastas = vec![
+            pasta("2026-08-21_WindowsCompleto", Some(PLACA_DO_WPC)),
+            pasta("2026-08-22_Apps", Some(PLACA_DO_WPC)),
+            pasta("2026-08-30_Antiga", None),
+            pasta("2026-09-03_Trabalho", Some(PLACA_DO_NOTE)),
+            pasta("2026-09-10_Emprestado", Some(PLACA_DE_FORA)),
+            pasta("2026-09-17_Trabalho", Some(PLACA_DO_NOTE)),
+        ];
+
+        let grupos = donos_vistos_do_wpc().agrupar(pastas);
+
+        assert_eq!(grupos.len(), 3, "{grupos:?}");
+        assert_eq!(
+            grupos[0].dono,
+            Dono::Este(NomeDoComputador::novo("WPC").unwrap())
+        );
+        assert_eq!(
+            nomes(&grupos[0]),
+            vec!["2026-08-21_WindowsCompleto", "2026-08-22_Apps"]
+        );
+        assert_eq!(
+            grupos[1].dono,
+            Dono::Outro(NomeDoComputador::novo("NOTE-TRABALHO").unwrap())
+        );
+        assert_eq!(
+            nomes(&grupos[1]),
+            vec!["2026-09-03_Trabalho", "2026-09-17_Trabalho"]
+        );
+        assert_eq!(grupos[2].dono, Dono::Desconhecido);
+        assert_eq!(
+            nomes(&grupos[2]),
+            vec!["2026-08-30_Antiga", "2026-09-10_Emprestado"]
+        );
+    }
+
+    #[test]
+    fn os_outros_computadores_saem_em_ordem_de_nome() {
+        // Vistos do `NOTE-TRABALHO`, que vem primeiro; depois deles, os
+        // outros em ordem alfabetica, sem diferenciar caixa.
+        let donos = Donos::novo(
+            Some(placa(PLACA_DO_NOTE)),
+            vec![
+                computador(PLACA_DO_WPC, "WPC"),
+                computador(PLACA_DE_FORA, "casa"),
+                computador(PLACA_DO_NOTE, "NOTE-TRABALHO"),
+            ],
+        );
+        let grupos = donos.agrupar(vec![
+            pasta("a", Some(PLACA_DO_WPC)),
+            pasta("b", Some(PLACA_DE_FORA)),
+            pasta("c", Some(PLACA_DO_NOTE)),
+        ]);
+
+        let ordem: Vec<Dono> = grupos.into_iter().map(|grupo| grupo.dono).collect();
+        let nome = |texto: &str| NomeDoComputador::novo(texto).unwrap();
+        assert_eq!(
+            ordem,
+            vec![
+                Dono::Este(nome("NOTE-TRABALHO")),
+                Dono::Outro(nome("casa")),
+                Dono::Outro(nome("WPC")),
+            ]
+        );
+    }
+
+    #[test]
+    fn este_computador_nao_apresentado_nao_tem_grupo_proprio() {
+        // A placa deste computador sem nome no dispositivo: as imagens dela,
+        // se houver, sao de um computador que o dispositivo nao conhece.
+        let donos = Donos::novo(
+            Some(placa(PLACA_DO_WPC)),
+            vec![computador(PLACA_DO_NOTE, "NOTE-TRABALHO")],
+        );
+        let grupos = donos.agrupar(vec![pasta("a", Some(PLACA_DO_WPC))]);
+
+        assert_eq!(grupos.len(), 1);
+        assert_eq!(grupos[0].dono, Dono::Desconhecido);
+    }
+
+    #[test]
+    fn sem_imagem_nao_ha_grupo() {
+        assert!(donos_vistos_do_wpc().agrupar(Vec::new()).is_empty());
+    }
+
+    #[test]
+    fn os_donos_lidos_do_dispositivo_reconhecem_este_computador() {
+        let arquivos = ArquivosEmMemoria::novo();
+        gravar(
+            &arquivos,
+            Path::new(VAULT),
+            &computador(PLACA_DO_WPC, "WPC"),
+        )
+        .unwrap();
+        let do_windows = DoWindows {
+            numero_da_placa: PLACA_DO_WPC.to_lowercase(),
+            nome: "DESKTOP-WPC".to_string(),
+        };
+
+        let donos = Donos::ler(&arquivos, Path::new(VAULT), &do_windows).unwrap();
+        assert_eq!(
+            donos.de(Some(&placa(PLACA_DO_WPC))),
+            Dono::Este(NomeDoComputador::novo("WPC").unwrap())
+        );
+    }
+
+    #[test]
+    fn a_placa_sem_numero_unico_so_deixa_de_marcar_este_computador() {
+        // Listar nao recusa computador nenhum: uma placa que o `arca sondar`
+        // recusaria so faz a listagem nao ter o grupo `(este computador)`.
+        let arquivos = ArquivosEmMemoria::novo();
+        gravar(
+            &arquivos,
+            Path::new(VAULT),
+            &computador(PLACA_DO_WPC, "WPC"),
+        )
+        .unwrap();
+        let do_windows = DoWindows {
+            numero_da_placa: String::new(),
+            nome: "DESKTOP-X".to_string(),
+        };
+
+        let donos = Donos::ler(&arquivos, Path::new(VAULT), &do_windows).unwrap();
+        assert_eq!(
+            donos.de(Some(&placa(PLACA_DO_WPC))),
+            Dono::Outro(NomeDoComputador::novo("WPC").unwrap())
         );
     }
 

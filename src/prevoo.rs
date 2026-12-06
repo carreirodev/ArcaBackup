@@ -23,7 +23,7 @@
 //! conta propria seria o ARCA mexer em mais coisa do que anunciou.
 
 use crate::blkdev::{NomeDoDisco, SemNome};
-use crate::computador::{Computador, NumeroDaPlaca};
+use crate::computador::{Computador, Dono, Donos, NumeroDaPlaca};
 use crate::dispositivo::Dispositivo;
 use crate::espaco::{self, Estimativa, Veredito};
 use crate::firmware::Leitura;
@@ -92,7 +92,15 @@ impl Chkdsk {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RecusaDoPreVoo {
     /// B-3: a pasta ja existe, e o ARCA nunca escreve por cima.
-    NomeJaUsado { nome: String, e_residuo: bool },
+    ///
+    /// O `dono` e de quem a pasta e, lido de dentro dela (WPC-666). A recusa
+    /// so fala dele quando e outro computador: e o caso em que quem digitou o
+    /// nome nao tem como saber que ele ja existia, porque a imagem nao e dele.
+    NomeJaUsado {
+        nome: String,
+        e_residuo: bool,
+        dono: Dono,
+    },
 
     /// B-4: nao cabe.
     SemEspaco(Estimativa),
@@ -120,6 +128,15 @@ impl fmt::Display for RecusaDoPreVoo {
             RecusaDoPreVoo::NomeJaUsado {
                 nome,
                 e_residuo: false,
+                dono: Dono::Outro(dono),
+            } => write!(
+                f,
+                "ja ha uma imagem chamada `{nome}` no dispositivo, e ela e do `{dono}`: as imagens de todos os computadores ficam lado a lado no ARCAVAULT, e o ARCA nunca escreve por cima de uma (B-3). Escolha outro nome"
+            ),
+            RecusaDoPreVoo::NomeJaUsado {
+                nome,
+                e_residuo: false,
+                ..
             } => write!(
                 f,
                 "ja ha uma imagem chamada `{nome}` no dispositivo, e o ARCA nunca escreve por cima de uma (B-3). Escolha outro nome"
@@ -127,9 +144,14 @@ impl fmt::Display for RecusaDoPreVoo {
             RecusaDoPreVoo::NomeJaUsado {
                 nome,
                 e_residuo: true,
+                dono,
             } => write!(
                 f,
-                "ja ha uma pasta chamada `{nome}` no dispositivo, sem `MD5SUMS`: e residuo de um backup interrompido (B-3). Gravar por cima destruiria o que sobrou dele sem que ninguem tivesse olhado. Escolha outro nome, ou apague a pasta a mao — o ARCA nunca apaga nada (B-10)"
+                "ja ha uma pasta chamada `{nome}` no dispositivo{}, sem `MD5SUMS`: e residuo de um backup interrompido (B-3). Gravar por cima destruiria o que sobrou dele sem que ninguem tivesse olhado. Escolha outro nome, ou apague a pasta a mao — o ARCA nunca apaga nada (B-10)",
+                match dono {
+                    Dono::Outro(dono) => format!(", e ela e do `{dono}`"),
+                    Dono::Este(_) | Dono::Desconhecido => String::new(),
+                }
             ),
             RecusaDoPreVoo::SemEspaco(estimativa) => write!(
                 f,
@@ -227,6 +249,7 @@ pub fn julgar(
     espaco: &Estimativa,
     dispositivo: &Dispositivo,
     discos: &[DiscoFisico],
+    donos: &Donos,
 ) -> Result<(), RecusaDoPreVoo> {
     // B-3: recusar nome cuja pasta ja exista, **mesmo sem `MD5SUMS`**. Um
     // residuo e rastro de backup interrompido, e escrever por cima destruiria
@@ -238,6 +261,7 @@ pub fn julgar(
         return Err(RecusaDoPreVoo::NomeJaUsado {
             nome: pasta.nome.clone(),
             e_residuo: !pasta.e_imagem(),
+            dono: donos.de(pasta.placa.as_ref()),
         });
     }
 
@@ -542,7 +566,8 @@ pub fn estimar(pastas: &[Pasta], origem: &DiscoFisico, livre: u64) -> Estimativa
 mod testes {
     use super::*;
     use crate::blkdev::Origem;
-    use crate::duplos::volume;
+    use crate::computador::NomeDoComputador;
+    use crate::duplos::{PLACA_DO_NOTE, PLACA_DO_WPC, volume};
     use crate::imagens::Especie;
     use crate::portas::Volume;
     use crate::receita::Disco;
@@ -601,6 +626,7 @@ mod testes {
             modificado_em: None,
             especie: Especie::Imagem { veredito: None },
             descricao: None,
+            placa: None,
         }
     }
 
@@ -611,6 +637,7 @@ mod testes {
             modificado_em: None,
             especie: Especie::Residuo,
             descricao: None,
+            placa: None,
         }
     }
 
@@ -627,7 +654,14 @@ mod testes {
 
     fn julgar_com(bruto: &str, pastas: &[Pasta]) -> Result<(), RecusaDoPreVoo> {
         let estimativa = estimar(pastas, &discos()[0], LIVRE);
-        julgar(&nome(bruto), pastas, &estimativa, &dispositivo(), &discos())
+        julgar(
+            &nome(bruto),
+            pastas,
+            &estimativa,
+            &dispositivo(),
+            &discos(),
+            &Donos::novo(None, Vec::new()),
+        )
     }
 
     // ────────────────────────── B-3 ──────────────────────────
@@ -640,7 +674,9 @@ mod testes {
     #[test]
     fn nome_de_imagem_existente_e_recusado() {
         match julgar_com("2026-08-21_WindowsCompleto", &pastas()).unwrap_err() {
-            RecusaDoPreVoo::NomeJaUsado { nome, e_residuo } => {
+            RecusaDoPreVoo::NomeJaUsado {
+                nome, e_residuo, ..
+            } => {
                 assert_eq!(nome, "2026-08-21_WindowsCompleto");
                 assert!(!e_residuo);
             }
@@ -665,10 +701,117 @@ mod testes {
         let mensagem = RecusaDoPreVoo::NomeJaUsado {
             nome: "X".to_string(),
             e_residuo: true,
+            dono: Dono::Desconhecido,
         }
         .to_string();
         assert!(mensagem.contains("residuo"), "{mensagem}");
         assert!(mensagem.contains("a mao"), "{mensagem}");
+    }
+
+    /// O `WPC` e o `NOTE-TRABALHO` apresentados, vistos do `NOTE-TRABALHO`.
+    fn vistos_do_note() -> Donos {
+        let computador = |numero: &str, nome: &str| Computador {
+            placa: NumeroDaPlaca::novo(numero).unwrap(),
+            nome: NomeDoComputador::novo(nome).unwrap(),
+        };
+        Donos::novo(
+            Some(NumeroDaPlaca::novo(PLACA_DO_NOTE).unwrap()),
+            vec![
+                computador(PLACA_DO_WPC, "WPC"),
+                computador(PLACA_DO_NOTE, "NOTE-TRABALHO"),
+            ],
+        )
+    }
+
+    fn do_computador(pasta: Pasta, numero: &str) -> Pasta {
+        Pasta {
+            placa: Some(NumeroDaPlaca::novo(numero).unwrap()),
+            ..pasta
+        }
+    }
+
+    #[test]
+    fn o_nome_de_uma_imagem_de_outro_computador_e_recusado_dizendo_de_quem_e() {
+        // No `NOTE-TRABALHO`, o nome de uma imagem do `WPC`: as imagens dos
+        // dois ficam lado a lado na raiz do `ARCAVAULT` (ADR-0030).
+        let pastas = vec![do_computador(imagem("2026-08-22_Apps", 100), PLACA_DO_WPC)];
+        let estimativa = estimar(&pastas, &discos()[0], LIVRE);
+
+        let recusa = julgar(
+            &nome("2026-08-22_Apps"),
+            &pastas,
+            &estimativa,
+            &dispositivo(),
+            &discos(),
+            &vistos_do_note(),
+        )
+        .unwrap_err();
+
+        assert_eq!(
+            recusa,
+            RecusaDoPreVoo::NomeJaUsado {
+                nome: "2026-08-22_Apps".to_string(),
+                e_residuo: false,
+                dono: Dono::Outro(NomeDoComputador::novo("WPC").unwrap()),
+            }
+        );
+        let mensagem = recusa.to_string();
+        assert!(
+            mensagem.contains(
+                "ja ha uma imagem chamada `2026-08-22_Apps` no dispositivo, e ela e do `WPC`"
+            ),
+            "{mensagem}"
+        );
+        assert!(mensagem.contains("Escolha outro nome"), "{mensagem}");
+    }
+
+    #[test]
+    fn o_residuo_de_outro_computador_tambem_diz_de_quem_e() {
+        let pastas = vec![do_computador(
+            residuo("2026-09-10_Interrompido"),
+            PLACA_DO_WPC,
+        )];
+        let estimativa = estimar(&pastas, &discos()[0], LIVRE);
+
+        let mensagem = julgar(
+            &nome("2026-09-10_Interrompido"),
+            &pastas,
+            &estimativa,
+            &dispositivo(),
+            &discos(),
+            &vistos_do_note(),
+        )
+        .unwrap_err()
+        .to_string();
+
+        assert!(mensagem.contains("e ela e do `WPC`"), "{mensagem}");
+        assert!(mensagem.contains("residuo"), "{mensagem}");
+        assert!(mensagem.contains("a mao"), "{mensagem}");
+    }
+
+    #[test]
+    fn o_nome_de_uma_imagem_deste_computador_nao_fala_de_dono() {
+        // A recusa de sempre: dizer "e do `NOTE-TRABALHO`" a quem esta no
+        // `NOTE-TRABALHO` so alongaria a frase.
+        let pastas = vec![do_computador(
+            imagem("2026-09-03_Trabalho", 100),
+            PLACA_DO_NOTE,
+        )];
+        let estimativa = estimar(&pastas, &discos()[0], LIVRE);
+
+        let mensagem = julgar(
+            &nome("2026-09-03_Trabalho"),
+            &pastas,
+            &estimativa,
+            &dispositivo(),
+            &discos(),
+            &vistos_do_note(),
+        )
+        .unwrap_err()
+        .to_string();
+
+        assert!(!mensagem.contains("e ela e do"), "{mensagem}");
+        assert!(mensagem.contains("nunca escreve por cima"), "{mensagem}");
     }
 
     #[test]
@@ -697,6 +840,7 @@ mod testes {
             &apertado,
             &dispositivo(),
             &discos(),
+            &Donos::novo(None, Vec::new()),
         )
         .unwrap_err();
 
@@ -744,6 +888,7 @@ mod testes {
             &estimativa,
             &dispositivo(),
             &partidos,
+            &Donos::novo(None, Vec::new()),
         )
         .unwrap_err()
         {
@@ -766,7 +911,8 @@ mod testes {
                 &pastas(),
                 &estimativa,
                 &dispositivo(),
-                &[]
+                &[],
+                &Donos::novo(None, Vec::new())
             )
             .is_ok()
         );
@@ -792,7 +938,8 @@ mod testes {
                 &pastas(),
                 &estimativa,
                 &dispositivo(),
-                &com_pendrive
+                &com_pendrive,
+                &Donos::novo(None, Vec::new())
             ),
             Err(RecusaDoPreVoo::MidiaRemovivel)
         ));
@@ -1216,10 +1363,12 @@ mod testes {
             RecusaDoPreVoo::NomeJaUsado {
                 nome: "X".to_string(),
                 e_residuo: false,
+                dono: Dono::Desconhecido,
             },
             RecusaDoPreVoo::NomeJaUsado {
                 nome: "X".to_string(),
                 e_residuo: true,
+                dono: Dono::Outro(NomeDoComputador::novo("WPC").unwrap()),
             },
             RecusaDoPreVoo::SemEspaco(estimar(&pastas(), &discos()[0], 0)),
             RecusaDoPreVoo::DispositivoPartido {

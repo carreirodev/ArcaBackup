@@ -96,6 +96,11 @@ pub fn executar(contexto: &Contexto, nome_bruto: &str) -> Resultado<()> {
     // Outra consulta ao WMI, e antes do desarme pelo mesmo motivo: falhar
     // depois dele cortaria a linha que conta que ele aconteceu (WPC-663).
     let do_windows = contexto.sistema.computador()?;
+    // De quem e cada imagem, para B-3 dizer de qual computador e o nome
+    // repetido (WPC-666). Antes do desarme pelo mesmo motivo da consulta
+    // acima: um `computador.txt` ilegivel e erro, e nao pode cortar a linha
+    // que conta o desarme.
+    let donos = crate::computador::Donos::ler(contexto.arquivos, &raiz_do_vault, &do_windows)?;
     let espaco = prevoo::estimar(&pastas, origem, dispositivo.vault.livre_bytes);
 
     // C-1: desarmar acontece **incondicionalmente**, como primeiro passo, sem
@@ -139,7 +144,8 @@ pub fn executar(contexto: &Contexto, nome_bruto: &str) -> Resultado<()> {
         })
     );
 
-    prevoo::julgar(&nome, &pastas, &espaco, &dispositivo, &discos).map_err(Erro::PreVooRecusou)?;
+    prevoo::julgar(&nome, &pastas, &espaco, &dispositivo, &discos, &donos)
+        .map_err(Erro::PreVooRecusou)?;
 
     // O computador nao apresentado, depois das recusas que se resolvem sem
     // reiniciar e antes do disco de origem: e a sondagem que o `arca sondar`
@@ -1364,6 +1370,48 @@ mod testes {
             );
             assert_eq!(self.sistema.reinicios(), 0);
         }
+    }
+
+    #[test]
+    fn o_nome_de_uma_imagem_do_wpc_e_recusado_no_note_dizendo_que_e_do_wpc() {
+        // O exemplo da WPC-666: no `NOTE-TRABALHO`, apresentado ao dispositivo,
+        // um nome que ja existe e e de uma imagem do `WPC`. As imagens dos dois
+        // ficam na raiz do `ARCAVAULT`, e quem esta no `NOTE` nao tem como
+        // saber que o nome ja era do outro.
+        let bancada = Bancada::com(
+            DiscosDeMentira::com_dispositivo(),
+            vault_com_as_imagens()
+                .com(
+                    format!(r"E:\ARCA-LOGS\sondagem-{PLACA_DO_NOTE}\computador.txt"),
+                    "NOTE-TRABALHO\n",
+                )
+                .com(
+                    r"E:\2026-08-21_WindowsCompleto\Info-dmi.txt",
+                    &format!(
+                        "System Information\n\tUUID: {}\n",
+                        crate::duplos::PLACA_DO_WPC.to_lowercase()
+                    ),
+                )
+                .com(r"R:\boot\grub\grub.cfg", GRUB_INERTE),
+        )
+        .com_firmware(firmware_que_obedece())
+        .no_computador(PLACA_DO_NOTE, "NOTEBOOK-01");
+
+        let erro = executar(&bancada.contexto(false), "2026-08-21_WindowsCompleto").unwrap_err();
+
+        match &erro {
+            Erro::PreVooRecusou(crate::prevoo::RecusaDoPreVoo::NomeJaUsado { dono, .. }) => {
+                assert_eq!(
+                    *dono,
+                    crate::computador::Dono::Outro(
+                        crate::computador::NomeDoComputador::novo("WPC").unwrap()
+                    )
+                );
+            }
+            outro => panic!("esperava a recusa de B-3, veio {outro}"),
+        }
+        assert!(erro.to_string().contains("e ela e do `WPC`"), "{erro}");
+        bancada.recusou_antes_da_confirmacao();
     }
 
     #[test]

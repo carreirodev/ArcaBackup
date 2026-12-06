@@ -5,6 +5,7 @@
 //! valendo, porque ele nao mora no dispositivo.
 
 use crate::app::Contexto;
+use crate::computador::{Dono, Donos, Grupo};
 use crate::dispositivo;
 use crate::erro::Resultado;
 use crate::formato;
@@ -43,10 +44,24 @@ pub enum Descricoes {
 }
 
 pub fn executar(contexto: &Contexto) -> Resultado<()> {
+    print!("{}", montar_a_listagem(contexto)?);
+    Ok(())
+}
+
+/// O comando inteiro menos o `print!`: separado para que o caminho WMI →
+/// donos → grupos → tela tenha teste com os duplos, e nao so cada peca
+/// sozinha (WPC-666).
+fn montar_a_listagem(contexto: &Contexto) -> Resultado<String> {
     let dispositivo = dispositivo::encontrar(contexto.discos)?;
     let raiz = dispositivo.raiz_do_vault()?;
 
     let pastas = imagens::enumerar(contexto.arquivos, &raiz)?;
+
+    // Uma consulta ao WMI, so para saber qual grupo e `(este computador)`.
+    // Falhar e erro, e nao listagem sem esse grupo: "o WMI nao respondeu"
+    // calado viraria "este computador nao tem imagem aqui" (WPC-666).
+    let do_windows = contexto.sistema.computador()?;
+    let donos = Donos::ler(contexto.arquivos, &raiz, &do_windows)?;
 
     let imagens = pastas.iter().filter(|pasta| pasta.e_imagem()).count();
     contexto.registro.info(format!(
@@ -55,15 +70,76 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
         pastas.len() - imagens
     ));
 
-    print!(
-        "{}",
-        montar(&pastas, dispositivo.vault.livre_bytes, Descricoes::Mostrar)
-    );
-    Ok(())
+    Ok(montar_por_computador(
+        &donos.agrupar(pastas),
+        dispositivo.vault.livre_bytes,
+        Descricoes::Mostrar,
+    ))
 }
 
-/// A saida do §5.4: uma linha por pasta, a descricao de quem tiver uma, e o
-/// espaco livre no fim.
+/// A saida do `arca list` desde a WPC-666: as pastas agrupadas por
+/// computador, e o espaco livre uma vez so, no fim.
+///
+/// O espaco e um so porque o `ARCAVAULT` e um so (ADR-0030): quem vai gravar
+/// a proxima imagem precisa ver tudo o que o ocupa, e nao so o que e dele.
+pub fn montar_por_computador(grupos: &[Grupo], livre_bytes: u64, descricoes: Descricoes) -> String {
+    let mut saida = String::new();
+
+    if grupos.is_empty() {
+        saida.push_str(&format!("Nenhuma imagem em {}.\n", dispositivo::ARCAVAULT));
+    } else {
+        saida.push_str(&format!("Imagens em {}:\n\n", dispositivo::ARCAVAULT));
+        saida.push_str(&montar_os_grupos(grupos, descricoes));
+    }
+
+    saida.push_str(&format!("\n{} livres\n", formato::gigabytes(livre_bytes)));
+    saida
+}
+
+/// So os grupos, um titulo por computador e uma linha por pasta, separados
+/// por uma linha em branco. E o que o aviso do `arca prepare` reusa: preparar
+/// por cima apaga as imagens de todos os computadores, e a tela tem de
+/// mostra-las como o `arca list` as mostra.
+///
+/// A coluna da data e uma so para todos os grupos, e nao uma por grupo: com
+/// uma por grupo, as datas de dois computadores ficariam em colunas
+/// diferentes na mesma tela.
+pub fn montar_os_grupos(grupos: &[Grupo], descricoes: Descricoes) -> String {
+    let coluna = coluna_do_nome(grupos.iter().flat_map(|grupo| &grupo.pastas));
+
+    grupos
+        .iter()
+        .map(|grupo| {
+            let mut bloco = format!("{}:\n", titulo(&grupo.dono));
+            for pasta in &grupo.pastas {
+                bloco.push_str(&linha_da_pasta(pasta, coluna, descricoes));
+            }
+            bloco
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// O titulo de um grupo.
+///
+/// O grupo sem dono conhecido junta a imagem sem `Info-dmi.txt` legivel e a
+/// de um computador que o dispositivo nao conhece, e diz so isso: o
+/// dispositivo nao sabe de quem ela e. Nao mostrar o numero da placa e
+/// decisao — e um UUID de 36 caracteres que ninguem reconhece de relance, e o
+/// `Info-dmi.txt` esta na pasta para quem quiser olhar.
+fn titulo(dono: &Dono) -> String {
+    match dono {
+        Dono::Este(nome) => format!("{nome} (este computador)"),
+        Dono::Outro(nome) => nome.to_string(),
+        Dono::Desconhecido => "Computador desconhecido".to_string(),
+    }
+}
+
+/// A saida do §5.4 sem grupos: uma linha por pasta, a descricao de quem tiver
+/// uma, e o espaco livre no fim.
+///
+/// Continua existindo para o `arca resultado` e o `arca status`, que reusam a
+/// listagem como diagnostico e nao foram tocados pela WPC-666.
 pub fn montar(pastas: &[Pasta], livre_bytes: u64, descricoes: Descricoes) -> String {
     let mut saida = String::new();
 
@@ -72,36 +148,52 @@ pub fn montar(pastas: &[Pasta], livre_bytes: u64, descricoes: Descricoes) -> Str
     } else {
         saida.push_str(&format!("Imagens em {}:\n", dispositivo::ARCAVAULT));
 
-        let coluna = pastas
-            .iter()
-            .map(|pasta| pasta.nome.chars().count())
-            .max()
-            .unwrap_or(0)
-            + SEPARACAO;
-
+        let coluna = coluna_do_nome(pastas);
         for pasta in pastas {
-            // O preenchimento e contado a mao: `{:<n$}` conta bytes, e um
-            // nome com acento sairia desalinhado.
-            let recuo = " ".repeat(coluna - pasta.nome.chars().count());
-            saida.push_str(&format!(
-                "  {}{recuo}{} · {} · {}\n",
-                pasta.nome,
-                formato::dia_e_mes(pasta.modificado_em),
-                formato::tamanho(pasta.tamanho_bytes),
-                parecer(&pasta.especie),
-            ));
-
-            if descricoes == Descricoes::Mostrar {
-                if let Some(descricao) = &pasta.descricao {
-                    for linha in quebrar(descricao) {
-                        saida.push_str(&format!("{RECUO_DA_DESCRICAO}{linha}\n"));
-                    }
-                }
-            }
+            saida.push_str(&linha_da_pasta(pasta, coluna, descricoes));
         }
     }
 
     saida.push_str(&format!("\n{} livres\n", formato::gigabytes(livre_bytes)));
+    saida
+}
+
+/// Onde a data comeca: o nome mais longo e a [`SEPARACAO`].
+///
+/// Recebe qualquer sequencia de pastas porque a listagem agrupada a mede
+/// sobre todos os grupos juntos, e a sem grupos sobre a lista inteira.
+fn coluna_do_nome<'a>(pastas: impl IntoIterator<Item = &'a Pasta>) -> usize {
+    pastas
+        .into_iter()
+        .map(|pasta| pasta.nome.chars().count())
+        .max()
+        .unwrap_or(0)
+        + SEPARACAO
+}
+
+/// A linha de uma pasta, e as da descricao dela quando se mostra.
+///
+/// Uma funcao so para as duas listagens, com e sem grupos: o `arca list` e o
+/// `arca status` nao podem mostrar a mesma imagem com linhas diferentes.
+fn linha_da_pasta(pasta: &Pasta, coluna: usize, descricoes: Descricoes) -> String {
+    // O preenchimento e contado a mao: `{:<n$}` conta bytes, e um nome com
+    // acento sairia desalinhado.
+    let recuo = " ".repeat(coluna - pasta.nome.chars().count());
+    let mut saida = format!(
+        "  {}{recuo}{} · {} · {}\n",
+        pasta.nome,
+        formato::dia_e_mes(pasta.modificado_em),
+        formato::tamanho(pasta.tamanho_bytes),
+        parecer(&pasta.especie),
+    );
+
+    if descricoes == Descricoes::Mostrar {
+        if let Some(descricao) = &pasta.descricao {
+            for linha in quebrar(descricao) {
+                saida.push_str(&format!("{RECUO_DA_DESCRICAO}{linha}\n"));
+            }
+        }
+    }
     saida
 }
 
@@ -164,7 +256,8 @@ fn parecer(especie: &Especie) -> &'static str {
 #[cfg(test)]
 mod testes {
     use super::*;
-    use crate::duplos::momento;
+    use crate::computador::{Computador, Donos, NomeDoComputador, NumeroDaPlaca};
+    use crate::duplos::{PLACA_DO_NOTE, PLACA_DO_WPC, momento};
 
     fn imagem(nome: &str, dia: &str, tamanho_bytes: u64, veredito: Option<Veredito>) -> Pasta {
         Pasta {
@@ -173,6 +266,7 @@ mod testes {
             modificado_em: Some(momento(dia)),
             especie: Especie::Imagem { veredito },
             descricao: None,
+            placa: None,
         }
     }
 
@@ -183,6 +277,7 @@ mod testes {
             modificado_em: Some(momento(dia)),
             especie: Especie::Residuo,
             descricao: None,
+            placa: None,
         }
     }
 
@@ -203,6 +298,300 @@ mod testes {
             ),
             "Depois do Office e do Visual Studio.",
         )]
+    }
+
+    // ─────────────────────── agrupada por computador ───────────────────────
+
+    fn de(pasta: Pasta, numero: &str) -> Pasta {
+        Pasta {
+            placa: Some(NumeroDaPlaca::novo(numero).unwrap()),
+            ..pasta
+        }
+    }
+
+    fn computador(numero: &str, nome: &str) -> Computador {
+        Computador {
+            placa: NumeroDaPlaca::novo(numero).unwrap(),
+            nome: NomeDoComputador::novo(nome).unwrap(),
+        }
+    }
+
+    /// O exemplo da WPC-657 visto do `WPC`: duas imagens dele, duas do
+    /// `NOTE-TRABALHO`, uma sem `Info-dmi.txt` e um residuo do `NOTE`.
+    fn grupos_vistos_do_wpc() -> Vec<Grupo> {
+        let donos = Donos::novo(
+            Some(NumeroDaPlaca::novo(PLACA_DO_WPC).unwrap()),
+            vec![
+                computador(PLACA_DO_WPC, "WPC"),
+                computador(PLACA_DO_NOTE, "NOTE-TRABALHO"),
+            ],
+        );
+        donos.agrupar(vec![
+            de(
+                imagem(
+                    "2026-08-21_WindowsCompleto",
+                    "2026-08-21T12:56:31",
+                    38_823_623_035,
+                    Some(Veredito::Aprovada),
+                ),
+                PLACA_DO_WPC,
+            ),
+            de(
+                imagem(
+                    "2026-08-22_Apps",
+                    "2026-08-22T09:14:02",
+                    42_627_878_912,
+                    Some(Veredito::Aprovada),
+                ),
+                PLACA_DO_WPC,
+            ),
+            imagem(
+                "2026-08-30_Antiga",
+                "2026-08-30T22:01:00",
+                32_212_254_720,
+                None,
+            ),
+            de(
+                imagem(
+                    "2026-09-03_Trabalho",
+                    "2026-09-03T19:30:00",
+                    21_474_836_480,
+                    Some(Veredito::Aprovada),
+                ),
+                PLACA_DO_NOTE,
+            ),
+            de(
+                residuo("2026-09-10_Interrompido", "2026-09-10T20:02:00", 512),
+                PLACA_DO_NOTE,
+            ),
+        ])
+    }
+
+    // ─────────────────── o comando inteiro, com os duplos ───────────────────
+
+    /// O `ARCAVAULT` em `E:` com o exemplo da WPC-657: o `WPC` e o
+    /// `NOTE-TRABALHO` apresentados, duas imagens de cada e uma sem
+    /// `Info-dmi.txt`.
+    fn vault_de_dois_computadores() -> crate::duplos::ArquivosEmMemoria {
+        let info_dmi = |numero: &str| {
+            format!(
+                "Handle 0x0001, DMI type 1, 27 bytes\nSystem Information\n\tUUID: {}\n",
+                numero.to_lowercase()
+            )
+        };
+        let mut arquivos = crate::duplos::ArquivosEmMemoria::novo()
+            .com(crate::duplos::NOME_DO_WPC_NO_DISPOSITIVO, "WPC\n")
+            .com(
+                format!(r"E:\ARCA-LOGS\sondagem-{PLACA_DO_NOTE}\computador.txt"),
+                "NOTE-TRABALHO\n",
+            );
+        for (imagem, placa) in [
+            ("2026-08-21_WindowsCompleto", Some(PLACA_DO_WPC)),
+            ("2026-08-22_Apps", Some(PLACA_DO_WPC)),
+            ("2026-08-30_Antiga", None),
+            ("2026-09-03_Trabalho", Some(PLACA_DO_NOTE)),
+            ("2026-09-17_Trabalho", Some(PLACA_DO_NOTE)),
+        ] {
+            arquivos = arquivos.com(format!(r"E:\{imagem}\MD5SUMS"), "abc");
+            if let Some(placa) = placa {
+                arquivos = arquivos.com(format!(r"E:\{imagem}\Info-dmi.txt"), &info_dmi(placa));
+            }
+        }
+        arquivos
+    }
+
+    /// A listagem que o comando monta, no computador que o WMI de mentira
+    /// responde.
+    fn listar_em(sistema: crate::duplos::SistemaDeMentira) -> Resultado<String> {
+        use crate::duplos::{
+            ConsoleDeMentira, DiscosDeMentira, EntropiaDeMentira, FirmwareDeMentira,
+            ParticionadorDeMentira, RelogioParado,
+        };
+        let registro = crate::registro::Registro::em(
+            std::env::temp_dir().join(format!(
+                "arca-list-{}-{:?}",
+                std::process::id(),
+                std::thread::current().id()
+            )),
+            Box::new(crate::adaptadores::RelogioDoSistema),
+        );
+        let arquivos = vault_de_dois_computadores();
+        let contexto = Contexto {
+            dry_run: false,
+            registro: &registro,
+            firmware: &FirmwareDeMentira::novo(),
+            discos: &DiscosDeMentira::com_dispositivo(),
+            arquivos: &arquivos,
+            relogio: &RelogioParado::em("2026-09-20T10:00:00"),
+            sistema: &sistema,
+            entropia: &EntropiaDeMentira::com(&[0; 8]),
+            console: &ConsoleDeMentira::mudo(),
+            particionador: &ParticionadorDeMentira::desta_mesa(),
+        };
+        let saida = montar_a_listagem(&contexto);
+        let _ = std::fs::remove_dir_all(registro.caminho().parent().unwrap());
+        saida
+    }
+
+    /// Os titulos dos grupos e, sob cada um, os nomes das pastas.
+    fn grupos_na_tela(saida: &str) -> Vec<(String, Vec<String>)> {
+        let mut grupos: Vec<(String, Vec<String>)> = Vec::new();
+        for linha in saida.lines().skip(1) {
+            if let Some(titulo) = linha.strip_suffix(':') {
+                grupos.push((titulo.to_string(), Vec::new()));
+            } else if let Some(nome) = linha.strip_prefix("  ") {
+                let nome = nome.split_whitespace().next().unwrap().to_string();
+                grupos.last_mut().expect("pasta fora de grupo").1.push(nome);
+            }
+        }
+        grupos
+    }
+
+    #[test]
+    fn no_wpc_o_arca_list_mostra_as_imagens_de_todos_agrupadas() {
+        let saida = listar_em(crate::duplos::SistemaDeMentira::novo()).unwrap();
+
+        assert_eq!(
+            grupos_na_tela(&saida),
+            vec![
+                (
+                    "WPC (este computador)".to_string(),
+                    vec![
+                        "2026-08-21_WindowsCompleto".to_string(),
+                        "2026-08-22_Apps".to_string()
+                    ]
+                ),
+                (
+                    "NOTE-TRABALHO".to_string(),
+                    vec![
+                        "2026-09-03_Trabalho".to_string(),
+                        "2026-09-17_Trabalho".to_string()
+                    ]
+                ),
+                (
+                    "Computador desconhecido".to_string(),
+                    vec!["2026-08-30_Antiga".to_string()]
+                ),
+            ],
+            "{saida}"
+        );
+        assert_eq!(saida.matches("livres").count(), 1, "{saida}");
+        assert!(saida.ends_with(" livres\n"), "{saida}");
+    }
+
+    #[test]
+    fn no_note_o_grupo_dele_vem_primeiro() {
+        let saida = listar_em(
+            crate::duplos::SistemaDeMentira::novo().no_computador(PLACA_DO_NOTE, "NOTEBOOK-01"),
+        )
+        .unwrap();
+
+        let titulos: Vec<String> = grupos_na_tela(&saida)
+            .into_iter()
+            .map(|(titulo, _)| titulo)
+            .collect();
+        assert_eq!(
+            titulos,
+            vec![
+                "NOTE-TRABALHO (este computador)",
+                "WPC",
+                "Computador desconhecido"
+            ],
+            "{saida}"
+        );
+    }
+
+    #[test]
+    fn o_wmi_que_nao_responde_e_erro_e_nao_listagem_sem_este_computador() {
+        let mut sistema = crate::duplos::SistemaDeMentira::novo();
+        sistema.computador = Err(crate::erro::Erro::FirmwareIlegivel { alvo: "wmi" });
+
+        assert!(listar_em(sistema).is_err());
+    }
+
+    #[test]
+    fn o_arca_list_agrupa_por_computador_com_este_primeiro() {
+        assert_eq!(
+            montar_por_computador(
+                &grupos_vistos_do_wpc(),
+                196_400_000_000,
+                Descricoes::Mostrar
+            ),
+            "Imagens em ARCAVAULT:\n\
+             \n\
+             WPC (este computador):\n\
+             \x20 2026-08-21_WindowsCompleto   21/08 · 36,2 GB · aprovada\n\
+             \x20 2026-08-22_Apps              22/08 · 39,7 GB · aprovada\n\
+             \n\
+             NOTE-TRABALHO:\n\
+             \x20 2026-09-03_Trabalho          03/09 · 20,0 GB · aprovada\n\
+             \x20 2026-09-10_Interrompido      10/09 · 512 B · residuo\n\
+             \n\
+             Computador desconhecido:\n\
+             \x20 2026-08-30_Antiga            30/08 · 30,0 GB · sem veredito\n\
+             \n\
+             183 GB livres\n"
+        );
+    }
+
+    #[test]
+    fn a_descricao_continua_sob_a_imagem_dentro_do_grupo() {
+        let donos = Donos::novo(
+            Some(NumeroDaPlaca::novo(PLACA_DO_WPC).unwrap()),
+            vec![computador(PLACA_DO_WPC, "WPC")],
+        );
+        let grupos = donos.agrupar(
+            apps_descrita()
+                .into_iter()
+                .map(|pasta| de(pasta, PLACA_DO_WPC))
+                .collect(),
+        );
+
+        assert_eq!(
+            montar_por_computador(&grupos, 196_400_000_000, Descricoes::Mostrar),
+            "Imagens em ARCAVAULT:\n\
+             \n\
+             WPC (este computador):\n\
+             \x20 2026-08-22_Apps   22/08 · 36,2 GB · aprovada\n\
+             \x20     Depois do Office e do Visual Studio.\n\
+             \n\
+             183 GB livres\n"
+        );
+    }
+
+    #[test]
+    fn o_dispositivo_vazio_continua_dizendo_que_esta_vazio() {
+        assert_eq!(
+            montar_por_computador(&[], 196_400_000_000, Descricoes::Mostrar),
+            "Nenhuma imagem em ARCAVAULT.\n\n183 GB livres\n"
+        );
+    }
+
+    #[test]
+    fn o_espaco_livre_aparece_uma_vez_so_no_fim() {
+        let saida = montar_por_computador(
+            &grupos_vistos_do_wpc(),
+            196_400_000_000,
+            Descricoes::Mostrar,
+        );
+        assert_eq!(saida.matches("livres").count(), 1, "{saida}");
+        assert!(saida.ends_with("\n183 GB livres\n"), "{saida}");
+    }
+
+    #[test]
+    fn a_coluna_das_datas_e_a_mesma_em_todos_os_grupos() {
+        let saida = montar_por_computador(&grupos_vistos_do_wpc(), 0, Descricoes::Mostrar);
+        let colunas: Vec<usize> = saida
+            .lines()
+            .filter(|linha| linha.starts_with("  "))
+            .map(|linha| linha.find(" · ").unwrap() - 5)
+            .collect();
+
+        assert_eq!(colunas.len(), 5, "{saida}");
+        assert!(
+            colunas.iter().all(|coluna| *coluna == colunas[0]),
+            "{saida}"
+        );
     }
 
     #[test]

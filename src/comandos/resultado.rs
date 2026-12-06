@@ -943,6 +943,7 @@ mod testes {
             modificado_em: Some(momento("2026-08-22T09:14:02")),
             especie: Especie::Imagem { veredito },
             descricao: None,
+            placa: None,
         }
     }
 

@@ -588,6 +588,7 @@ mod testes {
             modificado_em: Some(momento("2026-08-22T18:03:24")),
             especie: Especie::Imagem { veredito },
             descricao: None,
+            placa: None,
         }
     }
 
@@ -598,6 +599,7 @@ mod testes {
             modificado_em: None,
             especie: Especie::Residuo,
             descricao: None,
+            placa: None,
         }
     }
 

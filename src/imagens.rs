@@ -9,6 +9,7 @@
 //! nunca e sobrescrita, e o ARCA nunca a apaga (B-10) — quem apaga e o
 //! usuario, a mao, depois de olhar.
 
+use crate::computador::{INFO_DMI, NumeroDaPlaca, placa_do_info_dmi};
 use crate::erro::Resultado;
 use crate::portas::Arquivos;
 use chrono::{DateTime, Local};
@@ -126,6 +127,12 @@ pub struct Pasta {
     /// carrega isto, e nenhuma recusa depende disto. `None` e o caso normal —
     /// e o de toda imagem que ja estava no dispositivo.
     pub descricao: Option<String>,
+
+    /// O computador de onde a pasta saiu, lido do `Info-dmi.txt` dela a cada
+    /// enumeracao (WPC-666, L-1). `None` quando ela nao diz: sem o arquivo,
+    /// ou com ele sem um numero que sirva. Ver
+    /// [`crate::computador::placa_do_info_dmi`].
+    pub placa: Option<NumeroDaPlaca>,
 }
 
 impl Pasta {
@@ -175,12 +182,20 @@ pub fn enumerar(arquivos: &dyn Arquivos, raiz_do_vault: &Path) -> Resultado<Vec<
             None => None,
         };
 
+        // Tambem fora do `match`: um residuo que ja tenha o `Info-dmi.txt`
+        // diz de qual computador e, e aparece no grupo dele (WPC-666).
+        let placa = match arquivo_chamado(INFO_DMI) {
+            Some(arquivo) => placa_do_info_dmi(&arquivos.ler_texto_alheio(&arquivo.caminho)?),
+            None => None,
+        };
+
         pastas.push(Pasta {
             nome,
             tamanho_bytes: somar(arquivos, &dentro, 0)?,
             modificado_em: entrada.modificado_em,
             especie,
             descricao,
+            placa,
         });
     }
 
@@ -640,6 +655,42 @@ mod testes {
         assert_eq!(
             pastas[0].descricao.as_deref(),
             Some("Faltou espaco no meio da gravacao.")
+        );
+    }
+
+    #[test]
+    fn o_computador_de_cada_imagem_e_lido_de_dentro_dela() {
+        // Uma do `WPC`, uma do `NOTE-TRABALHO` e uma sem `Info-dmi.txt`: a
+        // terceira continua na listagem, so que sem dono (WPC-666).
+        let info_dmi = |numero: &str| {
+            format!("Handle 0x0001, DMI type 1, 27 bytes\nSystem Information\n\tUUID: {numero}\n")
+        };
+        let arquivos = ArquivosEmMemoria::novo()
+            .com(r"E:\2026-08-22_Apps\MD5SUMS", "abc")
+            .com(
+                r"E:\2026-08-22_Apps\Info-dmi.txt",
+                &info_dmi(&crate::duplos::PLACA_DO_WPC.to_lowercase()),
+            )
+            .com(r"E:\2026-09-03_Trabalho\MD5SUMS", "abc")
+            .com(
+                r"E:\2026-09-03_Trabalho\Info-dmi.txt",
+                &info_dmi(crate::duplos::PLACA_DO_NOTE),
+            )
+            .com(r"E:\2026-09-04_SemDmi\MD5SUMS", "abc");
+
+        let placas: Vec<Option<String>> = enumerar(&arquivos, &vault())
+            .unwrap()
+            .into_iter()
+            .map(|pasta| pasta.placa.map(|placa| placa.to_string()))
+            .collect();
+
+        assert_eq!(
+            placas,
+            vec![
+                Some(crate::duplos::PLACA_DO_WPC.to_string()),
+                Some(crate::duplos::PLACA_DO_NOTE.to_string()),
+                None
+            ]
         );
     }
 

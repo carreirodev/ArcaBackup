@@ -17,12 +17,15 @@
 #![cfg(windows)]
 
 use arca::adaptadores::ArquivosDoSistema;
+use arca::adaptadores::windows::sistema::SistemaDoWindows;
 use arca::adaptadores::windows::volumes::VolumesDoWindows;
 use arca::comandos::list;
+use arca::computador::Donos;
 use arca::dispositivo::{self, Dispositivo};
 use arca::erro::Erro;
 use arca::imagens::{self, Especie};
 use arca::portas::Arquivos;
+use arca::portas::Sistema;
 
 /// O dispositivo, ou nada quando ele nao esta plugado.
 fn dispositivo_conectado() -> Option<Dispositivo> {
@@ -184,6 +187,38 @@ fn a_saida_tem_a_forma_do_paragrafo_5_4() {
         "o espaco livre tem de fechar a listagem"
     );
     assert!(linhas.next().is_none(), "sobrou saida depois do rodape");
+}
+
+#[test]
+fn a_listagem_agrupada_mostra_cada_pasta_uma_vez_e_o_espaco_no_fim() {
+    // A tela do `arca list` desde a WPC-666, com o WMI e o dispositivo de
+    // verdade. O teste acima cobre a forma de cada linha; este cobre que o
+    // agrupamento nao esconde nem repete pasta nenhuma.
+    let Some(dispositivo) = dispositivo_conectado() else {
+        return;
+    };
+    let raiz = dispositivo.raiz_do_vault().unwrap();
+    let pastas = imagens::enumerar(&ArquivosDoSistema, &raiz).unwrap();
+    let do_windows = SistemaDoWindows.computador().expect("o WMI responde");
+    let donos = Donos::ler(&ArquivosDoSistema, &raiz, &do_windows).unwrap();
+
+    let nomes: Vec<String> = pastas.iter().map(|pasta| pasta.nome.clone()).collect();
+    let saida = list::montar_por_computador(
+        &donos.agrupar(pastas),
+        dispositivo.vault.livre_bytes,
+        list::Descricoes::Omitir,
+    );
+    eprintln!("\n{saida}");
+
+    for nome in &nomes {
+        let vezes = saida
+            .lines()
+            .filter(|linha| linha.starts_with(&format!("  {nome} ")))
+            .count();
+        assert_eq!(vezes, 1, "`{nome}` apareceu {vezes} vez(es):\n{saida}");
+    }
+    assert_eq!(saida.matches(" livres").count(), 1, "{saida}");
+    assert!(saida.ends_with(" livres\n"), "{saida}");
 }
 
 #[test]
