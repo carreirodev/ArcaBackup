@@ -29,6 +29,7 @@ fn receita_da_captura(grub_cfg: &str) -> String {
 
 fn gerar(operacao: Operacao, nome: &str) -> Receita {
     Receita::montar(&Pedido {
+        computador: None,
         operacao,
         nome: Some(Nome::novo(nome).expect("nome valido")),
         disco: Some(Disco::novo("nvme0n1").expect("disco valido")),
@@ -66,6 +67,7 @@ fn main() {
     println!(
         "  {}\n",
         Receita::montar(&Pedido {
+            computador: None,
             operacao: Operacao::Verificacao,
             nome: Some(Nome::novo("ARCA-TESTE-02").expect("nome valido")),
             disco: None,
@@ -84,6 +86,9 @@ fn main() {
     println!(
         "  {}\n",
         Receita::montar(&Pedido {
+            computador: Some(
+                arca::computador::NumeroDaPlaca::novo(arca::duplos::PLACA_DO_WPC).unwrap()
+            ),
             operacao: Operacao::Sondagem,
             nome: None,
             disco: None,

@@ -199,7 +199,10 @@ fn aquele_arca_fim_continua_inalcancavel_pelo_arca_de_hoje() {
 
     let nome = Nome::novo("2026-08-21_WindowsCompleto").expect("nome valido");
     for operacao in [Operacao::Backup, Operacao::Restauracao] {
-        let onde = estado::caminho_do_desfecho(&raiz, operacao, Some(&nome));
+        let onde = estado::caminho_do_desfecho(
+            &raiz,
+            &arca::receita::pasta_do_log(operacao, arca::receita::Sujeito::Imagem(&nome)),
+        );
         assert!(
             !ArquivosDoSistema.existe(&onde),
             "o ARCA de hoje alcanca {}, e o §5.5 supoe que nao",
@@ -228,8 +231,22 @@ fn nao_ha_job_pendente_neste_dispositivo() {
     // Havendo estado, ele tem de ser legivel e dizer a que situacao pertence.
     // Um `estado.json` que este binario nao lê e pior do que nenhum: ele diria
     // que ha job pendente sem dizer qual.
-    let lido = estado::ler(&ArquivosDoSistema, &caminho)
-        .expect("o estado.json do dispositivo tem de ser legivel por este binario");
+    //
+    // A excecao e o arquivo de antes da WPC-663, sem a chave `computador`:
+    // nada antigo e migrado (ADR-0030), e o proximo armar o reescreve no
+    // formato de hoje. Ele nao e um binario que nao lê o que escreve, que e o
+    // que este teste existe para pegar.
+    let lido = match estado::ler(&ArquivosDoSistema, &caminho) {
+        Err(arca::erro::Erro::EstadoRecusado(estado::RecusaDoEstado::ChaveFaltando {
+            chave: "computador",
+        })) => {
+            eprintln!(
+                "pulado: o estado.json do dispositivo e de antes da WPC-663, e o proximo armar o reescreve"
+            );
+            return;
+        }
+        lido => lido.expect("o estado.json do dispositivo tem de ser legivel por este binario"),
+    };
 
     eprintln!(
         "ha estado no dispositivo: {} · selo {} · {}",

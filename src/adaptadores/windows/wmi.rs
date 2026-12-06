@@ -75,7 +75,7 @@
 //! esperando que ninguem o use.
 
 use crate::erro::{Erro, Resultado};
-use crate::portas::{DiscoFisico, Medida, TipoDeMidia};
+use crate::portas::{DiscoFisico, DoWindows, Medida, TipoDeMidia};
 use std::process::Command;
 
 use super::texto::{de_pagina_de_codigo, pagina_do_console};
@@ -106,13 +106,64 @@ $discos = Get-CimInstance Win32_DiskDrive | ForEach-Object {
 }
 ConvertTo-Json -InputObject @($discos) -Compress -Depth 4"#;
 
-/// Roda a consulta e devolve o JSON que ela imprimiu.
+/// A pergunta pelo computador, exatamente como ela roda (WPC-663).
+///
+/// Duas linhas com chave, e nao JSON: sao dois valores, e o `ConvertTo-Json`
+/// do PowerShell 5.1 nao escapa nao-ASCII (armadilha 3 acima) — o nome do
+/// Windows e texto livre. O `"$(...)"` faz um `UUID` nulo sair como linha
+/// vazia em vez de sumir, e e o leitor quem diz o que o vazio quer dizer.
+const DO_COMPUTADOR: &str = r#"$ProgressPreference='SilentlyContinue'
+$produto = Get-CimInstance Win32_ComputerSystemProduct -ErrorAction Stop
+"UUID=$($produto.UUID)"
+"NOME=$($env:COMPUTERNAME)""#;
+
+/// Roda a consulta dos discos e devolve o JSON que ela imprimiu.
 pub fn consultar() -> Resultado<String> {
+    rodar(CONSULTA)
+}
+
+/// Roda a pergunta pelo computador e devolve as duas linhas que ela imprimiu.
+pub fn consultar_o_computador() -> Resultado<String> {
+    rodar(DO_COMPUTADOR)
+}
+
+/// O numero da placa e o nome do Windows, a partir das duas linhas de
+/// `DO_COMPUTADOR`.
+///
+/// As duas chaves sao exigidas, e o valor pode ser vazio. Uma linha faltando
+/// quer dizer que a resposta nao e a que este leitor conhece, e recusar alto
+/// e melhor do que entregar uma placa vazia que viraria "este computador nao
+/// tem numero unico" — uma afirmacao sobre o hardware que ninguem mediu.
+pub fn ler_o_computador(texto: &str) -> Resultado<DoWindows> {
+    let valor = |chave: &str| {
+        texto
+            .lines()
+            .find_map(|linha| linha.trim().strip_prefix(chave))
+            .map(|resto| resto.trim().to_string())
+            .ok_or_else(|| Erro::FerramentaRecusou {
+                ferramenta: "powershell",
+                codigo: 0,
+                saida: format!(
+                    "a pergunta ao WMI pelo computador respondeu algo que o ARCA nao entende \
+                     (falta a linha `{chave}`): {}",
+                    texto.trim()
+                ),
+            })
+    };
+
+    Ok(DoWindows {
+        numero_da_placa: valor("UUID=")?,
+        nome: valor("NOME=")?,
+    })
+}
+
+/// Roda um script do PowerShell e devolve o que ele imprimiu no stdout.
+fn rodar(script: &str) -> Resultado<String> {
     // `-EncodedCommand` com UTF-16LE em base64: nao ha aspa a escapar, nao ha
     // linha a repartir, e a C-8 — que e sobre quem reparte a linha do Windows
     // — deixa de ter o que morder. Passar um script de varias linhas por
     // `-Command` seria pedir para descobrir uma regra de citacao nova.
-    let codificada = base64_de_utf16(CONSULTA);
+    let codificada = base64_de_utf16(script);
 
     let saida = Command::new("powershell.exe")
         .args([
@@ -408,6 +459,43 @@ fn depois_da_chave<'a>(objeto: &'a str, chave: &str) -> Option<&'a str> {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn o_computador_desta_mesa_e_lido_das_duas_linhas() {
+        // O `UUID` na forma em que o Windows desta mesa o responde:
+        // maiusculo, com hifens. O numero e o inventado dos duplos. O `\r` e o fim de linha que o PowerShell escreve.
+        let do_windows =
+            ler_o_computador("UUID=4C4C4544-0042-3510-8052-B4C04F4D3732\r\nNOME=WPC\r\n")
+                .expect("as duas linhas se lêem");
+
+        assert_eq!(
+            do_windows,
+            DoWindows {
+                numero_da_placa: "4C4C4544-0042-3510-8052-B4C04F4D3732".to_string(),
+                nome: "WPC".to_string(),
+            }
+        );
+    }
+
+    #[test]
+    fn um_uuid_nulo_chega_vazio_e_quem_julga_e_outro() {
+        // O WMI de uma placa sem numero responde nulo, e o `"$(...)"` o
+        // escreve como linha vazia. Vazio nao e erro aqui: e a resposta, e
+        // `crate::computador` e quem a recusa.
+        let do_windows = ler_o_computador("UUID=\nNOME=NOTE-TRABALHO\n").unwrap();
+
+        assert_eq!(do_windows.numero_da_placa, "");
+        assert_eq!(do_windows.nome, "NOTE-TRABALHO");
+    }
+
+    #[test]
+    fn uma_resposta_sem_a_linha_do_uuid_e_recusada_e_nao_vira_placa_vazia() {
+        // Placa vazia e uma afirmacao sobre o hardware. Uma resposta que o
+        // leitor nao conhece nao pode virar essa afirmacao.
+        let erro = ler_o_computador("NOME=WPC\n").unwrap_err();
+
+        assert!(erro.to_string().contains("UUID="), "{erro}");
+    }
 
     /// A resposta desta maquina, copiada da execucao de 22/08/2026.
     const DESTA_MAQUINA: &str = concat!(

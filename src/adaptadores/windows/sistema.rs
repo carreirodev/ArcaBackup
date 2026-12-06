@@ -12,7 +12,7 @@
 //!   caso do `bcdedit` da E2, e `de_pagina_de_codigo` resolve.
 
 use crate::erro::{Erro, Resultado};
-use crate::portas::{Amostra, Limites, SaidaDeFerramenta, Sistema, Transferencia};
+use crate::portas::{Amostra, DoWindows, Limites, SaidaDeFerramenta, Sistema, Transferencia};
 use crate::resumo::Algoritmo;
 use std::ffi::OsString;
 use std::io::Read;
@@ -414,6 +414,10 @@ impl Sistema for SistemaDoWindows {
 
         Ok(())
     }
+
+    fn computador(&self) -> Resultado<DoWindows> {
+        super::wmi::ler_o_computador(&super::wmi::consultar_o_computador()?)
+    }
 }
 
 /// Um `REG_DWORD` de `HKEY_LOCAL_MACHINE`, ou `None` quando ele nao esta la.
@@ -485,6 +489,17 @@ mod testes {
             lida.is_some(),
             "o valor `{VALOR_DA_INICIALIZACAO_RAPIDA}` nao esta no registro desta maquina"
         );
+    }
+
+    #[test]
+    fn o_computador_desta_mesa_responde_pelo_wmi() {
+        // Nao se cobra o **valor**, como na Inicializacao Rapida: a placa muda
+        // de computador para computador. Cobra-se que a pergunta chegue ao WMI e
+        // volte nas duas linhas que o leitor conhece. Sem elevacao — o
+        // `Win32_ComputerSystemProduct` responde a qualquer usuario.
+        let do_windows = SistemaDoWindows.computador().expect("o WMI responde");
+
+        assert!(!do_windows.nome.is_empty(), "{do_windows:?}");
     }
 
     #[test]

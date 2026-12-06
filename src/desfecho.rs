@@ -48,8 +48,7 @@
 //! descuido, e o ramo natural — comparar o selo achado com o esperado —
 //! produziria a mensagem que este modulo existe para nao dar.
 
-use crate::nome::Nome;
-use crate::receita::{MARCA_DO_FIM, MARCA_DO_SELO, Operacao, Selo};
+use crate::receita::{MARCA_DO_FIM, MARCA_DO_SELO, Selo};
 use std::fmt;
 
 /// O que o `arca-fim.txt` diz, antes de ser julgado contra job nenhum.
@@ -268,14 +267,22 @@ impl fmt::Display for Encontrado {
     }
 }
 
-/// O nome da pasta em que este job escreveria o desfecho, para a tela.
-pub fn pasta_do_job(comando: Operacao, nome: Option<&Nome>) -> String {
-    crate::receita::pasta_do_log(comando, nome)
+/// O nome da pasta em que este job escreve o desfecho, para a tela.
+///
+/// Quem chega aqui ja achou o desfecho por [`crate::estado::Estado::pasta_do_log`],
+/// entao a recusa nao acontece na pratica. Se acontecer, a tela diz o motivo
+/// no lugar da pasta — e nao uma pasta que o desfecho nunca teve.
+pub fn pasta_do_job(estado: &crate::estado::Estado) -> String {
+    estado
+        .pasta_do_log()
+        .unwrap_or_else(|recusa| format!("(sem pasta: {recusa})"))
 }
 
 #[cfg(test)]
 mod testes {
     use super::*;
+    use crate::nome::Nome;
+    use crate::receita::Operacao;
 
     const DO_JOB: &str = "a3f1c9e07b2d4856";
     const DE_OUTRO: &str = "7e02b4d1af963c85";
@@ -586,7 +593,6 @@ mod testes {
         // O oraculo e a receita, e nao um arquivo que este teste inventou. Os
         // dois lados do reinicio tem de concordar em **tres** coisas: o
         // marcador, a ordem das linhas e o selo estar na primeira.
-        use crate::nome::Nome;
         use crate::receita::{Disco, Pedido, Receita};
 
         // As **tres**, e nao duas: a `Verificacao` entrou na E11 e escreve
@@ -603,6 +609,7 @@ mod testes {
             let esperado = selo(DO_JOB);
 
             let receita = Receita::montar(&Pedido {
+                computador: None,
                 operacao,
                 nome: Some(nome.clone()),
                 // So as duas primeiras nomeiam disco; o `ocs-chkimg` opera
@@ -616,7 +623,7 @@ mod testes {
 
             let caminho = format!(
                 "/home/partimag/ARCA-LOGS/{}/arca-fim.txt",
-                pasta_do_job(operacao, Some(&nome))
+                receita.pasta_do_log()
             );
             let arquivo = arca_fim_que_a_receita_produziria(receita.comando(), &caminho);
 

@@ -30,6 +30,28 @@ use std::ops::ControlFlow;
 use std::path::Path;
 use std::time::Duration;
 
+/// O que o Windows diz deste computador, cru (WPC-663).
+///
+/// Cru de proposito, como a [`SaidaDeFerramenta`]: quem julga se o numero da
+/// placa serve para reconhecer o computador e [`crate::computador`], que e
+/// codigo puro e tem teste sem hardware. Uma placa sem numero unico chega aqui
+/// como chegou do Windows — vazia, ou com o enchimento que o fabricante gravou.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DoWindows {
+    /// O `UUID` do `Win32_ComputerSystemProduct`. Vazio quando o WMI nao
+    /// responde nenhum.
+    ///
+    /// E o mesmo numero que o Clonezilla grava no `Info-dmi.txt` de toda
+    /// imagem, no bloco `System Information`, sem diferenciar caixa — medido
+    /// em 05/12/2026 (ADR-0030). E por isso que ele, e nao outro, diz quem o
+    /// computador e.
+    pub numero_da_placa: String,
+
+    /// O nome que o Windows da ao computador. So a **sugestao** do nome que o
+    /// usuario da ao apresenta-lo, e nunca o que o identifica.
+    pub nome: String,
+}
+
 /// O que uma ferramenta de console respondeu.
 ///
 /// O texto ja vem decodificado pela pagina de codigo em que a ferramenta
@@ -294,4 +316,17 @@ pub trait Sistema {
     /// nada a fazer com o retorno alem de propagar a falha: **tudo que precisa
     /// acontecer antes do reinicio ja aconteceu quando ela e chamada**.
     fn reiniciar(&self) -> Resultado<()>;
+
+    /// O numero da placa-mae e o nome do Windows (WPC-663, ADR-0030).
+    ///
+    /// # Por que aqui, e nao em [`crate::portas::Discos`]
+    ///
+    /// A outra porta que fala com o WMI e a dos discos, e esta pergunta nao e
+    /// sobre disco nenhum: e sobre o computador inteiro. E a mesma categoria
+    /// da Inicializacao Rapida — uma coisa que o proprio sistema responde.
+    ///
+    /// Falhar e erro, e nao placa vazia: "o WMI nao respondeu" e "a placa nao
+    /// tem numero" levam a telas diferentes, e so a segunda e uma recusa do
+    /// computador.
+    fn computador(&self) -> Resultado<DoWindows>;
 }

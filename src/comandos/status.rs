@@ -189,7 +189,17 @@ fn ler_o_job(
         return EstadoDoJob::Colhido { estado };
     }
 
-    let onde = estado::caminho_do_desfecho(raiz_do_vault, estado.comando, estado.nome.as_ref());
+    // O `estado.json` ja passou pelo leitor, que cobra a coerencia de que a
+    // pasta sai. A recusa aqui e de um estado que ninguem escreve, e ela e
+    // dita como as outras: o estado nao serve.
+    let onde = match estado.pasta_do_log() {
+        Ok(pasta) => estado::caminho_do_desfecho(raiz_do_vault, &pasta),
+        Err(recusa) => {
+            return EstadoDoJob::Ilegivel {
+                motivo: recusa.to_string(),
+            };
+        }
+    };
 
     // Pelo mesmo caminho: "nao ha desfecho" quer dizer que o boot nao
     // aconteceu (C-12), e "nao consegui lê" nao diz nada sobre o boot.
@@ -727,10 +737,7 @@ fn secao_do_job(leitura: &Leitura, estado: &EstadoDoJob) -> String {
                 "Armado em",
                 &format!("{} · informativo, nunca comparado", estado.armado_em),
             ));
-            saida.push_str(&linha(
-                "Pasta do desfecho",
-                &desfecho::pasta_do_job(estado.comando, estado.nome.as_ref()),
-            ));
+            saida.push_str(&linha("Pasta do desfecho", &desfecho::pasta_do_job(estado)));
             saida.push_str(&linha("Desfecho", &desfecho.to_string()));
         }
         EstadoDoJob::Colhido { estado } => {
@@ -784,6 +791,7 @@ mod testes {
 
     fn estado_gravado() -> Estado {
         Estado {
+            computador: None,
             selo: Selo::novo(DO_JOB).unwrap(),
             comando: Operacao::Backup,
             nome: Some(Nome::novo("2026-08-22_Apps").unwrap()),
@@ -1434,6 +1442,7 @@ mod testes {
                 comando: crate::receita::Operacao::Sondagem,
                 nome: None,
                 disco: None,
+                computador: Some(crate::duplos::placa_do_wpc()),
                 ..estado_gravado()
             },
             desfecho: Encontrado::SemArquivo,
@@ -1449,9 +1458,13 @@ mod testes {
         assert!(saida.contains("sondagem · POR COLHER"), "{saida}");
         assert!(!saida.contains("sondagem `` "), "{saida}");
 
-        // A pasta do desfecho e a fixa, sem nome de imagem.
+        // A pasta do desfecho e a do computador que armou, sem nome de
+        // imagem (WPC-663).
         assert!(
-            saida.contains("Pasta do desfecho ............... sondagem"),
+            saida.contains(&format!(
+                "Pasta do desfecho ............... sondagem-{}",
+                crate::duplos::PLACA_DO_WPC
+            )),
             "{saida}"
         );
     }

@@ -86,6 +86,7 @@ fn main() {
 
     // 3. Ida e volta pelo FAT32.
     let original = Estado {
+        computador: None,
         selo,
         comando: Operacao::Backup,
         nome: Some(Nome::novo("2026-08-22_Medicao").expect("nome valido")),

@@ -50,6 +50,7 @@
 // a pasta de logs de [`crate::dispositivo`] e o `arca-check.log` de
 // [`crate::imagens`]. Importados em vez de repetidos, para que mudar um nome
 // mude os dois lados de uma vez.
+use crate::computador::NumeroDaPlaca;
 use crate::dispositivo::ARCA_LOGS;
 use crate::imagens::CHECK_LOG;
 use crate::nome::Nome;
@@ -331,6 +332,41 @@ impl Operacao {
             Operacao::Sondagem => false,
         }
     }
+
+    /// Se a pasta do desfecho desta operacao leva o numero da placa do
+    /// computador (WPC-663).
+    ///
+    /// So a sondagem, e e o terceiro eixo pelo mesmo motivo do segundo: ela e
+    /// a unica que nao nomeia imagem, e a pasta dela precisava de um sujeito
+    /// para deixar de ser uma so. Com um sujeito, cada computador tem a sua, e
+    /// a de um nao substitui a de outro (ADR-0030).
+    pub fn nomeia_computador(self) -> bool {
+        match self {
+            Operacao::Sondagem => true,
+            Operacao::Backup | Operacao::Restauracao | Operacao::Verificacao => false,
+        }
+    }
+}
+
+/// O que da nome a pasta do desfecho, depois da operacao.
+///
+/// Uma imagem nas tres operacoes que nomeiam uma, e o computador na sondagem
+/// (WPC-663). Um enum, e nao dois `Option`, porque [`pasta_do_log`] nao tem
+/// o que fazer com nenhum dos dois nem com os dois juntos — e um `Option`
+/// destravado ali seria a pasta errada escrita em silencio.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sujeito<'a> {
+    Imagem(&'a Nome),
+    Computador(&'a NumeroDaPlaca),
+}
+
+impl fmt::Display for Sujeito<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Sujeito::Imagem(nome) => write!(f, "{nome}"),
+            Sujeito::Computador(placa) => write!(f, "{placa}"),
+        }
+    }
 }
 
 /// O disco que a receita nomeia, com o nome que o Linux lhe da: `nvme0n1`,
@@ -494,6 +530,13 @@ pub enum RecusaDaReceita {
         operacao: Operacao,
         tem_nome: bool,
     },
+
+    /// A operacao e o computador nao combinam: uma sondagem sem o numero da
+    /// placa, ou um backup com ele (WPC-663).
+    ComputadorIncoerente {
+        operacao: Operacao,
+        tem_computador: bool,
+    },
 }
 
 impl fmt::Display for RecusaDaReceita {
@@ -572,6 +615,22 @@ impl fmt::Display for RecusaDaReceita {
                 "a operacao `{}` opera sobre uma imagem e nenhuma foi nomeada",
                 operacao.nome()
             ),
+            RecusaDaReceita::ComputadorIncoerente {
+                operacao,
+                tem_computador: true,
+            } => write!(
+                f,
+                "a operacao `{}` nao grava em pasta de computador, e veio o numero de uma placa",
+                operacao.nome()
+            ),
+            RecusaDaReceita::ComputadorIncoerente {
+                operacao,
+                tem_computador: false,
+            } => write!(
+                f,
+                "a operacao `{}` grava na pasta do computador, e nenhum numero de placa foi dado",
+                operacao.nome()
+            ),
         }
     }
 }
@@ -598,6 +657,13 @@ pub struct Pedido {
     /// disco carregado ate uma receita que nao o usa e um valor que ninguem
     /// confere, num arquivo que arma operacao destrutiva.
     pub disco: Option<Disco>,
+
+    /// O numero da placa do computador, quando a pasta da operacao o leva.
+    ///
+    /// So na sondagem, e [`Receita::montar`] cobra a coerencia nos dois
+    /// sentidos, como cobra o nome e o disco. E o que da a cada computador a
+    /// sua sondagem (WPC-663).
+    pub computador: Option<NumeroDaPlaca>,
 
     pub selo: Selo,
 }
@@ -636,6 +702,7 @@ impl fmt::Display for Parametro {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Receita {
     operacao: Operacao,
+    pasta_do_log: String,
     comando: String,
     parametros: Vec<Parametro>,
 }
@@ -659,14 +726,36 @@ impl Receita {
             });
         }
 
-        let comando = match (pedido.operacao, &pedido.nome, &pedido.disco) {
-            (Operacao::Backup, Some(nome), Some(disco)) => montar_backup(pedido, nome, disco),
-            (Operacao::Restauracao, Some(nome), Some(disco)) => {
-                montar_restauracao(pedido, nome, disco)
+        // O terceiro eixo, cobrado do mesmo jeito (WPC-663): a sondagem grava
+        // na pasta do computador, e sem o numero da placa ela voltaria a ter
+        // pasta uma so para todos.
+        if pedido.operacao.nomeia_computador() != pedido.computador.is_some() {
+            return Err(RecusaDaReceita::ComputadorIncoerente {
+                operacao: pedido.operacao,
+                tem_computador: pedido.computador.is_some(),
+            });
+        }
+
+        let (comando, sujeito) = match (
+            pedido.operacao,
+            &pedido.nome,
+            &pedido.disco,
+            &pedido.computador,
+        ) {
+            (Operacao::Backup, Some(nome), Some(disco), None) => {
+                (montar_backup(pedido, nome, disco), Sujeito::Imagem(nome))
             }
-            (Operacao::Verificacao, Some(nome), None) => montar_verificacao(pedido, nome),
-            (Operacao::Sondagem, None, None) => montar_sondagem(pedido),
-            (operacao, _, disco) => {
+            (Operacao::Restauracao, Some(nome), Some(disco), None) => (
+                montar_restauracao(pedido, nome, disco),
+                Sujeito::Imagem(nome),
+            ),
+            (Operacao::Verificacao, Some(nome), None, None) => {
+                (montar_verificacao(pedido, nome), Sujeito::Imagem(nome))
+            }
+            (Operacao::Sondagem, None, None, Some(placa)) => {
+                (montar_sondagem(pedido, placa), Sujeito::Computador(placa))
+            }
+            (operacao, _, disco, _) => {
                 return Err(RecusaDaReceita::DiscoIncoerente {
                     operacao,
                     tem_disco: disco.is_some(),
@@ -709,6 +798,7 @@ impl Receita {
 
         let receita = Receita {
             operacao: pedido.operacao,
+            pasta_do_log: pasta_do_log(pedido.operacao, sujeito),
             comando,
             parametros,
         };
@@ -731,6 +821,15 @@ impl Receita {
 
     pub fn operacao(&self) -> Operacao {
         self.operacao
+    }
+
+    /// A pasta em que esta receita escreve o desfecho, dentro de `ARCA-LOGS`.
+    ///
+    /// Sai daqui, e nao de uma segunda chamada a [`pasta_do_log`] com o
+    /// pedido de novo: quem arma usa a pasta que a receita escreve, e nao uma
+    /// que se espera que seja a mesma.
+    pub fn pasta_do_log(&self) -> &str {
+        &self.pasta_do_log
     }
 
     /// O miolo do `bash -c '...'`: o que o Clonezilla executa.
@@ -771,12 +870,15 @@ impl Receita {
 /// Devolve so o nome da pasta, e nao o caminho, justamente para que nenhum dos
 /// dois lados precise conhecer o do outro.
 ///
-/// # A sondagem tem pasta **fixa**, e a anterior e substituida
+/// # A sondagem tem uma pasta **por computador**, e a anterior dele e substituida
 ///
-/// Ela nao nomeia imagem ([`Operacao::nomeia_imagem`]), entao nao ha o que pôr
-/// depois do hifen: a pasta e `sondagem`, e duas sondagens escrevem no mesmo
-/// lugar. **Aqui isso e o comportamento certo**, e nao o defeito que a revisao
-/// da E3 pegou entre o backup e a restauracao.
+/// Ela nao nomeia imagem ([`Operacao::nomeia_imagem`]). Da E12 a WPC-663 nao
+/// havia o que pôr depois do hifen, a pasta era `sondagem`, e a sondagem de um
+/// computador apagava a de outro (ADR-0030). Desde a WPC-663 vai ali o numero
+/// da placa: `sondagem-4C4C4544-...`. Duas sondagens **do mesmo computador**
+/// continuam escrevendo no mesmo lugar, e **aqui isso e o comportamento
+/// certo**, e nao o defeito que a revisao da E3 pegou entre o backup e a
+/// restauracao.
 ///
 /// O que se perdia la era o desfecho de **outro job**, sobre outra pergunta,
 /// que ninguem mais ia reproduzir. O que se perde aqui e a **medicao anterior
@@ -789,22 +891,19 @@ impl Receita {
 /// `arca-fim.txt` dela. So ha um `estado.json` por dispositivo, entao aquele
 /// job ja estava perdido antes de a pasta ser tocada.
 ///
-/// `sondagem` nao colide com nenhuma das outras tres: as delas sao
-/// `{operacao}-{nome}`, e [`Nome`] nunca e vazio.
-pub fn pasta_do_log(operacao: Operacao, nome: Option<&Nome>) -> String {
-    match nome {
-        Some(nome) => format!("{}-{nome}", operacao.nome()),
-        None => operacao.nome().to_string(),
-    }
+/// A da sondagem nao colide com nenhuma das outras tres: as delas comecam pelo
+/// nome de outra operacao, e as quatro operacoes tem nomes distintos.
+pub fn pasta_do_log(operacao: Operacao, sujeito: Sujeito<'_>) -> String {
+    format!("{}-{sujeito}", operacao.nome())
 }
 
-fn log_do_job(operacao: Operacao, nome: Option<&Nome>) -> String {
-    format!("{PARTIMAG}/{ARCA_LOGS}/{}", pasta_do_log(operacao, nome))
+fn log_do_job(operacao: Operacao, sujeito: Sujeito<'_>) -> String {
+    format!("{PARTIMAG}/{ARCA_LOGS}/{}", pasta_do_log(operacao, sujeito))
 }
 
 /// Onde a receita grava o desfecho (S-4, C-11).
-fn arquivo_do_desfecho(operacao: Operacao, nome: Option<&Nome>) -> String {
-    format!("{}/{ARCA_FIM}", log_do_job(operacao, nome))
+fn arquivo_do_desfecho(operacao: Operacao, sujeito: Sujeito<'_>) -> String {
+    format!("{}/{ARCA_FIM}", log_do_job(operacao, sujeito))
 }
 
 /// A receita de backup.
@@ -828,8 +927,8 @@ fn montar_backup(pedido: &Pedido, nome: &Nome, disco: &Disco) -> String {
     let Pedido { selo, .. } = pedido;
 
     let marcador = pedido.operacao.marcador();
-    let log = log_do_job(pedido.operacao, Some(nome));
-    let desfecho = arquivo_do_desfecho(pedido.operacao, Some(nome));
+    let log = log_do_job(pedido.operacao, Sujeito::Imagem(nome));
+    let desfecho = arquivo_do_desfecho(pedido.operacao, Sujeito::Imagem(nome));
     let veredito = format!("{PARTIMAG}/{nome}/{}", CHECK_LOG);
 
     let passos = [
@@ -861,8 +960,8 @@ fn montar_restauracao(pedido: &Pedido, nome: &Nome, disco: &Disco) -> String {
     let Pedido { selo, .. } = pedido;
 
     let marcador = pedido.operacao.marcador();
-    let log = log_do_job(pedido.operacao, Some(nome));
-    let desfecho = arquivo_do_desfecho(pedido.operacao, Some(nome));
+    let log = log_do_job(pedido.operacao, Sujeito::Imagem(nome));
+    let desfecho = arquivo_do_desfecho(pedido.operacao, Sujeito::Imagem(nome));
 
     // §10.2: o log mora no `ARCAVAULT`, que a restauracao nao toca. A imagem
     // substitui o `nvme0n1`, e o desfecho sobrevive num disco que nao estava
@@ -976,8 +1075,8 @@ fn montar_verificacao(pedido: &Pedido, nome: &Nome) -> String {
     let Pedido { selo, .. } = pedido;
 
     let marcador = pedido.operacao.marcador();
-    let log = log_do_job(pedido.operacao, Some(nome));
-    let desfecho = arquivo_do_desfecho(pedido.operacao, Some(nome));
+    let log = log_do_job(pedido.operacao, Sujeito::Imagem(nome));
+    let desfecho = arquivo_do_desfecho(pedido.operacao, Sujeito::Imagem(nome));
     let veredito = format!("{PARTIMAG}/{nome}/{}", CHECK_LOG);
 
     let passos = [
@@ -1060,12 +1159,12 @@ fn montar_verificacao(pedido: &Pedido, nome: &Nome) -> String {
 /// Um arquivo com a mensagem de erro nao e lido como oraculo — o cabecalho nao
 /// bate, e [`crate::blkdev::ler`] devolve lista vazia, que e o que ela devolve
 /// para tudo o que nao entende.
-fn montar_sondagem(pedido: &Pedido) -> String {
+fn montar_sondagem(pedido: &Pedido, placa: &NumeroDaPlaca) -> String {
     let Pedido { selo, .. } = pedido;
 
     let marcador = pedido.operacao.marcador();
-    let log = log_do_job(pedido.operacao, None);
-    let desfecho = arquivo_do_desfecho(pedido.operacao, None);
+    let log = log_do_job(pedido.operacao, Sujeito::Computador(placa));
+    let desfecho = arquivo_do_desfecho(pedido.operacao, Sujeito::Computador(placa));
     let saida = format!("{log}/{ARQUIVO_DA_SONDAGEM}");
 
     let passos = [
@@ -1201,6 +1300,7 @@ mod testes {
 
     fn pedido(operacao: Operacao, nome: &str, disco: &str) -> Pedido {
         Pedido {
+            computador: None,
             operacao,
             nome: Some(Nome::novo(nome).expect("nome valido")),
             disco: Some(Disco::novo(disco).expect("disco valido")),
@@ -1219,6 +1319,7 @@ mod testes {
     /// A terceira, da E11. Sem disco: o `ocs-chkimg` opera sobre a imagem.
     fn verificacao() -> Receita {
         Receita::montar(&Pedido {
+            computador: None,
             operacao: Operacao::Verificacao,
             nome: Some(Nome::novo("2026-08-22_Apps").expect("nome valido")),
             disco: None,
@@ -1569,8 +1670,8 @@ mod testes {
         let nome = Nome::novo("2026-08-22_Apps").unwrap();
 
         assert_ne!(
-            arquivo_do_desfecho(Operacao::Backup, Some(&nome)),
-            arquivo_do_desfecho(Operacao::Restauracao, Some(&nome))
+            arquivo_do_desfecho(Operacao::Backup, Sujeito::Imagem(&nome)),
+            arquivo_do_desfecho(Operacao::Restauracao, Sujeito::Imagem(&nome))
         );
     }
 
@@ -1767,15 +1868,16 @@ mod testes {
         // desfecho **encontrado**.
         let nome = Nome::novo("2026-08-22_Apps").unwrap();
         assert_eq!(
-            pasta_do_log(Operacao::Verificacao, Some(&nome)),
+            pasta_do_log(Operacao::Verificacao, Sujeito::Imagem(&nome)),
             "verificacao-2026-08-22_Apps"
         );
 
+        let placa = placa_do_wpc();
         let quatro = [
-            pasta_do_log(Operacao::Backup, Some(&nome)),
-            pasta_do_log(Operacao::Restauracao, Some(&nome)),
-            pasta_do_log(Operacao::Verificacao, Some(&nome)),
-            pasta_do_log(Operacao::Sondagem, None),
+            pasta_do_log(Operacao::Backup, Sujeito::Imagem(&nome)),
+            pasta_do_log(Operacao::Restauracao, Sujeito::Imagem(&nome)),
+            pasta_do_log(Operacao::Verificacao, Sujeito::Imagem(&nome)),
+            pasta_do_log(Operacao::Sondagem, Sujeito::Computador(&placa)),
         ];
         let unicas: std::collections::BTreeSet<&String> = quatro.iter().collect();
         assert_eq!(unicas.len(), 4, "as quatro pastas tem de ser diferentes");
@@ -1798,9 +1900,13 @@ mod testes {
             .to_string()
     }
 
-    /// A sondagem. Sem nome e sem disco: ela lê os discos da maquina.
+    use crate::duplos::placa_do_wpc;
+
+    /// A sondagem do `WPC`. Sem nome e sem disco: ela lê os discos do
+    /// computador, e grava na pasta dele.
     fn sondagem() -> Receita {
         Receita::montar(&Pedido {
+            computador: Some(placa_do_wpc()),
             operacao: Operacao::Sondagem,
             nome: None,
             disco: None,
@@ -1924,18 +2030,75 @@ mod testes {
 
     #[test]
     fn a_sondagem_grava_o_blkdev_list_ao_lado_do_proprio_desfecho() {
-        // SD-4: pasta fixa, os dois arquivos juntos. `ARCA-LOGS\sondagem\` esta
-        // **fora** da listagem de imagens (`imagens::RESERVADAS`), e por isso
-        // um `blkdev.list` ali nao vira imagem nem residuo no `arca list`.
+        // SD-4: os dois arquivos juntos, na pasta do computador (WPC-663).
+        // `ARCA-LOGS` esta **fora** da listagem de imagens
+        // (`imagens::RESERVADAS`), e por isso um `blkdev.list` ali nao vira
+        // imagem nem residuo no `arca list`.
         let comando = sondagem().comando().to_string();
+        let pasta = format!("sondagem-{}", crate::duplos::PLACA_DO_WPC);
 
         assert!(
-            comando.contains("/home/partimag/ARCA-LOGS/sondagem/blkdev.list"),
+            comando.contains(&format!("/home/partimag/ARCA-LOGS/{pasta}/blkdev.list")),
             "{comando}"
         );
         assert!(
-            comando.contains("/home/partimag/ARCA-LOGS/sondagem/arca-fim.txt"),
+            comando.contains(&format!("/home/partimag/ARCA-LOGS/{pasta}/arca-fim.txt")),
             "{comando}"
+        );
+        assert_eq!(sondagem().pasta_do_log(), pasta);
+    }
+
+    #[test]
+    fn dois_computadores_sondam_em_pastas_diferentes() {
+        // O defeito que a WPC-663 fecha: com a pasta fixa, a sondagem do
+        // segundo computador truncava a do primeiro (ADR-0030).
+        let do_note = Receita::montar(&Pedido {
+            computador: Some(NumeroDaPlaca::novo(crate::duplos::PLACA_DO_NOTE).unwrap()),
+            operacao: Operacao::Sondagem,
+            nome: None,
+            disco: None,
+            selo: Selo::novo("a3f1c9e07b2d4856").unwrap(),
+        })
+        .unwrap();
+
+        assert_ne!(do_note.pasta_do_log(), sondagem().pasta_do_log());
+        assert!(
+            !do_note.comando().contains(crate::duplos::PLACA_DO_WPC),
+            "a sondagem do NOTE escreve na pasta do WPC: {}",
+            do_note.comando()
+        );
+    }
+
+    #[test]
+    fn a_sondagem_sem_computador_e_recusada_e_o_backup_com_computador_tambem() {
+        // O terceiro eixo, nos dois sentidos, como o nome e o disco.
+        let sem = Receita::montar(&Pedido {
+            computador: None,
+            operacao: Operacao::Sondagem,
+            nome: None,
+            disco: None,
+            selo: Selo::novo("a3f1c9e07b2d4856").unwrap(),
+        })
+        .unwrap_err();
+        assert_eq!(
+            sem,
+            RecusaDaReceita::ComputadorIncoerente {
+                operacao: Operacao::Sondagem,
+                tem_computador: false
+            }
+        );
+
+        let com = Receita::montar(&Pedido {
+            computador: Some(placa_do_wpc()),
+            ..pedido(Operacao::Backup, "2026-08-22_Apps", "nvme0n1")
+        })
+        .unwrap_err();
+        assert_eq!(
+            com,
+            RecusaDaReceita::ComputadorIncoerente {
+                operacao: Operacao::Backup,
+                tem_computador: true
+            }
         );
     }
 
@@ -1956,6 +2119,7 @@ mod testes {
         // receita que nao o usa e um valor que ninguem confere. E o mesmo
         // argumento do `disco` da E11, no outro eixo.
         let erro = Receita::montar(&Pedido {
+            computador: Some(placa_do_wpc()),
             operacao: Operacao::Sondagem,
             nome: Some(Nome::novo("2026-08-22_Apps").unwrap()),
             disco: None,
@@ -1982,6 +2146,7 @@ mod testes {
             Operacao::Verificacao,
         ] {
             let erro = Receita::montar(&Pedido {
+                computador: None,
                 operacao,
                 nome: None,
                 disco: operacao
@@ -2022,6 +2187,7 @@ mod testes {
         // receita que nao o usa e um valor que ninguem confere, e o lugar de
         // recusar e a unica porta por onde uma receita nasce.
         let erro = Receita::montar(&Pedido {
+            computador: None,
             operacao: Operacao::Verificacao,
             nome: Some(Nome::novo("2026-08-22_Apps").unwrap()),
             disco: Some(Disco::novo("nvme0n1").unwrap()),
@@ -2042,6 +2208,7 @@ mod testes {
     fn backup_e_restauracao_sem_disco_sao_recusados() {
         for operacao in [Operacao::Backup, Operacao::Restauracao] {
             let erro = Receita::montar(&Pedido {
+                computador: None,
                 operacao,
                 nome: Some(Nome::novo("2026-08-22_Apps").unwrap()),
                 disco: None,
@@ -2118,6 +2285,7 @@ mod testes {
 
         for operacao in [Operacao::Backup, Operacao::Restauracao] {
             let receita = Receita::montar(&Pedido {
+                computador: None,
                 operacao,
                 nome: Some(Nome::novo(&mais_longo).expect("o nome mais longo que B-2 aceita")),
                 disco: Some(Disco::novo("nvme0n1").unwrap()),
@@ -2173,6 +2341,7 @@ mod testes {
         // este teste monta o `Nome` por dentro, para exercitar a barreira que
         // fica **depois** dela.
         let receita = Receita::montar(&Pedido {
+            computador: None,
             operacao: Operacao::Backup,
             nome: Some(Nome::sem_julgar_para_teste(&"n".repeat(400))),
             disco: Some(Disco::novo("nvme0n1").unwrap()),

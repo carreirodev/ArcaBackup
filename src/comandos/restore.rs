@@ -1023,6 +1023,9 @@ pub fn executar(contexto: &Contexto, nome_pedido: Option<&str>) -> Resultado<()>
 
     let pastas = imagens::enumerar(contexto.arquivos, &raiz_do_vault)?;
     let discos = contexto.discos.discos_fisicos()?;
+    // Antes do desarme, como a consulta dos discos: e outra pergunta ao WMI,
+    // e falhar depois do desarme cortaria a linha que conta que ele aconteceu.
+    let placa = crate::computador::placa_deste(contexto.sistema)?;
 
     // C-1, incondicionalmente e como primeiro passo. Vale a mesma licao que a
     // E7 pagou no backup: o desarmar acontece antes de qualquer recusa, e por
@@ -1073,7 +1076,12 @@ pub fn executar(contexto: &Contexto, nome_pedido: Option<&str>) -> Resultado<()>
     // A lista vem de `backup::fontes_do_oraculo`, e nao de uma copia daqui: uma
     // segunda montagem deixaria o `arca backup` achando o disco por uma fonte
     // que o `arca restore` nao lê, sobre a mesma maquina e no mesmo minuto.
-    let listas = super::backup::fontes_do_oraculo(contexto.arquivos, &raiz_do_vault, &pastas);
+    let listas = super::backup::fontes_do_oraculo(
+        contexto.arquivos,
+        &raiz_do_vault,
+        &pastas,
+        placa.as_ref(),
+    );
     let destino = escolher_o_destino(&discos, &dispositivo, &retrato, &listas)
         .map_err(Erro::RestauracaoRecusada)?;
 
@@ -1116,6 +1124,7 @@ pub fn executar(contexto: &Contexto, nome_pedido: Option<&str>) -> Resultado<()>
             operacao: Operacao::Restauracao,
             nome: Some(&nome),
             disco: Some(&destino.disco),
+            computador: None,
         },
     )?;
 
@@ -1310,6 +1319,7 @@ fn ensaio_da_receita(contexto: &Contexto, nome: &Nome, destino: &Destino) -> Res
         operacao: Operacao::Restauracao,
         nome: Some(nome.clone()),
         disco: Some(destino.disco.clone()),
+        computador: None,
         selo: Selo::de_ensaio(),
     })
     .map_err(Erro::ReceitaRecusada)?;

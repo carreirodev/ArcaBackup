@@ -179,11 +179,8 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
         return ja_colhido(contexto, &dispositivo, &estado_do_job);
     }
 
-    let onde = estado::caminho_do_desfecho(
-        &raiz_do_vault,
-        estado_do_job.comando,
-        estado_do_job.nome.as_ref(),
-    );
+    let pasta_do_log = estado_do_job.pasta_do_log().map_err(Erro::EstadoRecusado)?;
+    let onde = estado::caminho_do_desfecho(&raiz_do_vault, &pasta_do_log);
     let desfecho = ler_o_desfecho(contexto.arquivos, &onde, &estado_do_job);
 
     // Desarmar acontece **depois** de lê o desfecho e antes de encerrar o
@@ -253,8 +250,11 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
     // ja aconteceu. `None` quando o job nao e sondagem — as outras tres nao
     // escrevem naquele lugar.
     let sondagem = (estado_do_job.comando == Operacao::Sondagem)
-        .then(|| crate::sondagem::ler(contexto.arquivos, &raiz_do_vault))
+        .then_some(estado_do_job.computador.as_ref())
         .flatten()
+        // A sondagem do computador que armou, e nao a deste: e ela que o job
+        // gravou (WPC-663).
+        .and_then(|placa| crate::sondagem::ler(contexto.arquivos, &raiz_do_vault, placa))
         .map(|lista| crate::blkdev::ler(&lista.texto));
 
     print!(
@@ -569,25 +569,34 @@ fn nome_da_pasta(colheita: &Colheita) -> String {
 /// leria `ARCA_PROBE=OK` e nao saberia o que fazer com aquilo.
 fn conselho_da_sondagem(colheita: &Colheita) -> String {
     match colheita.sondagem {
-        Some(discos) if !discos.is_empty() => concat!(
-            "\n  A lista de discos ficou em ARCA-LOGS\\sondagem\\blkdev.list, e o primeiro\n",
-            "  backup ja pode ser feito. Para ver o que ele vai nomear, sem armar nada:\n",
-            "    arca backup <nome> --dry-run\n"
-        )
-        .to_string(),
+        // A pasta e a do computador que armou, e nao uma fixa: desde a WPC-663
+        // cada computador tem a sua.
+        Some(discos) if !discos.is_empty() => format!(
+            concat!(
+                "\n  A lista de discos ficou em\n",
+                "  ARCA-LOGS\\{}\\blkdev.list,\n",
+                "  e o primeiro backup ja pode ser feito. Para ver o que ele vai nomear,\n",
+                "  sem armar nada:\n",
+                "    arca backup <nome> --dry-run\n"
+            ),
+            crate::desfecho::pasta_do_job(colheita.estado)
+        ),
 
         // O desfecho diz `OK` e nao ha lista: as duas afirmacoes nao cabem
         // juntas, e quem lê precisa saber que a segunda vale. E o caso que o
         // `if` da receita existe para tornar raro — com o `lsblk` falhando o
         // desfecho diria `FALHOU` —, e este ramo cobre o que sobra dele.
-        _ => concat!(
-            "\n  O DESFECHO DIZ QUE A SONDAGEM CONCLUIU, E NAO HA LISTA DE DISCOS.\n",
-            "  O `blkdev.list` devia estar em ARCA-LOGS\\sondagem\\ e nao esta la, ou nao\n",
-            "  traz disco nenhum. O nome do disco continua por determinar, e `arca backup`\n",
-            "  vai continuar recusando — olhe o arquivo antes de sondar de novo: se o\n",
-            "  `lsblk` recusou alguma flag, a mensagem dele esta dentro dele.\n"
-        )
-        .to_string(),
+        _ => format!(
+            concat!(
+                "\n  O DESFECHO DIZ QUE A SONDAGEM CONCLUIU, E NAO HA LISTA DE DISCOS.\n",
+                "  O `blkdev.list` devia estar em ARCA-LOGS\\{}\\\n",
+                "  e nao esta la, ou nao traz disco nenhum. O nome do disco continua por\n",
+                "  determinar, e `arca backup` vai continuar recusando — olhe o arquivo\n",
+                "  antes de sondar de novo: se o `lsblk` recusou alguma flag,\n",
+                "  a mensagem dele esta dentro dele.\n"
+            ),
+            crate::desfecho::pasta_do_job(colheita.estado)
+        ),
     }
 }
 
@@ -694,25 +703,28 @@ fn conselho(colheita: &Colheita) -> String {
         Encontrado::Arquivo(Julgamento::Falhou)
             if colheita.estado.comando == Operacao::Sondagem =>
         {
-            concat!(
-                "\n  O `lsblk` FALHOU E DISSE POR QUÊ. A mensagem dele esta em\n",
-                "  ARCA-LOGS\\sondagem\\blkdev.list — o `2>&1` da receita aponta para la, e\n",
-                "  por isso ela sobreviveu ao desligamento.\n",
-                "\n",
-                "  As flags do `lsblk` sao RECONSTRUCAO a partir do formato do arquivo, e\n",
-                "  nao ha captura da linha de comando que o Clonezilla usa (§10.2.5). Uma\n",
-                "  coluna que esta versao do util-linux nao conheca cai exatamente aqui.\n",
-                "\n",
-                "  O nome do disco continua por determinar, e `arca backup` vai continuar\n",
-                "  recusando ate uma sondagem concluir.\n"
+            format!(
+                concat!(
+                    "\n  O `lsblk` FALHOU E DISSE POR QUÊ. A mensagem dele esta em\n",
+                    "  ARCA-LOGS\\{}\\blkdev.list\n",
+                    "  — o `2>&1` da receita aponta para la, e por isso ela sobreviveu ao\n",
+                    "  desligamento.\n",
+                    "\n",
+                    "  As flags do `lsblk` sao RECONSTRUCAO a partir do formato do arquivo, e\n",
+                    "  nao ha captura da linha de comando que o Clonezilla usa (§10.2.5). Uma\n",
+                    "  coluna que esta versao do util-linux nao conheca cai exatamente aqui.\n",
+                    "\n",
+                    "  O nome do disco continua por determinar, e `arca backup` vai continuar\n",
+                    "  recusando ate uma sondagem concluir.\n"
+                ),
+                crate::desfecho::pasta_do_job(colheita.estado)
             )
-            .to_string()
         }
 
         Encontrado::Arquivo(Julgamento::Falhou) => format!(
             "\n  O CLONEZILLA FALHOU E DISSE. O log da operacao esta em\n\
              \x20 ARCA-LOGS\\{}\\, junto do proprio `arca-fim.txt`.\n",
-            crate::desfecho::pasta_do_job(colheita.estado.comando, colheita.estado.nome.as_ref())
+            crate::desfecho::pasta_do_job(colheita.estado)
         ),
         Encontrado::Arquivo(Julgamento::JobFantasma { .. })
         | Encontrado::Arquivo(Julgamento::NaoPertenceAoArca(_)) => concat!(
@@ -780,7 +792,7 @@ fn conselho_da_restauracao(colheita: &Colheita) -> String {
     saida.push_str(&format!(
         "\x20 O log do Clonezilla esta em\n\
          \x20 ARCA-LOGS\\{}\\arca-restore.log, no ARCAVAULT.\n",
-        crate::desfecho::pasta_do_job(colheita.estado.comando, colheita.estado.nome.as_ref())
+        crate::desfecho::pasta_do_job(colheita.estado)
     ));
 
     saida.push_str(concat!(
@@ -908,8 +920,11 @@ mod testes {
         OrdemDevolvida::JaEstavaNaFrente
     }
 
+    use crate::duplos::placa_do_wpc;
+
     fn estado(situacao: Situacao) -> Estado {
         Estado {
+            computador: None,
             selo: Selo::novo(DO_JOB).unwrap(),
             comando: Operacao::Backup,
             nome: Some(Nome::novo("2026-08-22_Apps").unwrap()),
@@ -1488,6 +1503,7 @@ mod testes {
             comando: Operacao::Sondagem,
             nome: None,
             disco: None,
+            computador: Some(placa_do_wpc()),
             ..estado(Situacao::Armado)
         };
         let desarme = desarme();
@@ -1521,7 +1537,13 @@ mod testes {
         // Onde o arquivo ficou, e qual e o proximo comando. **Nao** por que ele
         // existe: isso e o §4.5, e o §4.5 nao e assunto de quem acabou de
         // colher uma sondagem. Ver `o_conselho_nao_explica_o_projeto`.
-        assert!(saida.contains(r"ARCA-LOGS\sondagem\blkdev.list"), "{saida}");
+        assert!(
+            saida.contains(&format!(
+                r"ARCA-LOGS\sondagem-{}\blkdev.list",
+                crate::duplos::PLACA_DO_WPC
+            )),
+            "{saida}"
+        );
         assert!(saida.contains("arca backup <nome> --dry-run"), "{saida}");
     }
 
@@ -1544,6 +1566,7 @@ mod testes {
             comando: Operacao::Sondagem,
             nome: None,
             disco: None,
+            computador: Some(placa_do_wpc()),
             ..estado(Situacao::Armado)
         };
         let desarme = desarme();
@@ -1603,6 +1626,7 @@ mod testes {
             comando: Operacao::Sondagem,
             nome: None,
             disco: None,
+            computador: Some(placa_do_wpc()),
             ..estado(Situacao::Armado)
         };
         let desarme = desarme();
@@ -1620,7 +1644,13 @@ mod testes {
             livre_bytes: 176_000_000_000,
         });
 
-        assert!(saida.contains(r"ARCA-LOGS\sondagem\blkdev.list"), "{saida}");
+        assert!(
+            saida.contains(&format!(
+                r"ARCA-LOGS\sondagem-{}\blkdev.list",
+                crate::duplos::PLACA_DO_WPC
+            )),
+            "{saida}"
+        );
         assert!(saida.contains("2>&1"), "e por que ela sobreviveu: {saida}");
         assert!(
             saida.contains("RECONSTRUCAO"),
@@ -1642,6 +1672,7 @@ mod testes {
             comando: Operacao::Sondagem,
             nome: None,
             disco: None,
+            computador: Some(placa_do_wpc()),
             ..estado(Situacao::Armado)
         };
         let desarme = desarme();

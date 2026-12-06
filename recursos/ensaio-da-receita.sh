@@ -32,9 +32,11 @@ VERIFICACAO='mkdir -p /home/partimag/ARCA-LOGS/verificacao-ARCA-TESTE-02; echo A
 # do ARCA. Ver `montar_sondagem` em `src/receita.rs`.
 #
 # **Ela nao leva nome de imagem**: a sondagem nao opera sobre imagem nenhuma, e
-# por isso a pasta do log dela e fixa. Isto e o que faz a substituicao
-# `ARCA-TESTE-02` das outras tres nao ter o que trocar aqui.
-SONDAGEM='mkdir -p /home/partimag/ARCA-LOGS/sondagem; echo ARCA_SELO=a3f1c9e07b2d4856 > /home/partimag/ARCA-LOGS/sondagem/arca-fim.txt; if lsblk -i -o KNAME,NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL > /home/partimag/ARCA-LOGS/sondagem/blkdev.list 2>&1; then echo ARCA_PROBE=OK >> /home/partimag/ARCA-LOGS/sondagem/arca-fim.txt; else echo ARCA_PROBE=FALHOU >> /home/partimag/ARCA-LOGS/sondagem/arca-fim.txt; fi; echo ARCA_FIM >> /home/partimag/ARCA-LOGS/sondagem/arca-fim.txt; sleep 20; poweroff'
+# a pasta do log dela leva o numero da placa-mae do computador sondado (WPC-663)
+# — aqui, o do `WPC` dos duplos (`PLACA_DO_WPC`, em `src/duplos.rs`). Isto e o
+# que faz a substituicao `ARCA-TESTE-02` das outras tres nao ter o que trocar
+# aqui.
+SONDAGEM='mkdir -p /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732; echo ARCA_SELO=a3f1c9e07b2d4856 > /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt; if lsblk -i -o KNAME,NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL > /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/blkdev.list 2>&1; then echo ARCA_PROBE=OK >> /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt; else echo ARCA_PROBE=FALHOU >> /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt; fi; echo ARCA_FIM >> /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt; sleep 20; poweroff'
 
 # A forma que foi PROPOSTA na mesa para a sondagem, e que nao foi escrita.
 #
@@ -51,7 +53,7 @@ SONDAGEM='mkdir -p /home/partimag/ARCA-LOGS/sondagem; echo ARCA_SELO=a3f1c9e07b2
 # `a_sondagem_poe_o_lsblk_dentro_de_um_if`,
 # `a_sondagem_escreve_no_partimag_antes_de_qualquer_outra_coisa` e o
 # `sd3_...` de `tests/e12_sondar_a_maquina.rs`.
-SONDAGEM_COM_PONTO_E_VIRGULA='mkdir -p /home/partimag/ARCA-LOGS/sondagem; echo ARCA_SELO=a3f1c9e07b2d4856 > /home/partimag/ARCA-LOGS/sondagem/arca-fim.txt; lsblk -i -o KNAME,NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL > /home/partimag/ARCA-LOGS/sondagem/blkdev.list 2>&1; echo ARCA_PROBE=OK >> /home/partimag/ARCA-LOGS/sondagem/arca-fim.txt; echo ARCA_FIM >> /home/partimag/ARCA-LOGS/sondagem/arca-fim.txt; sleep 20; poweroff'
+SONDAGEM_COM_PONTO_E_VIRGULA='mkdir -p /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732; echo ARCA_SELO=a3f1c9e07b2d4856 > /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt; lsblk -i -o KNAME,NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL > /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/blkdev.list 2>&1; echo ARCA_PROBE=OK >> /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt; echo ARCA_FIM >> /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt; sleep 20; poweroff'
 
 RAIZ=$(mktemp -d)
 trap 'rm -rf "$RAIZ"' EXIT
@@ -150,8 +152,8 @@ echo
 FIM_BACKUP=home/partimag/ARCA-LOGS/backup-ARCA-TESTE-02/arca-fim.txt
 FIM_RESTAURACAO=home/partimag/ARCA-LOGS/restauracao-ARCA-TESTE-02/arca-fim.txt
 FIM_VERIFICACAO=home/partimag/ARCA-LOGS/verificacao-ARCA-TESTE-02/arca-fim.txt
-FIM_SONDAGEM=home/partimag/ARCA-LOGS/sondagem/arca-fim.txt
-BLKDEV=home/partimag/ARCA-LOGS/sondagem/blkdev.list
+FIM_SONDAGEM=home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt
+BLKDEV=home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/blkdev.list
 CHECK=home/partimag/ARCA-TESTE-02/arca-check.log
 
 echo "Backup: o savedisk deu certo e a imagem passou"
@@ -242,8 +244,9 @@ conferir "verificacao tem o seu"            "$FIM_VERIFICACAO" ARCA_SELO=a3f1c9e
 conferir "sondagem tem o seu"               "$FIM_SONDAGEM" ARCA_SELO=a3f1c9e07b2d4856 ARCA_PROBE=OK ARCA_FIM
 echo
 
-# SD-4 medido, e nao argumentado. A pasta da sondagem e FIXA — ela nao tem nome
-# de imagem —, entao a segunda sondagem escreve por cima da primeira. Aqui isso
+# SD-4 medido, e nao argumentado. A pasta da sondagem e uma POR COMPUTADOR — ela
+# nao tem nome de imagem —, entao a segunda sondagem do mesmo computador escreve
+# por cima da primeira. Aqui isso
 # e o comportamento certo: a medicao mais recente e a que vale, e uma sondagem
 # velha descrevendo uma maquina que mudou e pior do que nenhuma.
 echo "Sondagem: a segunda substitui a primeira, e o desfecho nao acumula"

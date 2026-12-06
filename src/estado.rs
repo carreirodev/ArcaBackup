@@ -43,11 +43,12 @@
 //! dessas recusas, e ha teste que corta o arquivo em **todos** os comprimentos
 //! possiveis para provar isso.
 
+use crate::computador::NumeroDaPlaca;
 use crate::dispositivo::ARCA_LOGS;
 use crate::erro::{Erro, Resultado};
 use crate::nome::Nome;
 use crate::portas::{Arquivos, Entropia, Relogio};
-use crate::receita::{BYTES_DO_SELO, Disco, Operacao, Selo};
+use crate::receita::{BYTES_DO_SELO, Disco, Operacao, Selo, Sujeito};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -257,20 +258,41 @@ pub struct Estado {
     /// passar um `estado.json` que arma `restauracao` sem dizer em que disco.
     pub disco: Option<Disco>,
 
+    /// O numero da placa do computador, quando a pasta do desfecho o leva.
+    ///
+    /// # So na sondagem, e e por ele que o desfecho e achado
+    ///
+    /// Desde a WPC-663 a sondagem tem uma pasta por computador,
+    /// `sondagem-<numero>`, e sem o numero aqui o `arca status` e o
+    /// `arca resultado` nao saberiam em qual procurar. O vazio e o "nenhum"
+    /// das outras tres, pelo argumento do `disco`: [`NumeroDaPlaca::novo`]
+    /// recusa o vazio, entao ele nao colide com numero nenhum.
+    pub computador: Option<NumeroDaPlaca>,
+
     pub armado_em: MomentoDoArmar,
 
     /// Se ha desfecho por colher. Acrescentado na etapa E8 — ver [`Situacao`].
     pub situacao: Situacao,
 }
 
-/// As seis chaves do arquivo, na ordem em que sao escritas.
+/// As sete chaves do arquivo, na ordem em que sao escritas.
 ///
-/// Eram cinco ate a etapa E8. A sexta e obrigatoria como as outras, e nao
-/// opcional: o leitor recusa chave faltando, e afrouxar isso para um campo so
+/// Eram cinco ate a etapa E8, e seis ate a WPC-663, que acrescentou o
+/// `computador` da sondagem. Cada uma nova e obrigatoria como as outras, e nao
+/// opcional — um `estado.json` de antes dela e recusado, e nada antigo e
+/// migrado (ADR-0030): o leitor recusa chave faltando, e afrouxar isso para um campo so
 /// tiraria a propriedade que torna o leitor confiavel — ou o arquivo esta
 /// inteiro, ou nao se age sobre ele. Ha exatamente um escritor, e ele esta
 /// neste repositorio.
-const CHAVES: [&str; 6] = ["selo", "comando", "nome", "disco", "armado_em", "situacao"];
+const CHAVES: [&str; 7] = [
+    "selo",
+    "comando",
+    "nome",
+    "disco",
+    "computador",
+    "armado_em",
+    "situacao",
+];
 
 impl Estado {
     /// Como este job se apresenta numa tela: `backup \`2026-08-22_Apps\``, ou
@@ -287,6 +309,28 @@ impl Estado {
         }
     }
 
+    /// O que da nome a pasta do desfecho deste job.
+    ///
+    /// Recusa so um estado que ninguem escreve: o leitor cobra a mesma
+    /// coerencia, e quem arma monta o estado de um pedido que
+    /// [`crate::receita::Receita::montar`] ja aceitou.
+    pub fn sujeito(&self) -> Result<Sujeito<'_>, RecusaDoEstado> {
+        match (&self.nome, &self.computador) {
+            (Some(nome), None) if self.comando.nomeia_imagem() => Ok(Sujeito::Imagem(nome)),
+            (None, Some(placa)) if self.comando.nomeia_computador() => {
+                Ok(Sujeito::Computador(placa))
+            }
+            _ => Err(RecusaDoEstado::SemPastaDoDesfecho {
+                comando: self.comando.nome(),
+            }),
+        }
+    }
+
+    /// A pasta do desfecho deste job, dentro de `ARCA-LOGS`.
+    pub fn pasta_do_log(&self) -> Result<String, RecusaDoEstado> {
+        Ok(crate::receita::pasta_do_log(self.comando, self.sujeito()?))
+    }
+
     /// O `estado.json`, em texto.
     ///
     /// Uma chave por linha, e nao compacto: quem abrir este arquivo depois de
@@ -301,6 +345,10 @@ impl Estado {
             self.nome.as_ref().map_or("", Nome::como_texto),
             // O vazio e o "nenhum disco" da verificacao e da sondagem.
             self.disco.as_ref().map_or("", Disco::como_texto),
+            // O vazio e o "nenhum computador" das tres que nomeiam imagem.
+            self.computador
+                .as_ref()
+                .map_or("", NumeroDaPlaca::como_texto),
             self.armado_em.como_texto(),
             self.situacao.nome(),
         ];
@@ -345,8 +393,9 @@ impl Estado {
         let comando = tomar(1)?;
         let nome = tomar(2)?;
         let disco = tomar(3)?;
-        let armado_em = tomar(4)?;
-        let situacao = tomar(5)?;
+        let computador = tomar(4)?;
+        let armado_em = tomar(5)?;
+        let situacao = tomar(6)?;
 
         // Cada campo volta pelo **mesmo** validador que o julgou na ida. Sem
         // isso, um `estado.json` mexido a mao entregaria um `Selo` que
@@ -390,11 +439,30 @@ impl Estado {
             }
         };
 
+        // O terceiro eixo, nos dois sentidos (WPC-663). Uma sondagem sem o
+        // numero da placa nao diria em que pasta procurar o desfecho; um backup
+        // com ele carregaria um valor que nenhuma pasta usa.
+        let computador = match (comando.nomeia_computador(), computador.is_empty()) {
+            (true, false) => Some(
+                NumeroDaPlaca::novo(&computador)
+                    .map_err(|_| RecusaDoEstado::ComputadorInvalido { tem: computador })?,
+            ),
+            (false, true) => None,
+            (nomeia, _) => {
+                return Err(RecusaDoEstado::ComputadorIncoerente {
+                    comando: comando.nome(),
+                    tem: computador,
+                    nomeia_computador: nomeia,
+                });
+            }
+        };
+
         Ok(Estado {
             selo: Selo::novo(&selo).map_err(|_| RecusaDoEstado::SeloInvalido { tem: selo })?,
             comando,
             nome,
             disco,
+            computador,
             armado_em: MomentoDoArmar::de_texto(&armado_em)?,
             situacao: situacao_de_texto(&situacao)?,
         })
@@ -414,18 +482,15 @@ fn situacao_de_texto(bruto: &str) -> Result<Situacao, RecusaDoEstado> {
 
 /// Onde o desfecho deste job vai aparecer, do lado Windows.
 ///
-/// O caminho e montado a partir de [`crate::receita::pasta_do_log`], que e a
-/// mesma funcao de que a receita monta o caminho Linux. Os dois lados do
-/// reinicio nao podem divergir no nome da pasta, e a unica forma de garantir
-/// isso e nao haver dois lugares onde ele se escreva.
-pub fn caminho_do_desfecho(
-    raiz_do_vault: &Path,
-    comando: Operacao,
-    nome: Option<&Nome>,
-) -> PathBuf {
+/// A pasta vem de [`crate::receita::pasta_do_log`] — pela receita, ao armar,
+/// ou por [`Estado::pasta_do_log`], na volta —, que e a mesma funcao de que a
+/// receita monta o caminho Linux. Os dois lados do reinicio nao podem divergir
+/// no nome da pasta, e a unica forma de garantir isso e nao haver dois lugares
+/// onde ele se escreva.
+pub fn caminho_do_desfecho(raiz_do_vault: &Path, pasta_do_log: &str) -> PathBuf {
     raiz_do_vault
         .join(ARCA_LOGS)
-        .join(crate::receita::pasta_do_log(comando, nome))
+        .join(pasta_do_log)
         .join(crate::receita::ARCA_FIM)
 }
 
@@ -655,6 +720,24 @@ pub enum RecusaDoEstado {
         nomeia_imagem: bool,
     },
 
+    /// O comando e o numero da placa nao combinam. O terceiro eixo, da
+    /// WPC-663.
+    ComputadorIncoerente {
+        comando: &'static str,
+        tem: String,
+        nomeia_computador: bool,
+    },
+    ComputadorInvalido {
+        tem: String,
+    },
+
+    /// Um estado montado em codigo sem o sujeito que a pasta do desfecho
+    /// pede. O leitor nunca o produz — ele recusa antes, com a incoerencia
+    /// pelo nome.
+    SemPastaDoDesfecho {
+        comando: &'static str,
+    },
+
     MomentoInvalido {
         tem: String,
     },
@@ -747,6 +830,25 @@ impl fmt::Display for RecusaDoEstado {
             RecusaDoEstado::DiscoInvalido { tem } => {
                 write!(f, "`{tem}` nao e nome de disco do Linux")
             }
+            RecusaDoEstado::ComputadorIncoerente {
+                comando,
+                nomeia_computador: true,
+                ..
+            } => write!(
+                f,
+                "o estado diz `{comando}`, que grava na pasta do computador, e o campo `computador` esta vazio. E do numero da placa que sai a pasta do desfecho, e sem ele nao ha onde procura-lo"
+            ),
+            RecusaDoEstado::ComputadorIncoerente { comando, tem, .. } => write!(
+                f,
+                "o estado diz `{comando}`, que nao grava em pasta de computador, e o campo `computador` traz `{tem}`. Um valor guardado por uma operacao que nao o usa e um valor que ninguem confere"
+            ),
+            RecusaDoEstado::ComputadorInvalido { tem } => {
+                write!(f, "`{tem}` nao e numero de placa-mae que o ARCA aceite")
+            }
+            RecusaDoEstado::SemPastaDoDesfecho { comando } => write!(
+                f,
+                "o estado diz `{comando}` sem o nome ou o computador de que sai a pasta do desfecho"
+            ),
             RecusaDoEstado::MomentoInvalido { tem } => write!(
                 f,
                 "`{tem}` nao tem a forma de um momento (`2026-08-22T18:14:03-03:00`)"
@@ -774,6 +876,7 @@ mod testes {
 
     fn estado() -> Estado {
         Estado {
+            computador: None,
             selo: Selo::novo("a3f1c9e07b2d4856").unwrap(),
             comando: Operacao::Backup,
             nome: Some(Nome::novo("2026-08-22_Apps").unwrap()),
@@ -892,6 +995,9 @@ mod testes {
                 disco: operacao
                     .nomeia_disco()
                     .then(|| Disco::novo("nvme0n1").unwrap()),
+                computador: operacao
+                    .nomeia_computador()
+                    .then(crate::duplos::placa_do_wpc),
                 ..estado()
             };
             let volta = Estado::de_json(&original.como_json().unwrap())
@@ -926,6 +1032,7 @@ mod testes {
             comando: Operacao::Sondagem,
             nome: None,
             disco: None,
+            computador: Some(crate::duplos::placa_do_wpc()),
             ..estado()
         }
     }
@@ -1011,14 +1118,76 @@ mod testes {
     }
 
     #[test]
-    fn a_sondagem_procura_o_desfecho_na_pasta_fixa() {
+    fn a_sondagem_procura_o_desfecho_na_pasta_do_computador() {
         // Os dois lados do reinicio pelo mesmo caminho: a receita escreve em
-        // `/home/partimag/ARCA-LOGS/sondagem/arca-fim.txt`, e a colheita
-        // procura em `E:\ARCA-LOGS\sondagem\arca-fim.txt`. Sao a mesma funcao
-        // — [`crate::receita::pasta_do_log`] — vista dos dois lados.
+        // `/home/partimag/ARCA-LOGS/sondagem-<placa>/arca-fim.txt`, e a
+        // colheita procura em `E:\ARCA-LOGS\sondagem-<placa>\arca-fim.txt`. A
+        // placa vem do `estado.json`, e nao de quem colhe (WPC-663).
+        let pasta = estado_de_sondagem().pasta_do_log().unwrap();
+
         assert_eq!(
-            caminho_do_desfecho(Path::new(r"E:\"), Operacao::Sondagem, None),
-            PathBuf::from(r"E:\ARCA-LOGS\sondagem\arca-fim.txt")
+            caminho_do_desfecho(Path::new(r"E:\"), &pasta),
+            PathBuf::from(format!(
+                r"E:\ARCA-LOGS\sondagem-{}\arca-fim.txt",
+                crate::duplos::PLACA_DO_WPC
+            ))
+        );
+    }
+
+    #[test]
+    fn o_numero_da_placa_da_sondagem_da_a_volta_pelo_arquivo() {
+        let original = estado_de_sondagem();
+        let json = original.como_json().unwrap();
+
+        assert!(
+            json.contains(&format!(
+                "\"computador\": \"{}\"",
+                crate::duplos::PLACA_DO_WPC
+            )),
+            "{json}"
+        );
+        assert_eq!(Estado::de_json(&json).unwrap(), original);
+    }
+
+    #[test]
+    fn uma_sondagem_sem_computador_e_recusada() {
+        // Sem o numero, o desfecho nao teria pasta onde ser procurado.
+        let json = estado_de_sondagem().como_json().unwrap().replace(
+            &format!("\"computador\": \"{}\"", crate::duplos::PLACA_DO_WPC),
+            "\"computador\": \"\"",
+        );
+
+        match Estado::de_json(&json).unwrap_err() {
+            RecusaDoEstado::ComputadorIncoerente {
+                comando,
+                nomeia_computador,
+                ..
+            } => {
+                assert_eq!(comando, "sondagem");
+                assert!(nomeia_computador);
+            }
+            outro => panic!("esperava computador incoerente, veio {outro}"),
+        }
+    }
+
+    #[test]
+    fn um_backup_com_computador_e_recusado() {
+        // O outro sentido: um valor que nenhuma pasta usa e que ninguem
+        // conferiria.
+        let json = estado().como_json().unwrap().replace(
+            "\"computador\": \"\"",
+            &format!("\"computador\": \"{}\"", crate::duplos::PLACA_DO_WPC),
+        );
+
+        assert!(
+            matches!(
+                Estado::de_json(&json).unwrap_err(),
+                RecusaDoEstado::ComputadorIncoerente {
+                    nomeia_computador: false,
+                    ..
+                }
+            ),
+            "{json}"
         );
     }
 
@@ -1342,7 +1511,8 @@ mod testes {
     fn um_estado_json_de_cinco_campos_e_recusado_por_chave_faltando() {
         // O formato mudou na E8, e a mudanca e visivel em vez de silenciosa.
         // Um arquivo da versao anterior nao vira "job armado por suposicao":
-        // ele e recusado nomeando a chave que falta, e quem lê decide.
+        // ele e recusado nomeando a chave que falta, e quem lê decide. A
+        // primeira que falta, desde a WPC-663, e o `computador`.
         let de_antes = concat!(
             "{\n",
             "  \"selo\": \"a3f1c9e07b2d4856\",\n",
@@ -1355,13 +1525,15 @@ mod testes {
 
         assert_eq!(
             Estado::de_json(de_antes),
-            Err(RecusaDoEstado::ChaveFaltando { chave: "situacao" })
+            Err(RecusaDoEstado::ChaveFaltando {
+                chave: "computador"
+            })
         );
     }
 
     #[test]
     fn brancos_a_mais_nao_atrapalham_a_leitura() {
-        let frouxo = "  {  \"selo\" : \"a3f1c9e07b2d4856\" ,\n\t\"comando\":\"backup\", \"nome\":\"x\", \"disco\":\"sda\", \"armado_em\":\"2026-08-22T18:14:03-03:00\", \"situacao\" : \"colhido\" }  \n";
+        let frouxo = "  {  \"selo\" : \"a3f1c9e07b2d4856\" ,\n\t\"comando\":\"backup\", \"nome\":\"x\", \"disco\":\"sda\", \"computador\":\"\", \"armado_em\":\"2026-08-22T18:14:03-03:00\", \"situacao\" : \"colhido\" }  \n";
         assert!(Estado::de_json(frouxo).is_ok());
     }
 
@@ -1424,11 +1596,17 @@ mod testes {
         let nome = Nome::novo("2026-08-22_Apps").unwrap();
 
         assert_eq!(
-            caminho_do_desfecho(Path::new(r"E:\"), Operacao::Backup, Some(&nome)),
+            caminho_do_desfecho(
+                Path::new(r"E:\"),
+                &crate::receita::pasta_do_log(Operacao::Backup, Sujeito::Imagem(&nome))
+            ),
             PathBuf::from(r"E:\ARCA-LOGS\backup-2026-08-22_Apps\arca-fim.txt")
         );
         assert_eq!(
-            caminho_do_desfecho(Path::new(r"E:\"), Operacao::Restauracao, Some(&nome)),
+            caminho_do_desfecho(
+                Path::new(r"E:\"),
+                &crate::receita::pasta_do_log(Operacao::Restauracao, Sujeito::Imagem(&nome))
+            ),
             PathBuf::from(r"E:\ARCA-LOGS\restauracao-2026-08-22_Apps\arca-fim.txt")
         );
     }
@@ -1442,6 +1620,7 @@ mod testes {
 
         let nome = Nome::novo("2026-08-22_Apps").unwrap();
         let receita = Receita::montar(&Pedido {
+            computador: None,
             operacao: Operacao::Backup,
             nome: Some(nome.clone()),
             disco: Some(Disco::novo("nvme0n1").unwrap()),
@@ -1449,7 +1628,7 @@ mod testes {
         })
         .unwrap();
 
-        let windows = caminho_do_desfecho(Path::new(r"E:\"), Operacao::Backup, Some(&nome));
+        let windows = caminho_do_desfecho(Path::new(r"E:\"), receita.pasta_do_log());
         let cauda = windows
             .to_string_lossy()
             .trim_start_matches(r"E:\")

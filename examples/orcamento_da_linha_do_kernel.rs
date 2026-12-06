@@ -43,6 +43,7 @@ const RESERVADO: usize = 512;
 /// O pedido do marco, como o `estado.json` e o `arca.log` o registram.
 fn pedido_do_marco() -> Pedido {
     Pedido {
+        computador: None,
         operacao: Operacao::Backup,
         nome: Some(Nome::novo("2026-08-22_Apps").expect("nome valido")),
         disco: Some(Disco::novo("nvme0n1").expect("disco valido")),

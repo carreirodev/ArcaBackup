@@ -34,10 +34,22 @@
 //! O que ele **imprime** e o que a sondagem vai substituir, quando ha uma:
 //! quem sonda pela segunda vez merece saber que a medicao anterior vai embora
 //! (SD-4).
+//!
+//! # Ele apresenta o computador ao dispositivo (WPC-663)
+//!
+//! Desde a WPC-663 o dispositivo serve a varios computadores, e e aqui que um
+//! computador passa a ser conhecido dele: o numero da placa-mae diz quem ele
+//! e, o nome e perguntado (`Como chamar este computador neste dispositivo?`),
+//! e a sondagem vai para a pasta dele, sem tocar na dos outros. Ver
+//! [`crate::computador`] e o ADR-0030.
+//!
+//! A placa sem numero unico e recusada **antes** da pergunta, junto de C-6 e
+//! C-10: sem numero, a sondagem nao teria pasta que fosse so deste computador.
 
 use crate::app::Contexto;
 use crate::armar;
 use crate::blkdev;
+use crate::computador::{self, Computador, NomeDoComputador, NumeroDaPlaca, SemNumeroUnico};
 use crate::desarme;
 use crate::dispositivo::{self, Dispositivo};
 use crate::erro::{Erro, Resultado};
@@ -57,11 +69,23 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
     // aconteceu se perde. Custa uns 2 s, e a E12 nasceu sem ela (WPC-53).
     let discos = contexto.discos.discos_fisicos()?;
 
+    // A pergunta pelo computador tambem vem antes do desarme, e pelo mesmo
+    // motivo: e outra consulta ao WMI (WPC-663). A placa sem numero so e
+    // recusada adiante, junto de C-6 e C-10, depois do cabecalho que conta o
+    // desarme.
+    let do_windows = contexto.sistema.computador()?;
+    let placa = NumeroDaPlaca::novo(&do_windows.numero_da_placa);
+    let apresentados = computador::apresentados(contexto.arquivos, &raiz_do_vault)?;
+
     // A leitura acontece **antes** do desarme, e nao depois: e a sondagem
     // anterior, e e o que a tela vai dizer que sera substituido. Desarmar nao
     // toca no `ARCAVAULT`, entao a ordem nao muda o valor — muda o que se tem
-    // em maos se o desarme falhar.
-    let anterior = sondagem::ler(contexto.arquivos, &raiz_do_vault);
+    // em maos se o desarme falhar. So a deste computador: a dos outros fica
+    // onde esta (WPC-663).
+    let anterior = placa
+        .as_ref()
+        .ok()
+        .and_then(|placa| sondagem::ler(contexto.arquivos, &raiz_do_vault, placa));
 
     // C-1, incondicionalmente e como primeiro passo: este comando arma.
     let desarme = if contexto.dry_run {
@@ -79,7 +103,14 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
     // E9 cometeu de novo no `arca restore` e que a E11 ja escreveu certo.
     print!(
         "{}",
-        montar_o_cabecalho(&dispositivo, anterior.as_ref(), &caminho_do_grub, &desarme)
+        montar_o_cabecalho(&Cabecalho {
+            dispositivo: &dispositivo,
+            placa: placa.as_ref(),
+            apresentados: &apresentados,
+            anterior: anterior.as_ref(),
+            caminho_do_grub: &caminho_do_grub,
+            desarme: &desarme,
+        })
     );
 
     // C-6 e C-10, antes da pergunta: sao sobre o **dispositivo**, e valem para
@@ -87,12 +118,18 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
     // — ver [`crate::prevoo::julgar_o_dispositivo`] para os dois furos.
     prevoo::julgar_o_dispositivo(&dispositivo, &discos).map_err(Erro::PreVooRecusou)?;
 
+    // A placa sem numero unico, tambem antes da pergunta e tambem no ensaio:
+    // e uma recusa definitiva do computador, e nenhuma resposta a muda.
+    let placa = placa.map_err(Erro::PlacaSemNumeroUnico)?;
+
     if contexto.dry_run {
-        print!("{}", ensaio_da_receita()?);
+        print!("{}", ensaio_da_receita(&placa)?);
         return Ok(());
     }
 
     print!("{}", montar_o_que_vai_acontecer());
+
+    let nome = perguntar_o_nome(contexto, &do_windows.nome, &placa, &apresentados)?;
 
     // SD-6: uma tecla, com o padrao no nao. Nao ha alvo a confirmar por
     // extenso — ver [`crate::confirmacao::perguntar_se_pode`].
@@ -100,6 +137,15 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
         println!("Nada foi armado, e o dispositivo esta inerte.\n");
         return Ok(());
     }
+
+    // O nome e gravado so depois do sim, e antes de armar. Quem responde nao
+    // sai sem nada escrito; e um armar que falhe deixa o nome gravado, o que
+    // nao custa nada: o proximo `arca sondar` o oferece como sugestao.
+    let este = Computador {
+        placa: placa.clone(),
+        nome,
+    };
+    computador::gravar(contexto.arquivos, &raiz_do_vault, &este)?;
 
     let armado = armar::executar(
         contexto.arquivos,
@@ -113,12 +159,13 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
             // `lsblk` olha todos. Quem cobra essa coerencia e `Receita::montar`.
             nome: None,
             disco: None,
+            computador: Some(&placa),
         },
     )?;
 
     contexto.registro.info(format!(
-        "armada sondagem · selo {} · desfecho em {}",
-        armado.selo, armado.pasta_do_desfecho
+        "armada sondagem de `{}` · selo {} · desfecho em {}",
+        este.nome, armado.selo, armado.pasta_do_desfecho
     ));
 
     print!("{}", montar_o_armado(&armado));
@@ -132,13 +179,35 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
     })
 }
 
-/// O dispositivo, o desarme e o que ha de sondagem hoje.
-pub fn montar_o_cabecalho(
-    dispositivo: &Dispositivo,
-    anterior: Option<&blkdev::Lista>,
-    caminho_do_grub: &std::path::Path,
-    desarme: &Option<desarme::Desarme>,
-) -> String {
+/// O que o cabecalho do `arca sondar` mostra.
+pub struct Cabecalho<'a> {
+    pub dispositivo: &'a Dispositivo,
+
+    /// O numero da placa deste computador, ou por que ele nao tem um.
+    pub placa: Result<&'a NumeroDaPlaca, &'a SemNumeroUnico>,
+
+    /// Os computadores ja apresentados ao dispositivo, este incluido se ja
+    /// foi.
+    pub apresentados: &'a [Computador],
+
+    /// A sondagem deste computador que a de agora vai substituir.
+    pub anterior: Option<&'a blkdev::Lista>,
+
+    pub caminho_do_grub: &'a std::path::Path,
+    pub desarme: &'a Option<desarme::Desarme>,
+}
+
+/// O dispositivo, o desarme, este computador e o que ha de sondagem dele.
+pub fn montar_o_cabecalho(cabecalho: &Cabecalho) -> String {
+    let Cabecalho {
+        dispositivo,
+        placa,
+        apresentados,
+        anterior,
+        caminho_do_grub,
+        desarme,
+    } = cabecalho;
+
     let mut saida = format!(
         "\nDispositivo ARCA: {} ({}) · {} livres\n\n",
         dispositivo::ARCAVAULT,
@@ -154,9 +223,42 @@ pub fn montar_o_cabecalho(
         &caminho_do_grub.to_string_lossy(),
     ));
 
-    // SD-4 dito na tela, e nao so no ADR: a pasta e fixa, e a sondagem nova
-    // escreve por cima da anterior. Quem sonda pela segunda vez merece lê isso
-    // antes, e nao descobrir depois que a medicao de ontem sumiu.
+    // Quem e este computador para o dispositivo, achado pelo numero da placa
+    // e nunca pelo nome (WPC-663).
+    let este = placa
+        .ok()
+        .and_then(|placa| apresentados.iter().find(|outro| outro.placa == *placa));
+    saida.push_str(&linha(
+        "Este computador",
+        &match (placa, este) {
+            (Ok(placa), Some(este)) => format!("{} · placa {placa}", este.nome),
+            (Ok(placa), None) => {
+                format!("ainda nao apresentado a este dispositivo · placa {placa}")
+            }
+            (Err(_), _) => "SEM NUMERO UNICO NA PLACA-MAE".to_string(),
+        },
+    ));
+
+    // Os outros, para quem sonda saber que a sondagem deles fica.
+    let outros: Vec<String> = apresentados
+        .iter()
+        .filter(|outro| placa.ok() != Some(&outro.placa))
+        .map(|outro| outro.nome.to_string())
+        .collect();
+    if !outros.is_empty() {
+        saida.push_str(&linha(
+            "Outros computadores",
+            &format!(
+                "{} · as sondagens deles ficam como estao",
+                outros.join(", ")
+            ),
+        ));
+    }
+
+    // SD-4 dito na tela, e nao so no ADR: a pasta deste computador e uma so, e
+    // a sondagem nova escreve por cima da anterior dele. Quem sonda pela
+    // segunda vez merece lê isso antes, e nao descobrir depois que a medicao
+    // de ontem sumiu.
     saida.push_str(&linha(
         "Sondagem de hoje",
         &match anterior {
@@ -178,6 +280,62 @@ pub fn montar_o_cabecalho(
     saida
 }
 
+/// Pergunta como chamar este computador no dispositivo, ate ter um nome que
+/// sirva (WPC-663).
+///
+/// # A sugestao, e quando ela some
+///
+/// Na primeira vez a sugestao e o nome do Windows; depois, o nome que ja esta
+/// gravado — Enter mantem, e digitar outro troca. Uma sugestao que seria
+/// recusada (o nome do Windows ja e de outro computador, ou tem um caractere
+/// que nao vale) **nao e oferecida**, e a tela diz por que.
+///
+/// Isso e o que faz o laco terminar com o `stdin` fechado, que devolve linha
+/// vazia para sempre: com sugestao, a linha vazia a aceita; sem sugestao, ela
+/// desiste com [`Erro::ComputadorSemNome`]. Um nome digitado e recusado
+/// pergunta de novo, que e o que o criterio pede.
+pub fn perguntar_o_nome(
+    contexto: &Contexto,
+    nome_do_windows: &str,
+    placa: &NumeroDaPlaca,
+    apresentados: &[Computador],
+) -> Resultado<NomeDoComputador> {
+    use std::io::Write;
+
+    let candidata = apresentados
+        .iter()
+        .find(|este| este.placa == *placa)
+        .map_or_else(|| nome_do_windows.to_string(), |este| este.nome.to_string());
+
+    let sugestao = match computador::julgar_o_nome(&candidata, placa, apresentados) {
+        Ok(nome) => Some(nome),
+        Err(recusa) => {
+            println!("\nO nome `{candidata}` nao serve de sugestao: {recusa}.");
+            None
+        }
+    };
+
+    loop {
+        match &sugestao {
+            Some(nome) => print!("\nComo chamar este computador neste dispositivo? [{nome}]: "),
+            None => print!("\nComo chamar este computador neste dispositivo?: "),
+        }
+        let _ = std::io::stdout().flush();
+
+        let digitado = contexto.console.ler_linha()?;
+        println!();
+
+        if digitado.trim().is_empty() {
+            return sugestao.clone().ok_or(Erro::ComputadorSemNome);
+        }
+
+        match computador::julgar_o_nome(&digitado, placa, apresentados) {
+            Ok(nome) => return Ok(nome),
+            Err(recusa) => println!("Nome recusado: {recusa}. Digite outro."),
+        }
+    }
+}
+
 /// O que a sondagem faz, dito antes da pergunta.
 ///
 /// # Ela e a mais barata das quatro operacoes, e a tela diz isso
@@ -194,7 +352,8 @@ pub fn montar_o_cabecalho(
 pub fn montar_o_que_vai_acontecer() -> &'static str {
     concat!(
         "\nA SONDAGEM NAO FAZ BACKUP NEM RESTAURACAO. Ela reinicia a maquina, roda o\n",
-        "`lsblk` no Linux do Clonezilla, grava a saida no ARCAVAULT e desliga.\n",
+        "`lsblk` no Linux do Clonezilla, grava a saida no ARCAVAULT, na pasta deste\n",
+        "computador, e desliga. A sondagem dos outros computadores fica como esta.\n",
         "Nenhum programa do Clonezilla e chamado, e nada e escrito fora do ARCAVAULT.\n",
         "\n",
         "O QUE VOCE GANHA: o nome que o LINUX da ao disco desta maquina (`nvme0n1`), que\n",
@@ -227,12 +386,13 @@ pub fn montar_o_armado(armado: &armar::Armado) -> String {
 }
 
 /// A receita inteira, so no `--dry-run`.
-fn ensaio_da_receita() -> Resultado<String> {
+fn ensaio_da_receita(placa: &NumeroDaPlaca) -> Resultado<String> {
     // O selo de verdade nasce ao armar. Este e de ensaio, e a saida o diz.
     let receita = Receita::montar(&Pedido {
         operacao: Operacao::Sondagem,
         nome: None,
         disco: None,
+        computador: Some(placa.clone()),
         selo: Selo::de_ensaio(),
     })
     .map_err(Erro::ReceitaRecusada)?;
@@ -259,7 +419,8 @@ mod testes {
     use crate::blkdev::{Fonte, Lista};
     use crate::duplos::{
         ArquivosEmMemoria, ConsoleDeMentira, DiscosDeMentira, EntropiaDeMentira, FirmwareDeMentira,
-        ParticionadorDeMentira, RelogioParado, SistemaDeMentira, momento,
+        PLACA_DO_NOTE, PLACA_DO_WPC, ParticionadorDeMentira, RelogioParado, SistemaDeMentira,
+        momento,
     };
     use crate::portas::{DiscoFisico, TipoDeMidia};
     use crate::prevoo::RecusaDoPreVoo;
@@ -280,9 +441,38 @@ mod testes {
         std::path::PathBuf::from(r"F:\boot\grub\grub.cfg")
     }
 
+    fn wpc() -> Computador {
+        Computador {
+            placa: NumeroDaPlaca::novo(PLACA_DO_WPC).unwrap(),
+            nome: NomeDoComputador::novo("WPC").unwrap(),
+        }
+    }
+
+    fn note() -> Computador {
+        Computador {
+            placa: NumeroDaPlaca::novo(PLACA_DO_NOTE).unwrap(),
+            nome: NomeDoComputador::novo("NOTE-TRABALHO").unwrap(),
+        }
+    }
+
+    /// O cabecalho do `WPC`, com os apresentados e a sondagem anterior dados.
+    fn cabecalho_do_wpc(apresentados: &[Computador], anterior: Option<&Lista>) -> String {
+        let dispositivo = dispositivo_conectado();
+        let placa = NumeroDaPlaca::novo(PLACA_DO_WPC).unwrap();
+        let caminho = caminho_do_grub();
+        montar_o_cabecalho(&Cabecalho {
+            dispositivo: &dispositivo,
+            placa: Ok(&placa),
+            apresentados,
+            anterior,
+            caminho_do_grub: &caminho,
+            desarme: &None,
+        })
+    }
+
     #[test]
     fn sem_sondagem_anterior_a_tela_diz_que_esta_e_a_primeira() {
-        let saida = montar_o_cabecalho(&dispositivo_conectado(), None, &caminho_do_grub(), &None);
+        let saida = cabecalho_do_wpc(&[], None);
 
         assert!(saida.contains("Sondagem de hoje"), "{saida}");
         assert!(saida.contains("esta sera a primeira"), "{saida}");
@@ -294,9 +484,9 @@ mod testes {
 
     #[test]
     fn havendo_sondagem_anterior_a_tela_avisa_que_ela_vai_embora() {
-        // SD-4 na tela. A pasta e fixa e a segunda sondagem escreve por cima;
-        // quem sonda de novo tem de lê isso **antes**, e nao descobrir depois
-        // que a medicao de ontem sumiu.
+        // SD-4 na tela. A pasta deste computador e uma so, e a segunda
+        // sondagem dele escreve por cima; quem sonda de novo tem de lê isso
+        // **antes**, e nao descobrir depois que a medicao de ontem sumiu.
         let anterior = Lista {
             fonte: Fonte::Sondagem {
                 quando: Some(momento("2026-08-23T21:14:07")),
@@ -304,16 +494,37 @@ mod testes {
             texto: DA_SONDAGEM.to_string(),
         };
 
-        let saida = montar_o_cabecalho(
-            &dispositivo_conectado(),
-            Some(&anterior),
-            &caminho_do_grub(),
-            &None,
-        );
+        let saida = cabecalho_do_wpc(&[wpc()], Some(&anterior));
 
         assert!(saida.contains("SERA SUBSTITUIDA"), "{saida}");
         assert!(saida.contains("23/08 21:14"), "{saida}");
         assert!(saida.contains("2 disco(s)"), "{saida}");
+    }
+
+    #[test]
+    fn a_tela_diz_quem_e_este_computador_e_que_os_outros_ficam() {
+        // Achado pelo numero da placa, e nao pelo nome do Windows (WPC-663).
+        let saida = cabecalho_do_wpc(&[note(), wpc()], None);
+
+        assert!(
+            saida.contains(&format!("WPC · placa {PLACA_DO_WPC}")),
+            "{saida}"
+        );
+        assert!(saida.contains("Outros computadores"), "{saida}");
+        assert!(
+            saida.contains("NOTE-TRABALHO · as sondagens deles ficam como estao"),
+            "{saida}"
+        );
+    }
+
+    #[test]
+    fn um_computador_novo_aparece_como_ainda_nao_apresentado() {
+        let saida = cabecalho_do_wpc(&[note()], None);
+
+        assert!(
+            saida.contains("ainda nao apresentado a este dispositivo"),
+            "{saida}"
+        );
     }
 
     #[test]
@@ -345,7 +556,7 @@ mod testes {
 
     #[test]
     fn o_ensaio_imprime_a_receita_e_diz_que_o_selo_e_de_mentira() {
-        let saida = ensaio_da_receita().unwrap();
+        let saida = ensaio_da_receita(&wpc().placa).unwrap();
 
         assert!(saida.contains("lsblk"), "{saida}");
         assert!(saida.contains("ARCA_PROBE=OK"), "{saida}");
@@ -360,7 +571,7 @@ mod testes {
         // comando que rodou, e desta ha so o resultado que se quer reproduzir.
         // Deixar isso so no codigo faria a tela apresentar reconstrucao como
         // transcricao — que e o padrao que o §3.5 nomeia.
-        let saida = ensaio_da_receita().unwrap();
+        let saida = ensaio_da_receita(&wpc().placa).unwrap();
 
         assert!(saida.contains("RECONSTRUCAO"), "{saida}");
         assert!(saida.contains("nao transcricao"), "{saida}");
@@ -371,7 +582,7 @@ mod testes {
         // SD-1, e e o que torna esta a operacao mais barata do projeto: sem
         // `ocs-sr` nao ha `savedisk` nem `restoredisk`, e nada e escrito fora
         // do `ARCAVAULT`.
-        let saida = ensaio_da_receita().unwrap();
+        let saida = ensaio_da_receita(&wpc().placa).unwrap();
 
         for programa in ["ocs-sr", "ocs-chkimg", "savedisk", "restoredisk"] {
             assert!(
@@ -392,8 +603,10 @@ mod testes {
             entrada: armar::Entrada::JaEraDoArca,
             identificador: "{f4057bd0-65a4-11f1-b0f1-aa4ed9bd2b34}".to_string(),
             alvo: crate::firmware::Alvo::ParticaoComLetra('F'),
-            caminho_do_desfecho: std::path::PathBuf::from(r"E:\ARCA-LOGS\sondagem\arca-fim.txt"),
-            pasta_do_desfecho: "sondagem".to_string(),
+            caminho_do_desfecho: std::path::PathBuf::from(format!(
+                r"E:\ARCA-LOGS\sondagem-{PLACA_DO_WPC}\arca-fim.txt"
+            )),
+            pasta_do_desfecho: format!("sondagem-{PLACA_DO_WPC}"),
         };
 
         let saida = montar_o_armado(&armado);
@@ -427,7 +640,8 @@ mod testes {
 
     impl Bancada {
         /// O dispositivo com os discos pedidos, o `grub.cfg` inerte, e alguem
-        /// que responde **sim** a pergunta de SD-6. Com o sim dado, a unica
+        /// que aceita o nome sugerido com Enter (WPC-663) e responde **sim** a
+        /// pergunta de SD-6. Com o sim dado, a unica
         /// coisa que pode separar o comando de armar e a recusa.
         fn com_discos(discos: Vec<DiscoFisico>) -> Bancada {
             Bancada {
@@ -439,7 +653,7 @@ mod testes {
                 relogio: RelogioParado::em("2026-09-28T10:30:00"),
                 sistema: SistemaDeMentira::novo(),
                 entropia: EntropiaDeMentira::com(&[0xa3, 0xf1, 0xc9, 0xe0, 0x7b, 0x2d, 0x48, 0x56]),
-                console: ConsoleDeMentira::respondendo(&["s"]),
+                console: ConsoleDeMentira::respondendo(&["", "s"]),
                 particionador: ParticionadorDeMentira::desta_mesa(),
                 registro: Registro::em(
                     std::env::temp_dir().join(format!(
@@ -631,5 +845,214 @@ mod testes {
             "nao marcou o boot unico"
         );
         assert_eq!(bancada.sistema.reinicios(), 1);
+    }
+
+    // ─────────────── apresentar o computador (WPC-663) ───────────────
+
+    /// A pasta da sondagem de um computador dos duplos, do lado Windows.
+    fn pasta_de(placa: &str) -> String {
+        format!(r"E:\ARCA-LOGS\sondagem-{placa}")
+    }
+
+    fn nome_gravado(bancada: &Bancada, placa: &str) -> Option<String> {
+        bancada
+            .arquivos
+            .conteudo_de(format!(r"{}\computador.txt", pasta_de(placa)))
+    }
+
+    #[test]
+    fn o_enter_aceita_o_nome_do_windows_e_a_sondagem_vai_para_a_pasta_do_computador() {
+        let bancada = Bancada::com_discos(crate::duplos::discos_desta_mesa());
+
+        executar(&bancada.contexto()).expect("arma e reinicia");
+
+        // O nome do Windows, aceito com Enter, gravado na pasta achada pelo
+        // numero da placa.
+        assert_eq!(
+            nome_gravado(&bancada, PLACA_DO_WPC).as_deref(),
+            Some("WPC\n")
+        );
+
+        // A receita grava ali, e o estado diz de quem e a sondagem — e por ele
+        // que o `arca status` e o `arca resultado` acham o desfecho.
+        let grub = bancada
+            .arquivos
+            .conteudo_de(r"R:\boot\grub\grub.cfg")
+            .unwrap();
+        assert!(
+            grub.contains(&format!("ARCA-LOGS/sondagem-{PLACA_DO_WPC}/blkdev.list")),
+            "{grub}"
+        );
+        let estado = bancada
+            .arquivos
+            .conteudo_de(r"R:\arca\estado.json")
+            .unwrap();
+        assert!(
+            estado.contains(&format!("\"computador\": \"{PLACA_DO_WPC}\"")),
+            "{estado}"
+        );
+    }
+
+    #[test]
+    fn o_nome_de_outro_computador_e_recusado_e_o_usuario_digita_outro() {
+        // O `WPC` ja esta apresentado. No `NOTE-TRABALHO`, quem digita `wpc`
+        // ouve que o nome e de outro computador, e a pergunta volta.
+        let mut bancada = Bancada::com_discos(crate::duplos::discos_desta_mesa());
+        bancada.arquivos = std::mem::take(&mut bancada.arquivos)
+            .com(
+                format!(r"{}\computador.txt", pasta_de(PLACA_DO_WPC)),
+                "WPC\n",
+            )
+            .com(
+                format!(r"{}\blkdev.list", pasta_de(PLACA_DO_WPC)),
+                DA_SONDAGEM,
+            );
+        bancada.sistema = SistemaDeMentira::novo().no_computador(PLACA_DO_NOTE, "NOTE-TRABALHO");
+        bancada.console = ConsoleDeMentira::respondendo(&["wpc", "NOTE", "s"]);
+
+        executar(&bancada.contexto()).expect("arma com o segundo nome");
+
+        assert_eq!(bancada.console.lidas.get(), 3, "a pergunta voltou uma vez");
+        assert_eq!(
+            nome_gravado(&bancada, PLACA_DO_NOTE).as_deref(),
+            Some("NOTE\n")
+        );
+        // E o do `WPC` continua como estava, com a sondagem dele.
+        assert_eq!(
+            nome_gravado(&bancada, PLACA_DO_WPC).as_deref(),
+            Some("WPC\n")
+        );
+        assert_eq!(
+            bancada
+                .arquivos
+                .conteudo_de(format!(r"{}\blkdev.list", pasta_de(PLACA_DO_WPC)))
+                .as_deref(),
+            Some(DA_SONDAGEM)
+        );
+    }
+
+    #[test]
+    fn depois_de_sondar_em_dois_computadores_o_dispositivo_conhece_os_dois() {
+        // O `WPC` primeiro e o `NOTE-TRABALHO` depois, no mesmo dispositivo. A
+        // receita do segundo grava na pasta dele, e a do primeiro fica: com a
+        // pasta fixa de antes, ela seria truncada (ADR-0030).
+        let mut bancada = Bancada::com_discos(crate::duplos::discos_desta_mesa());
+        bancada.console = ConsoleDeMentira::respondendo(&["", "s", "", "s"]);
+        executar(&bancada.contexto()).expect("sonda o WPC");
+
+        bancada.sistema = SistemaDeMentira::novo().no_computador(PLACA_DO_NOTE, "NOTE-TRABALHO");
+        executar(&bancada.contexto()).expect("sonda o NOTE-TRABALHO");
+
+        let apresentados =
+            computador::apresentados(&bancada.arquivos, std::path::Path::new(r"E:\")).unwrap();
+        let nomes: Vec<&str> = apresentados.iter().map(|c| c.nome.como_texto()).collect();
+        assert_eq!(apresentados.len(), 2, "{nomes:?}");
+        assert!(
+            nomes.contains(&"WPC") && nomes.contains(&"NOTE-TRABALHO"),
+            "{nomes:?}"
+        );
+
+        let grub = bancada
+            .arquivos
+            .conteudo_de(r"R:\boot\grub\grub.cfg")
+            .unwrap();
+        assert!(
+            grub.contains(&format!("sondagem-{PLACA_DO_NOTE}")),
+            "{grub}"
+        );
+        assert!(
+            !grub.contains(&format!("sondagem-{PLACA_DO_WPC}")),
+            "{grub}"
+        );
+    }
+
+    #[test]
+    fn sondar_de_novo_mantem_o_nome_com_enter_e_permite_troca_lo() {
+        // Na segunda vez a sugestao e o nome gravado, e nao o do Windows.
+        let mut bancada = Bancada::com_discos(crate::duplos::discos_desta_mesa());
+        bancada.arquivos = std::mem::take(&mut bancada.arquivos).com(
+            format!(r"{}\computador.txt", pasta_de(PLACA_DO_WPC)),
+            "CASA\n",
+        );
+        bancada.console = ConsoleDeMentira::respondendo(&["", "s", "ESCRITORIO", "s"]);
+
+        executar(&bancada.contexto()).expect("mantem");
+        assert_eq!(
+            nome_gravado(&bancada, PLACA_DO_WPC).as_deref(),
+            Some("CASA\n")
+        );
+
+        executar(&bancada.contexto()).expect("troca");
+        assert_eq!(
+            nome_gravado(&bancada, PLACA_DO_WPC).as_deref(),
+            Some("ESCRITORIO\n")
+        );
+    }
+
+    #[test]
+    fn a_placa_sem_numero_unico_e_recusada_antes_da_pergunta() {
+        let mut bancada = Bancada::com_discos(crate::duplos::discos_desta_mesa());
+        bancada.sistema =
+            SistemaDeMentira::novo().no_computador("00000000-0000-0000-0000-000000000000", "PC");
+
+        let erro = executar(&bancada.contexto()).unwrap_err();
+
+        assert!(
+            matches!(
+                erro,
+                Erro::PlacaSemNumeroUnico(SemNumeroUnico::Enchimento { .. })
+            ),
+            "veio {erro}"
+        );
+        assert!(erro.to_string().contains("numero unico"), "{erro}");
+        bancada.nada_foi_armado();
+        assert!(
+            bancada
+                .arquivos
+                .escritos()
+                .iter()
+                .all(|caminho| !caminho.to_string_lossy().contains("computador.txt")),
+            "gravou nome de um computador recusado"
+        );
+    }
+
+    #[test]
+    fn o_ensaio_tambem_recusa_a_placa_sem_numero() {
+        let mut bancada = Bancada::com_discos(crate::duplos::discos_desta_mesa());
+        bancada.sistema = SistemaDeMentira::novo().no_computador("", "PC");
+
+        let erro = executar(&bancada.ensaio()).unwrap_err();
+
+        assert!(
+            matches!(erro, Erro::PlacaSemNumeroUnico(SemNumeroUnico::Vazio)),
+            "veio {erro}"
+        );
+    }
+
+    #[test]
+    fn com_o_nao_nenhum_nome_e_gravado() {
+        let mut bancada = Bancada::com_discos(crate::duplos::discos_desta_mesa());
+        bancada.console = ConsoleDeMentira::respondendo(&["", "n"]);
+
+        executar(&bancada.contexto()).expect("sai sem armar");
+
+        assert_eq!(nome_gravado(&bancada, PLACA_DO_WPC), None);
+        assert_eq!(bancada.sistema.reinicios(), 0);
+    }
+
+    #[test]
+    fn sem_sugestao_que_sirva_e_sem_nome_digitado_nada_e_armado() {
+        // O nome do Windows com acento nao e oferecido, e a linha vazia — que
+        // e tambem o que o `stdin` fechado devolve — desiste em vez de
+        // perguntar para sempre.
+        let mut bancada = Bancada::com_discos(crate::duplos::discos_desta_mesa());
+        bancada.sistema = SistemaDeMentira::novo().no_computador(PLACA_DO_WPC, "Escritório");
+        bancada.console = ConsoleDeMentira::mudo();
+
+        let erro = executar(&bancada.contexto()).unwrap_err();
+
+        assert!(matches!(erro, Erro::ComputadorSemNome), "veio {erro}");
+        assert_eq!(nome_gravado(&bancada, PLACA_DO_WPC), None);
+        assert_eq!(bancada.sistema.reinicios(), 0);
     }
 }

@@ -77,7 +77,7 @@ O que a receita executa, e o que dá nome à pasta do desfecho: **backup**, **re
 _Evitar_: comando, ação, tarefa
 
 **Sondagem**:
-A operação que descobre os discos deste computador: um boot único que roda `lsblk`, grava a saída no `ARCAVAULT` e desliga. **Cada computador tem a sua, e a de um não substitui a de outro**: é ela que **apresenta** o computador ao dispositivo (WPC-657). **Ela não chama programa nenhum do Clonezilla** — nem `ocs-sr`, nem `ocs-chkimg` — e nada escreve fora do `ARCAVAULT`, o que faz dela a operação mais barata do ARCA e a única cujo pior caso não envolve gravação.
+A operação que descobre os discos deste computador: um boot único que roda `lsblk`, grava a saída no `ARCAVAULT` e desliga. **Cada computador tem a sua, e a de um não substitui a de outro**: é ela que **apresenta** o computador ao dispositivo (WPC-657). Mora em `ARCA-LOGS\sondagem-<número da placa>\`, ao lado do `computador.txt` com o nome que o usuário deu a ele, e a pasta é achada pelo número, nunca pelo nome (WPC-663). A sondagem de `ARCA-LOGS\sondagem\`, de antes disso, não tem dono e é ignorada. **Ela não chama programa nenhum do Clonezilla** — nem `ocs-sr`, nem `ocs-chkimg` — e nada escreve fora do `ARCAVAULT`, o que faz dela a operação mais barata do ARCA e a única cujo pior caso não envolve gravação.
 
 Existe por uma consequência do §4.5: o nome que o Linux dá ao disco vem de um `blkdev.list`, e um dispositivo recém-preparado não tem imagem de onde lê-lo. A sondagem é a **segunda fonte** para aquele arquivo, e ela não depende de imagem nenhuma ([ADR-0019](docs/adr/0019-a-sondagem-e-a-quarta-operacao.md)).
 _Evitar_: scan, detecção, descoberta, inventário

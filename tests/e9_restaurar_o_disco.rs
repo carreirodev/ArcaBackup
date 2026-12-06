@@ -366,7 +366,16 @@ fn o_desfecho_da_restauracao_e_julgado_como_operacao_concluida() {
     const ESTADO: &str =
         include_str!("../recursos/capturas/estado-restauracao-2026-08-22_Apps.json");
 
-    let estado = Estado::de_json(ESTADO).expect("o estado.json do marco e legivel");
+    // A captura e de antes da WPC-663, quando o `estado.json` tinha seis
+    // chaves, e ela nao se edita: e evidencia. A chave que falta e acrescentada
+    // aqui com o valor que o binario de hoje escreveria para uma restauracao —
+    // vazio, porque so a sondagem grava em pasta de computador. O que o teste
+    // cobra, o selo dos dois lados do reinicio, nao passa por ela.
+    let de_hoje = ESTADO.replace(
+        "  \"armado_em\"",
+        "  \"computador\": \"\",\n  \"armado_em\"",
+    );
+    let estado = Estado::de_json(&de_hoje).expect("o estado.json do marco e legivel");
     assert_eq!(
         estado.comando,
         Operacao::Restauracao,
@@ -423,6 +432,7 @@ fn a_receita_da_restauracao_escreve_o_marcador_que_o_original_traz() {
         include_str!("../recursos/capturas/arca-fim-restauracao-2026-08-22_Apps.txt");
 
     let pedido = Pedido {
+        computador: None,
         operacao: Operacao::Restauracao,
         nome: Some(Nome::novo("2026-08-22_Apps").expect("o nome do marco passa por B-2")),
         disco: Some(Disco::novo("nvme0n1").expect("disco valido")),

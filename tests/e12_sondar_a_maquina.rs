@@ -27,10 +27,10 @@
 //! armar é o ponto sem volta.
 
 use arca::blkdev::{self, Fonte, Lista, Origem, SemNome};
-use arca::duplos::{ArquivosEmMemoria, momento};
+use arca::duplos::{ArquivosEmMemoria, PLACA_DO_WPC, momento, placa_do_wpc};
 use arca::estado::Estado;
 use arca::nome::Nome;
-use arca::receita::{Disco, Operacao, Pedido, Receita, Selo};
+use arca::receita::{Disco, Operacao, Pedido, Receita, Selo, Sujeito};
 use arca::sondagem;
 use std::path::Path;
 
@@ -64,6 +64,7 @@ const DA_IMAGEM: &str = concat!(
 
 fn receita_da_sondagem() -> Receita {
     Receita::montar(&Pedido {
+        computador: Some(placa_do_wpc()),
         operacao: Operacao::Sondagem,
         nome: None,
         disco: None,
@@ -230,58 +231,72 @@ fn sd3_o_erro_do_lsblk_fica_no_dispositivo_em_vez_de_sumir() {
 fn sd4_os_dois_lados_do_reinicio_apontam_para_a_mesma_pasta() {
     // A receita escreve num caminho Linux; a colheita lê num caminho Windows.
     // Os dois saem da **mesma** função — `receita::pasta_do_log` —, e é isso
-    // que garante que ninguém procure o desfecho onde ele não está.
+    // que garante que ninguém procure o desfecho onde ele não está. Desde a
+    // WPC-663 a pasta leva o número da placa do computador sondado.
     let comando = receita_da_sondagem().comando().to_string();
 
     assert!(
-        comando.contains("/home/partimag/ARCA-LOGS/sondagem/blkdev.list"),
+        comando.contains(&format!(
+            "/home/partimag/ARCA-LOGS/sondagem-{PLACA_DO_WPC}/blkdev.list"
+        )),
         "{comando}"
     );
     assert!(
-        comando.contains("/home/partimag/ARCA-LOGS/sondagem/arca-fim.txt"),
+        comando.contains(&format!(
+            "/home/partimag/ARCA-LOGS/sondagem-{PLACA_DO_WPC}/arca-fim.txt"
+        )),
         "{comando}"
     );
 
     assert_eq!(
-        sondagem::caminho(Path::new(VAULT)),
-        Path::new(r"E:\ARCA-LOGS\sondagem\blkdev.list")
+        sondagem::caminho(Path::new(VAULT), &placa_do_wpc()),
+        Path::new(&format!(
+            r"E:\ARCA-LOGS\sondagem-{PLACA_DO_WPC}\blkdev.list"
+        ))
     );
     assert_eq!(
-        arca::estado::caminho_do_desfecho(Path::new(VAULT), Operacao::Sondagem, None),
-        Path::new(r"E:\ARCA-LOGS\sondagem\arca-fim.txt")
+        arca::estado::caminho_do_desfecho(Path::new(VAULT), receita_da_sondagem().pasta_do_log()),
+        Path::new(&format!(
+            r"E:\ARCA-LOGS\sondagem-{PLACA_DO_WPC}\arca-fim.txt"
+        ))
     );
 }
 
 #[test]
 fn sd4_a_pasta_da_sondagem_nao_colide_com_a_de_nenhuma_imagem() {
-    // A pasta é fixa porque a sondagem não tem nome de imagem, e a de todas as
-    // outras leva `-<nome>`. **Isto é o que impede a colisão**, e vale para
-    // qualquer nome que B-2 aceite — inclusive um chamado `sondagem`.
-    let homonima = Nome::novo("sondagem").expect("B-2 aceita este nome de imagem");
+    // A pasta da sondagem leva o número da placa, e a de todas as outras leva
+    // o nome da imagem depois do nome de **outra** operação. **Isto é o que
+    // impede a colisão**, e vale para qualquer nome que B-2 aceite — inclusive
+    // uma imagem chamada `sondagem` ou com o número da placa por nome.
+    let placa = placa_do_wpc();
+    for homonima in ["sondagem", PLACA_DO_WPC] {
+        let homonima = Nome::novo(homonima).expect("B-2 aceita este nome de imagem");
 
-    for operacao in [
-        Operacao::Backup,
-        Operacao::Restauracao,
-        Operacao::Verificacao,
-    ] {
-        assert_ne!(
-            arca::receita::pasta_do_log(operacao, Some(&homonima)),
-            arca::receita::pasta_do_log(Operacao::Sondagem, None),
-            "uma imagem chamada `sondagem` colidiria com a pasta da sondagem em `{}`",
-            operacao.nome()
-        );
+        for operacao in [
+            Operacao::Backup,
+            Operacao::Restauracao,
+            Operacao::Verificacao,
+        ] {
+            assert_ne!(
+                arca::receita::pasta_do_log(operacao, Sujeito::Imagem(&homonima)),
+                arca::receita::pasta_do_log(Operacao::Sondagem, Sujeito::Computador(&placa)),
+                "uma imagem chamada `{homonima}` colidiria com a pasta da sondagem em `{}`",
+                operacao.nome()
+            );
+        }
     }
 }
 
 #[test]
 fn sd4_a_sondagem_nao_aparece_como_imagem_nem_como_residuo() {
     // `ARCA-LOGS` está **fora** da listagem de imagens, de propósito e com
-    // teste desde a E1. Sem isso, `ARCA-LOGS\sondagem\` apareceria no `arca
-    // list` como resíduo — não tem `MD5SUMS` —, e B-3 passaria a recusar o
-    // nome `sondagem` para um backup.
+    // teste desde a E1. Sem isso, a pasta da sondagem apareceria no `arca
+    // list` como resíduo — não tem `MD5SUMS`.
+    let pasta = format!(r"E:\ARCA-LOGS\sondagem-{PLACA_DO_WPC}");
     let arquivos = ArquivosEmMemoria::novo()
-        .com(r"E:\ARCA-LOGS\sondagem\blkdev.list", DA_SONDAGEM)
-        .com(r"E:\ARCA-LOGS\sondagem\arca-fim.txt", "ARCA_PROBE=OK\n")
+        .com(format!(r"{pasta}\blkdev.list"), DA_SONDAGEM)
+        .com(format!(r"{pasta}\arca-fim.txt"), "ARCA_PROBE=OK\n")
+        .com(format!(r"{pasta}\computador.txt"), "WPC\n")
         .com(r"E:\2026-08-22_Apps\MD5SUMS", "");
 
     let pastas = arca::imagens::enumerar(&arquivos, Path::new(VAULT)).expect("a listagem funciona");
@@ -291,7 +306,7 @@ fn sd4_a_sondagem_nao_aparece_como_imagem_nem_como_residuo() {
 
     // E quem quiser a sondagem vai buscá-la onde ela está.
     assert!(
-        sondagem::ler(&arquivos, Path::new(VAULT)).is_some(),
+        sondagem::ler(&arquivos, Path::new(VAULT), &placa_do_wpc()).is_some(),
         "a sondagem não é alcançável pelo módulo que a lê"
     );
 }
@@ -301,21 +316,26 @@ fn sd4_o_estado_de_uma_sondagem_da_a_volta_sem_nome_de_imagem() {
     // O `nome` do `estado.json` virou opcional, com a **string vazia** como
     // sentinela — o precedente é da E11, e o argumento é o mesmo: `Nome::novo`
     // recusa o vazio, então ele nunca foi um nome possível e não pode colidir.
-    let json = r#"{
+    // O `computador` traz o número da placa, de que sai a pasta (WPC-663).
+    let json = format!(
+        r#"{{
   "selo": "a3f1c9e07b2d4856",
   "comando": "sondagem",
   "nome": "",
   "disco": "",
+  "computador": "{PLACA_DO_WPC}",
   "armado_em": "2026-08-23T21:10:44-03:00",
   "situacao": "armado"
-}
-"#;
+}}
+"#
+    );
 
-    let estado = Estado::de_json(json).expect("o estado de uma sondagem é legível");
+    let estado = Estado::de_json(&json).expect("o estado de uma sondagem é legível");
 
     assert_eq!(estado.comando, Operacao::Sondagem);
     assert_eq!(estado.nome, None);
     assert_eq!(estado.disco, None);
+    assert_eq!(estado.computador, Some(placa_do_wpc()));
     assert_eq!(estado.descricao(), "sondagem");
 }
 
@@ -510,8 +530,16 @@ fn a_sondagem_e_a_unica_das_quatro_que_nao_nomeia_imagem_nem_disco() {
         );
         assert_eq!(operacao.nomeia_disco(), nomeia_disco, "{}", operacao.nome());
 
-        // E `Receita::montar` cobra as duas, nos dois sentidos.
+        // E `Receita::montar` cobra as duas, nos dois sentidos. O terceiro
+        // eixo, o computador, e so da sondagem (WPC-663).
+        assert_eq!(
+            operacao.nomeia_computador(),
+            operacao == Operacao::Sondagem,
+            "{}",
+            operacao.nome()
+        );
         let montada = Receita::montar(&Pedido {
+            computador: operacao.nomeia_computador().then(placa_do_wpc),
             operacao,
             nome: nomeia_imagem.then(|| Nome::novo("2026-08-22_Apps").unwrap()),
             disco: nomeia_disco.then(|| Disco::novo("nvme0n1").unwrap()),

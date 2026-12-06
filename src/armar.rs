@@ -53,7 +53,7 @@
 //! migracao da descricao (C-4), o alvo da entrada (C-6) e a marca de boot
 //! unico. O sucesso do `bcdedit` nunca e prova em nenhuma das tres.
 
-use crate::desfecho;
+use crate::computador::NumeroDaPlaca;
 use crate::dispositivo::Dispositivo;
 use crate::erro::{Erro, Resultado};
 use crate::estado::{self, Estado, MomentoDoArmar};
@@ -127,6 +127,12 @@ pub struct Pedir<'a> {
     /// `None` so na verificacao da E11, e quem cobra a coerencia entre os dois
     /// e [`Receita::montar`] — aqui ele so atravessa.
     pub disco: Option<&'a Disco>,
+
+    /// O numero da placa do computador, quando a pasta do desfecho o leva.
+    ///
+    /// So na sondagem (WPC-663), e quem cobra a coerencia e, de novo,
+    /// [`Receita::montar`].
+    pub computador: Option<&'a NumeroDaPlaca>,
 }
 
 /// Arma o dispositivo e confere que armou.
@@ -191,6 +197,7 @@ pub fn executar(
         operacao: pedido.operacao,
         nome: pedido.nome.cloned(),
         disco: pedido.disco.cloned(),
+        computador: pedido.computador.cloned(),
         selo: selo.clone(),
     })
     .map_err(Erro::ReceitaRecusada)?;
@@ -210,6 +217,7 @@ pub fn executar(
         comando: pedido.operacao,
         nome: pedido.nome.cloned(),
         disco: pedido.disco.cloned(),
+        computador: pedido.computador.cloned(),
         armado_em: MomentoDoArmar::agora(relogio),
         situacao: estado::Situacao::Armado,
     };
@@ -228,12 +236,8 @@ pub fn executar(
         entrada,
         identificador,
         alvo,
-        caminho_do_desfecho: estado::caminho_do_desfecho(
-            &raiz_do_vault,
-            pedido.operacao,
-            pedido.nome,
-        ),
-        pasta_do_desfecho: desfecho::pasta_do_job(pedido.operacao, pedido.nome),
+        caminho_do_desfecho: estado::caminho_do_desfecho(&raiz_do_vault, receita.pasta_do_log()),
+        pasta_do_desfecho: receita.pasta_do_log().to_string(),
     })
 }
 
@@ -654,6 +658,7 @@ mod testes {
             &EntropiaDeMentira::com(&BYTES),
             &RelogioParado::em("2026-08-22T19:14:03"),
             &Pedir {
+                computador: None,
                 dispositivo: &dispositivo,
                 operacao: Operacao::Backup,
                 nome: Some(&nome),
@@ -1114,6 +1119,7 @@ mod testes {
             &EntropiaDeMentira::recusando(),
             &RelogioParado::em("2026-08-22T19:14:03"),
             &Pedir {
+                computador: None,
                 dispositivo: &dispositivo,
                 operacao: Operacao::Backup,
                 nome: Some(&nome),

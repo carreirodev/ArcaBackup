@@ -488,6 +488,7 @@ fn armada(
             // A verificacao nao nomeia disco: o `ocs-chkimg` opera sobre a
             // imagem. Quem cobra essa coerencia e `Receita::montar`.
             disco: None,
+            computador: None,
         },
     )?;
 
@@ -538,6 +539,7 @@ fn ensaio_da_receita(nome: &Nome) -> Resultado<String> {
         operacao: Operacao::Verificacao,
         nome: Some(nome.clone()),
         disco: None,
+        computador: None,
         selo: Selo::de_ensaio(),
     })
     .map_err(Erro::ReceitaRecusada)?;

@@ -192,6 +192,34 @@ pub enum Erro {
     )]
     EstadoRecusado(crate::estado::RecusaDoEstado),
 
+    /// A placa-mae deste computador nao informa numero unico, e sem ele o
+    /// computador nao pode ser apresentado (WPC-663, ADR-0030).
+    ///
+    /// Recusa definitiva, e dita antes de qualquer pergunta: o numero e o que
+    /// diz de qual computador cada sondagem e cada imagem sao, e um computador
+    /// sem ele seria confundido com outro. Uma segunda forma de identifica-lo
+    /// ficou para um issue proprio, se um computador assim aparecer.
+    #[error(
+        "este computador nao pode ser apresentado ao dispositivo: {0}. O ARCA reconhece cada computador pelo numero unico da placa-mae, e sem ele as sondagens e as imagens deste computador se confundiriam com as de outro. Nada foi armado"
+    )]
+    PlacaSemNumeroUnico(crate::computador::SemNumeroUnico),
+
+    /// O `computador.txt` de um computador apresentado nao se deixa lê.
+    ///
+    /// Erro, e nao computador a menos: e ele que guarda o nome, e pular o
+    /// arquivo deixaria aquele nome livre para outro computador.
+    #[error(
+        "o nome de um computador gravado no dispositivo nao se lê ({motivo}): {caminho}. Corrija o arquivo a mao, com o nome numa linha so: letras e digitos sem acento, espaco, ponto, sublinhado e traco. O `arca sondar` nao o regrava, porque e ao lê-lo que ele para"
+    )]
+    ComputadorIlegivel { caminho: PathBuf, motivo: String },
+
+    /// O `arca sondar` perguntou o nome do computador, nao havia sugestao
+    /// valida, e nada foi digitado.
+    #[error(
+        "nenhum nome foi dado a este computador, e sem nome ele nao e apresentado. Nada foi armado"
+    )]
+    ComputadorSemNome,
+
     /// A fonte de entropia do Windows recusou. Sem selo nao se arma (C-11):
     /// um job sem selo e um job cujo desfecho ninguem consegue reclamar.
     #[error(

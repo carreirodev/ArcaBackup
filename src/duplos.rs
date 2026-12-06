@@ -838,6 +838,21 @@ impl Arquivos for ArquivosEmMemoria {
     }
 }
 
+/// O numero da placa do `WPC` dos duplos. Inventado na forma que o
+/// `Win32_ComputerSystemProduct` responde — maiusculo, `8-4-4-4-12` —, e
+/// nao copiado de placa nenhuma.
+pub const PLACA_DO_WPC: &str = "4C4C4544-0042-3510-8052-B4C04F4D3732";
+
+/// O numero da placa do `NOTE-TRABALHO` dos duplos, o segundo computador do
+/// exemplo da WPC-657.
+pub const PLACA_DO_NOTE: &str = "6F1D2A90-5B3E-11EC-8D3D-0242AC130003";
+
+/// [`PLACA_DO_WPC`] ja julgada, para os testes que precisam do tipo.
+pub fn placa_do_wpc() -> crate::computador::NumeroDaPlaca {
+    crate::computador::NumeroDaPlaca::novo(PLACA_DO_WPC)
+        .expect("a placa dos duplos tem a forma de um UUID")
+}
+
 /// Um sistema de mentira: responde o que lhe ensinaram sobre a Inicializacao
 /// Rapida e sobre o `chkdsk`.
 ///
@@ -856,6 +871,10 @@ pub struct SistemaDeMentira {
     /// A recusa do `shutdown`, quando se quer exercitar o caminho em que o
     /// reinicio falha com o dispositivo ja armado.
     pub recusa_ao_reiniciar: Option<Erro>,
+
+    /// O que o WMI responde do computador. O padrao e o `WPC`, com
+    /// [`PLACA_DO_WPC`] — ver [`SistemaDeMentira::no_computador`].
+    pub computador: Resultado<crate::portas::DoWindows>,
 
     /// O que o `certutil` responde por arquivo, para V-1 e PR-1.
     ///
@@ -939,6 +958,10 @@ impl Default for SistemaDeMentira {
             conferidos: RefCell::new(Vec::new()),
             reinicios: Cell::new(0),
             recusa_ao_reiniciar: None,
+            computador: Ok(crate::portas::DoWindows {
+                numero_da_placa: PLACA_DO_WPC.to_string(),
+                nome: "WPC".to_string(),
+            }),
             resumos: RefCell::new(BTreeMap::new()),
             resumo_padrao: SaidaDeFerramenta {
                 codigo: -2147024894,
@@ -1030,6 +1053,19 @@ fn encerrada_com(recebido: u64) -> crate::portas::Transferencia {
 impl SistemaDeMentira {
     pub fn novo() -> SistemaDeMentira {
         SistemaDeMentira::default()
+    }
+
+    /// Outro computador: o numero da placa como o WMI o responde, cru, e o
+    /// nome do Windows. Uma placa vazia ou de enchimento entra aqui do mesmo
+    /// jeito, porque e assim que ela chega do Windows.
+    pub fn no_computador(self, numero_da_placa: &str, nome: &str) -> SistemaDeMentira {
+        SistemaDeMentira {
+            computador: Ok(crate::portas::DoWindows {
+                numero_da_placa: numero_da_placa.to_string(),
+                nome: nome.to_string(),
+            }),
+            ..self
+        }
     }
 
     /// O que a fonte de `url` responde no proximo pedido ainda nao ensinado,
@@ -1292,6 +1328,13 @@ impl Sistema for SistemaDeMentira {
         }
         match &self.listagem {
             Ok(saida) => Ok(saida.clone()),
+            Err(erro) => Err(clonar_a_recusa(erro)),
+        }
+    }
+
+    fn computador(&self) -> Resultado<crate::portas::DoWindows> {
+        match &self.computador {
+            Ok(do_windows) => Ok(do_windows.clone()),
             Err(erro) => Err(clonar_a_recusa(erro)),
         }
     }

@@ -15,6 +15,7 @@ pub mod armar;
 pub mod blkdev;
 pub mod cli;
 pub mod comandos;
+pub mod computador;
 pub mod confirmacao;
 pub mod desarme;
 pub mod desfecho;

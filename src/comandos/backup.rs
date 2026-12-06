@@ -27,6 +27,7 @@
 use crate::app::Contexto;
 use crate::armar;
 use crate::blkdev;
+use crate::computador::NumeroDaPlaca;
 use crate::desarme;
 use crate::dispositivo::{self, Dispositivo};
 use crate::erro::{Erro, Resultado};
@@ -92,6 +93,7 @@ pub fn executar(contexto: &Contexto, nome_bruto: &str) -> Resultado<()> {
     // prova de que os dois rotulos estao no mesmo dispositivo fisico (C-10).
     let discos = contexto.discos.discos_fisicos()?;
     let origem = disco_de_origem(&discos, &dispositivo)?;
+    let placa = crate::computador::placa_deste(contexto.sistema)?;
     let espaco = prevoo::estimar(&pastas, origem, dispositivo.vault.livre_bytes);
 
     // C-1: desarmar acontece **incondicionalmente**, como primeiro passo, sem
@@ -137,7 +139,13 @@ pub fn executar(contexto: &Contexto, nome_bruto: &str) -> Resultado<()> {
 
     prevoo::julgar(&nome, &pastas, &espaco, &dispositivo, &discos).map_err(Erro::PreVooRecusou)?;
 
-    let disco = descobrir_o_disco(contexto.arquivos, &raiz_do_vault, &pastas, origem);
+    let disco = descobrir_o_disco(
+        contexto.arquivos,
+        &raiz_do_vault,
+        &pastas,
+        placa.as_ref(),
+        origem,
+    );
 
     // B-5 e B-6, nesta ordem: a leitura do registro e instantanea, e o
     // `chkdsk /scan` leva dezesseis segundos nesta maquina. Quem for recusado
@@ -248,6 +256,7 @@ fn armar_e_reiniciar(
             operacao: Operacao::Backup,
             nome: Some(nome),
             disco: Some(disco),
+            computador: None,
         },
     )?;
 
@@ -381,9 +390,10 @@ fn descobrir_o_disco(
     arquivos: &dyn Arquivos,
     raiz_do_vault: &Path,
     pastas: &[Pasta],
+    placa: Option<&NumeroDaPlaca>,
     origem: &DiscoFisico,
 ) -> DiscoDeOrigem {
-    let listas = fontes_do_oraculo(arquivos, raiz_do_vault, pastas);
+    let listas = fontes_do_oraculo(arquivos, raiz_do_vault, pastas, placa);
 
     match blkdev::nome_do_disco(&origem.modelo, &listas) {
         Ok(achado) => DiscoDeOrigem::Descoberto(achado),
@@ -391,7 +401,15 @@ fn descobrir_o_disco(
     }
 }
 
-/// Todo `blkdev.list` que o dispositivo tem: o da sondagem e os das imagens.
+/// Todo `blkdev.list` que vale para este computador: o da sondagem dele e os
+/// das imagens.
+///
+/// # So a sondagem deste computador (WPC-663)
+///
+/// O dispositivo guarda a sondagem de cada computador apresentado a ele, e a
+/// de outro descreve os discos de outro. Ela fica de fora mesmo quando o
+/// modelo do disco e o mesmo nos dois: e justamente ai que ela daria um nome
+/// que ninguem mediu aqui (ADR-0030).
 ///
 /// Publica porque o `arca restore` precisa **da mesma lista**, e nao de uma
 /// parecida: e ela que resolve o nome do disco de destino (R-2) e o do proprio
@@ -402,11 +420,12 @@ pub fn fontes_do_oraculo(
     arquivos: &dyn Arquivos,
     raiz_do_vault: &Path,
     pastas: &[Pasta],
+    placa: Option<&NumeroDaPlaca>,
 ) -> Vec<blkdev::Lista> {
     // A sondagem primeiro na lista, e isso e so ordem de leitura: quem decide
     // a precedencia e [`blkdev::nome_do_disco`], que filtra por fonte em vez
     // de confiar na posicao.
-    let sondagem = crate::sondagem::ler(arquivos, raiz_do_vault);
+    let sondagem = placa.and_then(|placa| crate::sondagem::ler(arquivos, raiz_do_vault, placa));
 
     let das_imagens = pastas
         .iter()
@@ -452,6 +471,7 @@ fn ensaio_das_receitas(
         operacao: Operacao::Backup,
         nome: Some(nome.clone()),
         disco: Some(o_disco.clone()),
+        computador: None,
         selo: selo.clone(),
     })
     .map_err(Erro::ReceitaRecusada)?;
@@ -559,6 +579,7 @@ mod testes {
 
     fn receita(operacao: Operacao) -> Receita {
         Receita::montar(&Pedido {
+            computador: None,
             operacao,
             nome: Some(Nome::novo("2026-08-22_Apps").unwrap()),
             disco: Some(Disco::novo(DISCO_DE_EXEMPLO).unwrap()),
@@ -1210,7 +1231,13 @@ mod testes {
         let origem = disco_de_origem(&discos, &dispositivo).expect("acha a origem");
         assert_eq!(origem.modelo, "KINGSTON SNV3S500G");
 
-        match descobrir_o_disco(&arquivos, std::path::Path::new(r"E:\"), &pastas, origem) {
+        match descobrir_o_disco(
+            &arquivos,
+            std::path::Path::new(r"E:\"),
+            &pastas,
+            None,
+            origem,
+        ) {
             DiscoDeOrigem::Descoberto(achado) => {
                 assert_eq!(achado.disco.como_texto(), "nvme0n1");
             }
@@ -1229,9 +1256,66 @@ mod testes {
         let origem = disco_de_origem(&discos, &dispositivo).unwrap();
 
         assert!(matches!(
-            descobrir_o_disco(&vazio, std::path::Path::new(r"E:\"), &[], origem),
+            descobrir_o_disco(&vazio, std::path::Path::new(r"E:\"), &[], None, origem),
             DiscoDeOrigem::PorDeterminar(_)
         ));
+    }
+
+    /// O `blkdev.list` de uma sondagem, com o modelo do disco desta mesa.
+    const SONDAGEM_COM_O_KINGSTON: &str = concat!(
+        "KNAME     NAME          SIZE TYPE FSTYPE   MOUNTPOINT                           MODEL\n",
+        "nvme0n1   nvme0n1     465.8G disk                                               KINGSTON SNV3S500G\n",
+    );
+
+    #[test]
+    fn a_sondagem_de_outro_computador_nao_da_nome_de_disco_aqui() {
+        // O criterio da WPC-663. O `WPC` foi sondado e tem um KINGSTON; o
+        // `NOTE-TRABALHO`, com o mesmo modelo, nao pode tirar dali o nome do
+        // disco dele — a sondagem do `WPC` descreve os discos do `WPC`.
+        let discos = crate::duplos::discos_desta_mesa();
+        let dispositivo = dispositivo_conectado();
+        let origem = disco_de_origem(&discos, &dispositivo).unwrap();
+        let arquivos = ArquivosEmMemoria::novo().com(
+            format!(
+                r"E:\ARCA-LOGS\sondagem-{}\blkdev.list",
+                crate::duplos::PLACA_DO_WPC
+            ),
+            SONDAGEM_COM_O_KINGSTON,
+        );
+        let raiz = std::path::Path::new(r"E:\");
+        let wpc = NumeroDaPlaca::novo(crate::duplos::PLACA_DO_WPC).unwrap();
+        let note = NumeroDaPlaca::novo(crate::duplos::PLACA_DO_NOTE).unwrap();
+
+        assert!(
+            matches!(
+                descobrir_o_disco(&arquivos, raiz, &[], Some(&note), origem),
+                DiscoDeOrigem::PorDeterminar(_)
+            ),
+            "o NOTE-TRABALHO achou o disco na sondagem do WPC"
+        );
+
+        // O controle: no `WPC`, a mesma sondagem responde.
+        match descobrir_o_disco(&arquivos, raiz, &[], Some(&wpc), origem) {
+            DiscoDeOrigem::Descoberto(achado) => {
+                assert_eq!(achado.disco.como_texto(), "nvme0n1");
+            }
+            outro => panic!("o WPC nao achou o disco na sondagem dele: {outro:?}"),
+        }
+    }
+
+    #[test]
+    fn a_placa_deste_computador_sem_numero_nao_tem_sondagem_e_nao_e_erro() {
+        // Quem recusa o computador nao apresentado e a WPC-665. Aqui a placa
+        // sem numero so fica sem sondagem propria, e o oraculo segue com as
+        // imagens.
+        let sistema = SistemaDeMentira::novo().no_computador("", "PC");
+        assert_eq!(crate::computador::placa_deste(&sistema).unwrap(), None);
+
+        let wpc = SistemaDeMentira::novo();
+        assert_eq!(
+            crate::computador::placa_deste(&wpc).unwrap(),
+            Some(NumeroDaPlaca::novo(crate::duplos::PLACA_DO_WPC).unwrap())
+        );
     }
 
     #[test]

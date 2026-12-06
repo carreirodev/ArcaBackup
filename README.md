@@ -41,7 +41,7 @@ O ARCA transforma um SSD externo qualquer num **dispositivo** autocontido — Cl
 5. [Anatomia de um dispositivo ARCA](#5-anatomia-de-um-dispositivo-arca)
 6. [Os nove comandos, um por um](#6-os-nove-comandos-um-por-um)
    - [`arca prepare`](#61-arca-prepare) — prepara o dispositivo
-   - [`arca sondar`](#62-arca-sondar) — descobre os discos desta máquina
+   - [`arca sondar`](#62-arca-sondar) — apresenta este computador ao dispositivo e descobre os discos dele
    - [`arca backup`](#63-arca-backup) — arma o backup e reinicia
    - [`arca resultado`](#64-arca-resultado) — colhe o desfecho
    - [`arca list`](#65-arca-list) — lista as imagens
@@ -342,7 +342,7 @@ Um **dispositivo** é um disco externo com duas partições rotuladas. É o rót
 │   ├── boot/grub/grub.cfg          ← A RECEITA, reescrita a cada operação
 │   └── arca/
 │       ├── arca.exe                ← o próprio ARCA (§4.1)
-│       └── estado.json             ← o job: selo, operação, nome, disco, momento
+│       └── estado.json             ← o job: selo, operação, nome, disco, computador, momento
 │
 └── ARCAVAULT — NTFS, todo o resto (dados básicos)
     ├── ARCA-LOGS/
@@ -351,9 +351,10 @@ Um **dispositivo** é um disco externo com duas partições rotuladas. É o rót
     │   │   ├── arca-fim.txt
     │   │   └── arca-restore.log
     │   ├── verificacao-2026-08-22_Apps/arca-fim.txt
-    │   └── sondagem/
+    │   └── sondagem-<NÚMERO DA PLACA>/  ← uma por computador apresentado
+    │       ├── computador.txt       ← o nome que você deu a ele
     │       ├── arca-fim.txt
-    │       └── blkdev.list          ← o oráculo do §4.5
+    │       └── blkdev.list          ← o oráculo do §4.5, só deste computador
     ├── clonezilla-live-3.3.5-3-amd64.zip   ← cópia do pacote (PR-3)
     ├── 2026-08-21_WindowsCompleto/          ← uma imagem
     │   ├── MD5SUMS                          ← é ele que distingue imagem de resíduo
@@ -705,7 +706,7 @@ Dispositivo pronto.
 
 ### 6.2 `arca sondar`
 
-Descobre **que discos há nesta máquina** pelos olhos do Linux: um boot único que roda `lsblk`, grava a saída no `ARCAVAULT` e desliga.
+**Apresenta este computador ao dispositivo** e descobre **que discos há nele** pelos olhos do Linux: um boot único que roda `lsblk`, grava a saída no `ARCAVAULT`, na pasta deste computador, e desliga.
 
 #### Sintaxe
 
@@ -741,6 +742,26 @@ Sem nenhuma das duas — que é exatamente o caso de um dispositivo recém-prepa
 
 Até a etapa E11, sair desse buraco custava fazer o primeiro backup pelo menu do Clonezilla — dois reinícios e ~40 minutos, exatamente aquilo que este app existe para não precisar. Hoje custa um `arca sondar`: **1 min 40 s**, sem nenhuma tela.
 
+#### Ele apresenta o computador ao dispositivo
+
+Um dispositivo serve a vários computadores, e cada computador tem a sua sondagem ([ADR-0030](docs/adr/0030-um-dispositivo-serve-a-varios-computadores.md), WPC-663). Quem diz qual computador é este é o **número único da placa-mãe**, o `UUID` que o Windows responde em `Win32_ComputerSystemProduct`, e não o nome: reinstalar ou renomear o Windows não faz dele outro computador.
+
+Antes de reiniciar, a tela pergunta como chamá-lo naquele dispositivo:
+
+```
+Como chamar este computador neste dispositivo? [NOTE-TRABALHO]:
+```
+
+- **Enter aceita a sugestão.** Na primeira vez, ela é o nome do Windows. Nas seguintes, é o nome já gravado, e digitar outro troca.
+- **Um nome que já é de outro computador naquele dispositivo é recusado**, sem diferenciar maiúscula de minúscula, e a pergunta volta.
+- Valem letras e dígitos sem acento, espaço, `.`, `_` e `-`, até 32 caracteres. Sem acento porque o console do Windows entrega a digitação na página de código dele.
+
+O nome é gravado só depois do `s` da confirmação, em `ARCA-LOGS\sondagem-<NÚMERO DA PLACA>\computador.txt`. A sondagem vai para essa mesma pasta, e **a dos outros computadores fica como está**. Rodar `arca sondar` de novo num computador substitui só a sondagem dele.
+
+**A sondagem só responde pelo computador dono dela.** No `arca backup` e no `arca restore`, o oráculo lê a sondagem da placa deste computador e nenhuma outra: a do `WPC` descreve os discos do `WPC`, e não dá nome de disco no `NOTE-TRABALHO`, mesmo com o mesmo modelo de disco nos dois.
+
+A sondagem da pasta `ARCA-LOGS\sondagem\`, de antes da WPC-663, não tem dono e é ignorada. Nada antigo é migrado.
+
 #### É a mais barata das quatro operações
 
 A receita da sondagem **não chama programa nenhum do Clonezilla** — nem `ocs-sr`, nem `ocs-chkimg` — e nada é escrito fora do `ARCAVAULT`. O pior caso é a máquina parar num menu, que é chato e não destrói nada.
@@ -751,12 +772,14 @@ Ao contrário dos outros comandos que armam, a sondagem não pede um nome digita
 
 #### O que ela recusa antes da pergunta
 
-As duas recusas que valem para todo comando que arma, porque falam do **dispositivo** e não da operação:
+As duas recusas que valem para todo comando que arma, porque falam do **dispositivo** e não da operação, e uma que é deste comando:
 
 - **C-6** — o Windows classifica o disco do `ARCABOOT` como **mídia removível** (o `MediaType` do WMI). O `bcdedit` recusa esse alvo em silêncio: responde "êxito" e mantém o valor antigo. Um dispositivo assim boota por F12, nunca por entrada de firmware.
 - **C-10** — o `ARCAVAULT` e o `ARCABOOT` estão em **discos físicos diferentes**: dois dispositivos meio prontos na mesa, cada rótulo aparecendo uma vez. O `estado.json` iria para um e o desfecho da sondagem para o outro, e o `arca resultado` procuraria o desfecho no lugar errado.
 
-As duas acontecem depois do desarme e do cabeçalho, que já contam o que aconteceu, e **antes** da pergunta. Nada é armado. E valem também no `--dry-run`, que não desarma mas recusa igual. Saber isso custa uma consulta a mais ao WMI, a mesma que o `arca backup` e o `arca restore` já fazem.
+- **A placa-mãe sem número único.** O Windows responde o `UUID` vazio, fora da forma, ou um enchimento que o fabricante grava igual em muitas placas (só zeros, só `F`, ou `03000200-0400-0500-0006-000700080009`). Sem o número, as sondagens e as imagens deste computador se confundiriam com as de outro, e a recusa é definitiva.
+
+As três acontecem depois do desarme e do cabeçalho, que já contam o que aconteceu, e **antes** da pergunta. Nada é armado. E valem também no `--dry-run`, que não desarma mas recusa igual. Saber isso custa uma consulta a mais ao WMI, a mesma que o `arca backup` e o `arca restore` já fazem.
 
 #### O que aparece na tela
 
@@ -764,10 +787,13 @@ As duas acontecem depois do desarme e do cabeçalho, que já contam o que aconte
 Dispositivo ARCA: ARCAVAULT (E:) · 445 GB livres
 
   Desarmando receita anterior ..... ok · ja estava inerte · F:\boot\grub\grub.cfg
+  Este computador ................. ainda nao apresentado a este dispositivo · placa 6F1D2A90-5B3E-11EC-8D3D-0242AC130003
+  Outros computadores ............. WPC · as sondagens deles ficam como estao
   Sondagem de hoje ................ nenhuma · esta sera a primeira
 
 A SONDAGEM NAO FAZ BACKUP NEM RESTAURACAO. Ela reinicia a maquina, roda o
-`lsblk` no Linux do Clonezilla, grava a saida no ARCAVAULT e desliga.
+`lsblk` no Linux do Clonezilla, grava a saida no ARCAVAULT, na pasta deste
+computador, e desliga. A sondagem dos outros computadores fica como esta.
 Nenhum programa do Clonezilla e chamado, e nada e escrito fora do ARCAVAULT.
 
 O QUE VOCE GANHA: o nome que o LINUX da ao disco desta maquina (`nvme0n1`), que
@@ -777,17 +803,22 @@ nao conhece (§4.5). Sem ele, `arca backup` recusa.
 O QUE ISSO CUSTA: um reinicio, e o que estiver aberto se perde. A maquina
 desliga sozinha ao terminar.
 
+Como chamar este computador neste dispositivo? [NOTE-TRABALHO]:
+
 Reiniciar agora e sondar? (s/N):
 ```
+
+*(o exemplo é o `NOTE-TRABALHO` chegando a um dispositivo que já conhece o `WPC`; o número da placa é ilustrativo)*
 
 #### O que ela deixa no dispositivo
 
 ```
-E:\ARCA-LOGS\sondagem\arca-fim.txt ... 50 bytes  · ARCA_SELO=… · ARCA_PROBE=OK · ARCA_FIM
-E:\ARCA-LOGS\sondagem\blkdev.list .... 852 bytes · 2 discos, 7 particoes, 1 loop
+E:\ARCA-LOGS\sondagem-<NÚMERO DA PLACA>\computador.txt · o nome, gravado antes de armar
+E:\ARCA-LOGS\sondagem-<NÚMERO DA PLACA>\arca-fim.txt ... ARCA_SELO=… · ARCA_PROBE=OK · ARCA_FIM
+E:\ARCA-LOGS\sondagem-<NÚMERO DA PLACA>\blkdev.list .... 2 discos, 7 particoes, 1 loop
 ```
 
-**A sondagem anterior é substituída** — a pasta é fixa, e a tela avisa disso antes.
+**A sondagem anterior deste computador é substituída**, e a tela avisa disso antes. A dos outros computadores fica.
 
 #### Na volta
 
@@ -811,7 +842,7 @@ Sondagem
     arca backup <nome> --dry-run
 ```
 
-*(captura real de 24/08/2026 — `recursos/capturas/arca-sondar-marco-2026-08-24.txt`)*
+*(captura real de 24/08/2026 — `recursos/capturas/arca-sondar-marco-2026-08-24.txt`. É de antes da WPC-663: hoje a pasta é a do computador, `ARCA-LOGS\sondagem-<NÚMERO DA PLACA>\`, e o conselho do fim nomeia o caminho inteiro do `blkdev.list`)*
 
 > **O carimbo de tempo do `blkdev.list` é do Clonezilla, e ele sai três horas atrás do relógio do Windows.** A sondagem foi armada às 14:56:55 e o arquivo está carimbado 11:58. Nada é corrigido — somar três horas fabricaria um instante que ninguém mediu —, e a tela diz de quem é o carimbo. É a mesma razão de o selo existir: **não há relógio comum entre os dois lados do reinício.**
 
@@ -1535,7 +1566,7 @@ O primeiro preparo de cada versão do Clonezilla começa baixando 488,6 MB no pr
 arca sondar
 ```
 
-Responde `s`. A máquina reinicia, roda o `lsblk` sozinha e **desliga**. Leva ~1 min 40 s.
+Aceita o nome sugerido com Enter (ou digita outro) e responde `s`. A máquina reinicia, roda o `lsblk` sozinha e **desliga**. Leva ~1 min 40 s.
 
 **Religue a máquina** e rode:
 
@@ -1700,7 +1731,7 @@ Note o `>>` no `arca-check.log`, onde o backup usa `>`: lá a imagem acabou de n
 ### Receita de sondagem
 
 ```bash
-mkdir -p /home/partimag/ARCA-LOGS/sondagem
+mkdir -p /home/partimag/ARCA-LOGS/sondagem-<NÚMERO DA PLACA>
 echo ARCA_SELO=<selo> > .../arca-fim.txt
 if lsblk -i -o KNAME,NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL > .../blkdev.list 2>&1
 then echo ARCA_PROBE=OK >> .../arca-fim.txt
@@ -1711,7 +1742,7 @@ sleep 20
 poweroff
 ```
 
-A única das quatro que **não chama programa nenhum do Clonezilla**. O `2>&1` aponta para o próprio `blkdev.list`: falhando o `lsblk`, o arquivo fica com a mensagem dele em vez de vazio, e a próxima sessão lê **qual** flag foi recusada em vez de deduzir.
+A única das quatro que **não chama programa nenhum do Clonezilla**, e a única cuja pasta leva o número da placa-mãe do computador, e não o nome de uma imagem. O `2>&1` aponta para o próprio `blkdev.list`: falhando o `lsblk`, o arquivo fica com a mensagem dele em vez de vazio, e a próxima sessão lê **qual** flag foi recusada em vez de deduzir.
 
 ### O selo
 
@@ -1755,7 +1786,7 @@ Que imprime a receita gerada ao lado da que rodou em hardware, para comparação
 | Caminho | Quem escreve | Quem lê | O que é |
 |---|---|---|---|
 | `boot\grub\grub.cfg` | ARCA (armar/desarmar) e o pacote do Clonezilla | o grub, no boot | **A receita.** Único arquivo de que a máquina depende para bootar |
-| `arca\estado.json` | ARCA, ao armar e ao colher | ARCA (`resultado`, `status`) | O job: selo, operação, nome, disco, momento, situação |
+| `arca\estado.json` | ARCA, ao armar e ao colher | ARCA (`resultado`, `status`) | O job: selo, operação, nome, disco, computador, momento, situação |
 | `arca\arca.exe` | ARCA (`prepare`) | você, quando o Windows não boota | O próprio ARCA, fora do disco que a restauração substitui |
 | `EFI\boot\bootx64.efi`, `live\` | o pacote do Clonezilla | o firmware | O ambiente de boot |
 
@@ -1767,12 +1798,13 @@ O `estado.json` é um JSON escrito e lido à mão, sem dependência nova:
   "comando": "sondagem",
   "nome": "",
   "disco": "",
+  "computador": "4C4C4544-0042-3510-8052-B4C04F4D3732",
   "armado_em": "2026-08-24T14:56:55-03:00",
   "situacao": "colhido"
 }
 ```
 
-`nome` e `disco` vazios são sentinela: a sondagem não opera sobre imagem nenhuma e não nomeia disco.
+`nome` e `disco` vazios são sentinela: a sondagem não opera sobre imagem nenhuma e não nomeia disco. O `computador` é o número da placa-mãe, e só a sondagem o grava: é dele que sai a pasta onde o `arca status` e o `arca resultado` procuram o desfecho. Um `estado.json` de antes da WPC-663, sem essa chave, não se lê, e o próximo comando que arma o reescreve.
 
 ### No dispositivo — `ARCAVAULT` (NTFS)
 
@@ -1786,8 +1818,9 @@ O `estado.json` é um JSON escrito e lido à mão, sem dependência nova:
 | `ARCA-LOGS\restauracao-<nome>\arca-fim.txt` | a receita | idem |
 | `ARCA-LOGS\restauracao-<nome>\arca-restore.log` | o `ocs-sr`, pela receita | A saída da restauração |
 | `ARCA-LOGS\verificacao-<nome>\arca-fim.txt` | a receita | idem |
-| `ARCA-LOGS\sondagem\arca-fim.txt` | a receita | idem — pasta **fixa**, substituída a cada sondagem |
-| `ARCA-LOGS\sondagem\blkdev.list` | o `lsblk`, pela receita | A outra fonte do **oráculo** |
+| `ARCA-LOGS\sondagem-<placa>\computador.txt` | ARCA (`sondar`) | O nome do computador naquele dispositivo |
+| `ARCA-LOGS\sondagem-<placa>\arca-fim.txt` | a receita | idem — uma pasta **por computador**, substituída a cada sondagem dele |
+| `ARCA-LOGS\sondagem-<placa>\blkdev.list` | o `lsblk`, pela receita | A outra fonte do **oráculo**, só para este computador |
 | `clonezilla-live-*.zip` | ARCA (`prepare`) | Cópia do pacote, para o dispositivo se reconstruir sozinho |
 
 **Cada operação escreve numa pasta de log própria**, e o motivo é concreto: toda receita começa truncando o próprio `arca-fim.txt`, e duas operações que dividissem a pasta apagariam o desfecho uma da outra.
@@ -2395,11 +2428,13 @@ O primeiro existe porque os testes provam o que a **string** contém, e não o q
 | **`ARCAVAULT`** | A partição NTFS onde as imagens e os logs ficam. É o que o Clonezilla monta como `/home/partimag` | repositório, storage, cofre |
 | **Imagem** | Uma pasta no `ARCAVAULT` com o resultado de um `savedisk`. Nomeada por você, **nunca sobrescrita** | backup, snapshot, ponto de restauração |
 | **Resíduo** | Pasta de imagem **sem `MD5SUMS`** — rastro de um backup interrompido. Não é imagem, e o ARCA nunca escreve por cima de uma | imagem corrompida, imagem parcial |
+| **Computador** | Aquilo de onde uma imagem sai e para onde ela volta. Reconhecido pelo número único da placa-mãe, e não pelo nome. O nome é o que você deu a ele no `arca sondar`, e vale naquele dispositivo | máquina, PC, host |
+| **Apresentar** | Fazer um dispositivo conhecer um computador: dar-lhe um nome e guardar a sondagem em nome dele. É o que o `arca sondar` faz | registrar, cadastrar, parear |
 | **Receita** | A string que o Clonezilla executa sozinho no boot desatendido, gravada no `grub.cfg` a cada operação. Um pipe dentro dela invalida a string inteira | script, comando, configuração |
 | **Job** | Uma operação armada e ainda não colhida. Existe entre o reinício e a leitura do desfecho | tarefa, execução |
 | **Operação** | O que a receita executa, e o que dá nome à pasta do desfecho: **backup**, **restauração**, **verificação** ou **sondagem** | comando, ação |
-| **Sondagem** | A operação que descobre os discos desta máquina. Não chama programa nenhum do Clonezilla, e é a única cujo pior caso não envolve gravação | scan, detecção, inventário |
-| **Oráculo** | O `blkdev.list` de onde sai o nome que o **Linux** dá ao disco. Duas fontes: o de dentro de cada imagem e o da sondagem. Havendo as duas, a sondagem ganha | mapa de discos, cache |
+| **Sondagem** | A operação que descobre os discos deste computador e o apresenta ao dispositivo. Cada computador tem a sua. Não chama programa nenhum do Clonezilla, e é a única cujo pior caso não envolve gravação | scan, detecção, inventário |
+| **Oráculo** | O `blkdev.list` de onde sai o nome que o **Linux** dá ao disco. Duas fontes: o de dentro de cada imagem e o da sondagem deste computador. Havendo as duas, a sondagem ganha | mapa de discos, cache |
 | **Colher** | Ler o que há no lugar do desfecho, julgá-lo pelo selo e dizer o que era. Encerra o job — **inclusive quando o que se encontra é nada**, que é uma resposta | verificar, conferir, finalizar |
 | **Armar** | Gravar a receita no `grub.cfg` e marcar o boot único no firmware. **É o ponto sem volta** | agendar, disparar |
 | **Desarmar** | Devolver o `grub.cfg` ao estado inerte e limpar a marca de boot único. Acontece **incondicionalmente** como primeiro passo de todo comando que arma | cancelar, limpar, resetar |

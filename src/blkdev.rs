@@ -72,7 +72,8 @@ use std::fmt;
 /// O nome do arquivo que carrega este formato, nas **duas** fontes.
 ///
 /// Dentro de cada imagem quem o escreve e o Clonezilla; em
-/// `ARCA-LOGS\sondagem\` quem o escreve e a receita da sondagem (E12). O nome
+/// `ARCA-LOGS\sondagem-<placa>\` quem o escreve e a receita da sondagem (E12,
+/// WPC-663). O nome
 /// e o mesmo de proposito: e o mesmo formato e o mesmo parser — este modulo —,
 /// e um nome diferente sugeriria um segundo formato, que nao existe.
 ///
