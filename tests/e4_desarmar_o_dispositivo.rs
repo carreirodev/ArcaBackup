@@ -69,6 +69,11 @@ fn caminho_do_grub() -> Option<PathBuf> {
 /// legítimo — ver [`o_grub_cfg_do_dispositivo_e_um_inerte_conhecido`].
 const DO_PACOTE: &str = include_str!("../recursos/capturas/grub-clonezilla-do-pacote-3.3.3-15.cfg");
 
+/// O `grub.cfg` de dentro do **zip** do Clonezilla 3.3.5-3, que o `arca
+/// prepare` instala desde a WPC-658 — o terceiro inerte legítimo.
+const DO_PACOTE_3_3_5_3: &str =
+    include_str!("../recursos/capturas/grub-clonezilla-do-pacote-3.3.5-3.cfg");
+
 #[test]
 fn o_grub_cfg_do_dispositivo_e_um_inerte_conhecido() {
     // A copia em `recursos/capturas/` e evidencia, e evidencia que divergiu do
@@ -92,6 +97,14 @@ fn o_grub_cfg_do_dispositivo_e_um_inerte_conhecido() {
     // O que garante que os dois sao equivalentes nao esta aqui: esta em
     // `tests/e10_preparar_o_dispositivo.rs`, que compara os dois linha a linha
     // e prova que a unica diferenca de conteudo e o `noeject`.
+    //
+    // # E um terceiro desde a WPC-658
+    //
+    // O `arca prepare` passou a instalar a `3.3.5-3`, e um dispositivo
+    // preparado depois de 06/12/2026 tem o `grub.cfg` dela, desarmado. Os
+    // dispositivos preparados antes continuam com o da `3.3.3-15`, e o teste
+    // aceita os tres. O que liga o terceiro ao que o ARCA sabe tambem esta no
+    // `e10`: desarma-lo muda so o `set default`.
     let Some(caminho) = caminho_do_grub() else {
         return;
     };
@@ -106,18 +119,26 @@ fn o_grub_cfg_do_dispositivo_e_um_inerte_conhecido() {
         .expect("o grub.cfg do pacote se desarma")
         .texto;
 
+    let do_pacote_3_3_5_3_inerte = grub::desarmar(DO_PACOTE_3_3_5_3)
+        .expect("o grub.cfg do pacote 3.3.5-3 se desarma")
+        .texto;
+
     let alvos = [
         ("o do ISO, preparado a mao (E4)", INERTE),
         (
-            "o do zip, instalado pelo `arca prepare` (E10)",
+            "o do zip da 3.3.3-15, instalado pelo `arca prepare` (E10)",
             &do_pacote_inerte[..],
+        ),
+        (
+            "o do zip da 3.3.5-3, instalado pelo `arca prepare` (WPC-658)",
+            &do_pacote_3_3_5_3_inerte[..],
         ),
     ];
 
     match alvos.iter().find(|(_, alvo)| corrente == *alvo) {
         Some((qual, _)) => eprintln!("  (o {} e {qual})", caminho.display()),
         None => panic!(
-            "o {} nao e nenhum dos dois inertes conhecidos. Ou o dispositivo foi \
+            "o {} nao e nenhum dos tres inertes conhecidos. Ou o dispositivo foi \
              armado, ou o Clonezilla foi trocado, ou ele foi preparado por outra \
              coisa — e nos tres casos a captura precisa ser refeita antes de os \
              testes da E4 valerem alguma coisa",

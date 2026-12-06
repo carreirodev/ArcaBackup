@@ -1142,9 +1142,9 @@ usariam para se defender.
 ```
 > arca prepare --dispositivo 1
 
-  Fonte ........................... 3.3.3-15 · free.nchc.org.tw (oldstable)
-  Baixando Clonezilla ............. [████████████████████] 100% · 535,5 de 535,5 MB · 5,1 MB/s
-  Pacote conferido ................ ok · 00cee7700433 · guardado neste PC em C:\Users\Ana Paula\AppData\Local\ARCA\clonezilla-live-3.3.3-15-amd64.zip · nada tocado ainda (PR-7)
+  Fonte ........................... 3.3.5-3 · free.nchc.org.tw (oldstable)
+  Baixando Clonezilla ............. [████████████████████] 100% · 488,6 de 488,6 MB · 5,1 MB/s
+  Pacote conferido ................ ok · 6383d08d78a9 · guardado neste PC em C:\Users\Ana Paula\AppData\Local\ARCA\clonezilla-live-3.3.5-3-amd64.zip · nada tocado ainda (PR-7)
   Disco 1 ......................... JMicron Generic · USB · 447,1 GB
   Tipo de midia ................... External hard disk media · nao e disco fixo (PR-5)
   Sistema ......................... IsSystem false · IsBoot false · nao carrega o C:
@@ -1170,7 +1170,7 @@ O QUE VAI FICAR NO LUGAR:
  que so se descobre depois de o Windows ja ter sido apagado (ADR-0014).
 
 E O QUE MAIS VAI ACONTECER:
-  Clonezilla 3.3.3-15 · do pacote guardado neste PC, conferido contra o valor
+  Clonezilla 3.3.5-3 · do pacote guardado neste PC, conferido contra o valor
      compilado neste ARCA (PR-1)
   Uma copia do pacote fica no ARCAVAULT, para o dispositivo se reconstruir
      sozinho (PR-3)
@@ -1191,8 +1191,8 @@ Digite o modelo do disco para confirmar: JMicron Generic
   Particionando ................... ok · MBR, 2 particoes · MbrType 7 e 12
   Formatando e rotulando .......... ok · ARCAVAULT (NTFS) em E: · ARCABOOT (FAT32) em F:
   Conferido apos escrever ......... ok · relido do disco · nenhuma particao ativa, unidade 4096 (C-3)
-  SHA256 conferido ................ ok · 00cee7700433 · de C:\Users\Ana Paula\AppData\Local\ARCA\clonezilla-live-3.3.3-15-amd64.zip
-  Copia do pacote em ARCAVAULT .... ok · E:\clonezilla-live-3.3.3-15-amd64.zip (PR-3)
+  SHA256 conferido ................ ok · 6383d08d78a9 · de C:\Users\Ana Paula\AppData\Local\ARCA\clonezilla-live-3.3.5-3-amd64.zip
+  Copia do pacote em ARCAVAULT .... ok · E:\clonezilla-live-3.3.5-3-amd64.zip (PR-3)
   Extraindo ....................... ok · F:\
   Estado inerte ................... ok · o `set default` do pacote era "0", e voltou para `live-default`
   Instalando o ARCA em ARCABOOT ... ok · F:\arca\arca.exe (§4.1)
@@ -1379,15 +1379,17 @@ Dispositivo pronto.
 ### 7.2 — O que o dispositivo recebe, e de onde
 
 Construída na etapa E10. O `arca prepare` instala o **zip** que o Clonezilla
-publica, na versão `3.3.3-15` — a mesma que roda no dispositivo desta mesa, e
-sobre a qual rodaram os quatro marcos em hardware deste projeto.
+publica. Até 06/12/2026 foi a versão `3.3.3-15`, a mesma que roda no
+dispositivo desta mesa e sobre a qual rodaram os quatro marcos em hardware
+deste projeto. Desde a WPC-658 é a `3.3.5-3`, a última estável naquele dia; o
+marco em hardware da mesma WPC-658 é o que a põe ao lado da anterior.
 
 | | |
 |---|---|
-| Arquivo | `clonezilla-live-3.3.3-15-amd64.zip` · 561.478.648 bytes |
-| SHA256 | `00cee7700433e63017e2ea9eb40519108829710132364a8028a6c039a6046304` |
-| De onde vem | Desde 04/10/2026 (PR-7), de três fontes tentadas em ordem: o mirror do projeto em `free.nchc.org.tw`, em `oldstable/3.3.3-15/` e depois em `stable/`, e o SourceForge, o canal que o site do Clonezilla aponta e que era a única fonte até então. O pacote baixado fica guardado no PC. Desde 23/10/2026 (PR-7 e PR-2, [ADR-0029](../docs/adr/0029-a-fonte-lenta-perde-a-vez-e-o-iso-fica-guardado.md)), a ordem é a de uma primeira volta: a fonte lenta perde a vez e volta numa segunda, e o arquivo do `--iso` que passa no SHA256 também fica guardado |
-| De onde vem o **número** | `CHECKSUMS.TXT` do mirror do projeto em `free.nchc.org.tw`, **e** o `certutil` sobre o arquivo baixado — dois servidores, o mesmo número |
+| Arquivo | `clonezilla-live-3.3.5-3-amd64.zip` · 512.345.611 bytes |
+| SHA256 | `6383d08d78a903b45573a31f53c95c2ab928ab69f39a5fe18f83d46209a029b5` |
+| De onde vem | Desde 04/10/2026 (PR-7), de três fontes tentadas em ordem: o mirror do projeto em `free.nchc.org.tw`, em `oldstable/3.3.5-3/` e depois em `stable/`, e o SourceForge, o canal que o site do Clonezilla aponta e que era a única fonte até então. O pacote baixado fica guardado no PC. Desde 23/10/2026 (PR-7 e PR-2, [ADR-0029](../docs/adr/0029-a-fonte-lenta-perde-a-vez-e-o-iso-fica-guardado.md)), a ordem é a de uma primeira volta: a fonte lenta perde a vez e volta numa segunda, e o arquivo do `--iso` que passa no SHA256 também fica guardado |
+| De onde vem o **número** | `CHECKSUMS.TXT` do mirror do projeto em `free.nchc.org.tw`, **e** o `certutil` sobre o arquivo baixado — dois servidores, o mesmo número. Para a `3.3.5-3`, também a assinatura GPG do `CHECKSUMS.TXT`, conferida com a chave do projeto baixada de `drbl.org` |
 | Como se extrai | `C:\Windows\System32\tar.exe`, que é o `bsdtar 3.8.8` |
 
 **O dispositivo desta mesa veio do ISO, e não do zip.** Medido: o
@@ -1675,7 +1677,7 @@ existência é o sistema de arquivos, antes de o `certutil` ser chamado.
 
 | ID | Requisito |
 |---|---|
-| PR-1 | Versão do Clonezilla **fixada**, com o SHA256 esperado **compilado no binário do ARCA** — nunca baixado junto do arquivo, o que não verificaria nada. Não batendo, recusar e parar. *(Etapa E10, 23/08/2026: a versão é **`3.3.3-15`**, e ela não foi escolhida — é a que está no `hostname=cl-3.3.3-15` do `grub.cfg` deste dispositivo, e sobre a qual rodaram os quatro marcos em hardware deste projeto. O número tem **duas fontes independentes**: o `CHECKSUMS.TXT` do mirror do projeto em `free.nchc.org.tw` e o `certutil` sobre o arquivo baixado do **SourceForge** — servidores diferentes, o mesmo `00cee770…6046304`. E a conferência acontece **antes de extrair**: extrair antes tornaria a conferência decorativa. Ver §7.2 e [ADR-0018](../docs/adr/0018-o-pacote-e-o-zip-e-o-prepare-desarma-o-que-instala.md).)* |
+| PR-1 | Versão do Clonezilla **fixada**, com o SHA256 esperado **compilado no binário do ARCA** — nunca baixado junto do arquivo, o que não verificaria nada. Não batendo, recusar e parar. *(Etapa E10, 23/08/2026: a versão é **`3.3.3-15`**, e ela não foi escolhida — é a que está no `hostname=cl-3.3.3-15` do `grub.cfg` deste dispositivo, e sobre a qual rodaram os quatro marcos em hardware deste projeto. O número tem **duas fontes independentes**: o `CHECKSUMS.TXT` do mirror do projeto em `free.nchc.org.tw` e o `certutil` sobre o arquivo baixado do **SourceForge** — servidores diferentes, o mesmo `00cee770…6046304`. E a conferência acontece **antes de extrair**: extrair antes tornaria a conferência decorativa. Ver §7.2 e [ADR-0018](../docs/adr/0018-o-pacote-e-o-zip-e-o-prepare-desarma-o-que-instala.md).)* *(WPC-658, 06/12/2026: a versão passa a **`3.3.5-3`**, a última estável naquele dia, a pedido do usuário. O número `6383d08d…a029b5` tem três caminhos — os dois de antes e a assinatura GPG do `CHECKSUMS.TXT`. O que liga a versão nova ao que o ARCA sabia é a comparação do `grub.cfg` e do `ocs-sr --help` das duas, em `recursos/capturas/PROVENIENCIA.md`; o que a prova é o marco em hardware da WPC-658.)* |
 | PR-2 | `arca prepare --iso <caminho>` instala de arquivo local. É o que salva quando a máquina que precisa preparar o dispositivo é justamente a que está sem Windows. O arquivo que passa no SHA256 é copiado para o pacote guardado deste PC, e o próximo preparo sem --iso não baixa. *(Etapa E10: **rodou em 23/08/2026** — conferiu o mesmo SHA256 sem passar pelo `curl`.)* *(23/10/2026: antes, o --iso não alimentava o pacote guardado, e a cópia manual se repetia a cada preparo. Ver [ADR-0029](../docs/adr/0029-a-fonte-lenta-perde-a-vez-e-o-iso-fica-guardado.md).)* |
 | PR-3 | Guardar no `ARCAVAULT` uma cópia do pacote usado. Dispositivo autocontido inclui poder reconstruir o dispositivo. *(Etapa E10: a cópia é feita **depois** de o SHA256 passar. Guardar um pacote que não passou seria guardar lixo com cara de fonte confiável.)* |
 | PR-4 | **`arca prepare` imprime o plano inteiro antes de agir, pergunta se pode continuar, e só então escreve.** O plano nomeia o disco — índice, modelo, `MediaType`, tamanho — e **o que existe nele hoje**, com rótulo, sistema de arquivos e tamanho de cada partição: quem vai perder dados tem de poder reconhecê-los na tela antes. A escrita só começa depois da confirmação digitada de S-2. *(Pedido em 23/08/2026. O sujeito mudou junto com P1: as instruções eram "como particionar no Gerenciamento de Disco" e passaram a ser "o que vai acontecer com este disco".)* *(Etapa E10, construído: são **quatro tempos**, e o terceiro é o que faz os outros valerem — o plano; a pergunta; **a conferência, que é do ARCA e não do usuário**; e a confirmação digitada. O ARCA relê o disco entre o "sim" e a primeira escrita, e compara modelo e tamanho com o que imprimiu: a resposta do usuário diz que ele **quer** prosseguir, e não é evidência sobre o disco. O índice muda quando se conecta um cabo, medido nesta mesa. E o plano diz também **o que não é o disco**: que uma entrada de boot vai ser criada no firmware e tirada da ordem permanente, e que o `arca.exe` vai para o `ARCABOOT` — quem lê um plano antes de apagar um disco tem o direito de saber que o plano não para no disco.)* |

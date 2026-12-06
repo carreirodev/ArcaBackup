@@ -1140,7 +1140,46 @@ mod testes {
     const BACKUP_03: &str = include_str!("../recursos/capturas/grub-backup-arca-teste-03.cfg");
     const RESTAURACAO_02: &str =
         include_str!("../recursos/capturas/grub-restauracao-arca-teste-02.cfg");
-    const HELP: &str = include_str!("../recursos/capturas/ocs-sr-help.txt");
+    /// O `ocs-sr --help` de cada versao que um dispositivo pode ter.
+    ///
+    /// A receita roda no Clonezilla que estiver no dispositivo, e nao no que
+    /// este ARCA instalaria: um dispositivo preparado antes da WPC-658 continua
+    /// com a `3.3.3-15`. Por isso o que a receita supoe do `ocs-sr` vale para
+    /// as duas, e nao so para a mais nova.
+    ///
+    /// O da `3.3.3-15` saiu do live, em 20/08/2026. O da `3.3.5-3` saiu do
+    /// `filesystem.squashfs` do zip, rodado num chroot no WSL em 06/12/2026 —
+    /// o mesmo metodo deu o da `3.3.3-15` byte a byte. Ver `PROVENIENCIA.md`.
+    const HELPS: [(&str, &str); 2] = [
+        (
+            "3.3.3-15",
+            include_str!("../recursos/capturas/ocs-sr-help.txt"),
+        ),
+        (
+            "3.3.5-3",
+            include_str!("../recursos/capturas/ocs-sr-help-3.3.5-3.txt"),
+        ),
+    ];
+
+    /// Se o help declara a opcao `flag`: numa linha de opcao, entre os nomes
+    /// separados por virgula que vem antes da descricao — `-b, -batch,
+    /// --batch      (DANGEROUS!) ...`.
+    ///
+    /// Procurar so o texto da opcao nao bastaria: `-p` aparece dentro de
+    /// `-p0`, de `-pa` e de metade das descricoes. E a virgula sai do nome
+    /// porque o help tem opcao sem nome longo, escrita `-k0,` e seguida so de
+    /// espacos.
+    fn declara(help: &str, flag: &str) -> bool {
+        help.lines()
+            .map(str::trim_start)
+            .filter(|linha| linha.starts_with('-'))
+            .any(|linha| {
+                let nomes = linha.split("  ").next().unwrap_or_default();
+                nomes.split(", ").any(|nome| {
+                    nome.split(' ').next().map(|n| n.trim_end_matches(',')) == Some(flag)
+                })
+            })
+    }
 
     /// O miolo do `bash -c '...'` de uma captura de `grub.cfg`.
     ///
@@ -2224,32 +2263,62 @@ mod testes {
     // ───────────────────────── o help, como evidencia ─────────────────────────
 
     #[test]
+    fn toda_opcao_da_receita_esta_no_help_das_duas_versoes() {
+        // A WPC-658 trocou o Clonezilla, e o changelog dele nao registrava
+        // opcao removida. Ausencia no changelog nao e prova; o help e. Cada
+        // opcao que a receita passa ao `ocs-sr` tem de estar declarada no help
+        // de cada versao que um dispositivo pode ter.
+        let opcoes: Vec<&str> = [FLAGS_DE_BACKUP, FLAGS_DE_RESTAURACAO]
+            .iter()
+            .flat_map(|flags| flags.split(' '))
+            .filter(|palavra| palavra.starts_with('-'))
+            .collect();
+        // Uma separacao que nao achasse opcao nenhuma passaria o laco abaixo
+        // sem conferir nada.
+        assert!(opcoes.contains(&"-batch"), "{opcoes:?}");
+
+        for (versao, help) in HELPS {
+            for opcao in &opcoes {
+                assert!(
+                    declara(help, opcao),
+                    "o ocs-sr {versao} nao declara `{opcao}`"
+                );
+            }
+            // E o teste sabe dizer nao: uma opcao inventada nao passa.
+            assert!(!declara(help, "-z99p"), "{versao}");
+        }
+    }
+
+    #[test]
     fn o_help_desta_versao_confirma_o_que_as_flags_fazem() {
-        // As decisoes sobre `-scs`, `-p` e `-batch` foram tomadas com este
-        // arquivo na mao. Se um dia o help mudar, este teste avisa antes de a
-        // decisao ficar sem base.
-        assert!(
-            HELP.contains("-scs, --skip-check-restorable"),
-            "`-scs` nao e mais o que pula a verificacao"
-        );
-        assert!(
-            HELP.contains(
-                "By default Clonezilla will check the image if restorable after it is created"
-            ),
-            "a conferencia nativa deixou de ser o padrao"
-        );
-        assert!(
-            HELP.contains("-p, --postaction [choose|poweroff|reboot|command|CMD]"),
-            "`-p` mudou de forma"
-        );
-        assert!(
-            HELP.contains("reboot (default)"),
-            "o padrao de `-p` deixou de ser reboot, e e por isso que `-p true` existe na receita"
-        );
-        assert!(
-            HELP.contains("You have to use '-batch' instead of '-b' when you want to use it in the boot parameters"),
-            "a razao de ser `-batch` e nao `-b` sumiu do help"
-        );
+        // As decisoes sobre `-scs`, `-p` e `-batch` foram tomadas com o help
+        // da `3.3.3-15` na mao. Se um dia o help mudar, este teste avisa antes
+        // de a decisao ficar sem base — e desde a WPC-658 ele cobra as duas
+        // versoes.
+        for (versao, help) in HELPS {
+            assert!(
+                help.contains("-scs, --skip-check-restorable"),
+                "{versao}: `-scs` nao e mais o que pula a verificacao"
+            );
+            assert!(
+                help.contains(
+                    "By default Clonezilla will check the image if restorable after it is created"
+                ),
+                "{versao}: a conferencia nativa deixou de ser o padrao"
+            );
+            assert!(
+                help.contains("-p, --postaction [choose|poweroff|reboot|command|CMD]"),
+                "{versao}: `-p` mudou de forma"
+            );
+            assert!(
+                help.contains("reboot (default)"),
+                "{versao}: o padrao de `-p` deixou de ser reboot, e e por isso que `-p true` existe na receita"
+            );
+            assert!(
+                help.contains("You have to use '-batch' instead of '-b' when you want to use it in the boot parameters"),
+                "{versao}: a razao de ser `-batch` e nao `-b` sumiu do help"
+            );
+        }
     }
 
     #[test]
@@ -2264,14 +2333,16 @@ mod testes {
         // operacao destrutiva. Este teste continua guardando o que importa
         // aqui — que a receita nao desligue a conferencia dele. Ver
         // `docs/adr/0010-r7-recusa-por-medicao-e-a-regua-e-o-msft-disk.md`.
-        assert!(
-            HELP.contains("-icds, --ignore-chk-dsk-size-pt"),
-            "`-icds` sumiu do help"
-        );
-        assert!(
-            HELP.contains("By default it will be checked and if the size is smaller than the source disk, quit"),
-            "a conferencia de tamanho deixou de ser o padrao"
-        );
+        for (versao, help) in HELPS {
+            assert!(
+                help.contains("-icds, --ignore-chk-dsk-size-pt"),
+                "{versao}: `-icds` sumiu do help"
+            );
+            assert!(
+                help.contains("By default it will be checked and if the size is smaller than the source disk, quit"),
+                "{versao}: a conferencia de tamanho deixou de ser o padrao"
+            );
+        }
         assert!(
             !restauracao().comando().contains("-icds"),
             "a receita nao pode desligar a conferencia de tamanho: e a defesa que R-7 supunha nao existir"

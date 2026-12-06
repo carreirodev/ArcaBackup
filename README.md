@@ -112,7 +112,7 @@ BIOS legada · BitLocker · RAID · Storage Spaces · rede.
 | **Privilégio administrativo** | **Todos** os comandos exigem. O manifesto embutido faz o Windows pedir o UAC sozinho |
 | Ferramentas do próprio Windows | `bcdedit`, `powershell.exe`, `chkdsk`, `certutil`, `shutdown`, e — só no `prepare` — `C:\Windows\System32\curl.exe` e `C:\Windows\System32\tar.exe` (que é o `bsdtar`) |
 | **Um disco externo** | **17,6 GB** no mínimo — 1,6 GB do `ARCABOOT` mais os 16 GB mínimos do `ARCAVAULT`, contados em base 1024. Na prática, grande o bastante para caber as imagens |
-| Conexão de rede | Só no primeiro `arca prepare` sem `--iso` de cada versão do Clonezilla, para baixar 535,5 MB no pré-voo, antes do menu de discos — e nem nele, se um `--iso` que passou no SHA256 já guardou o pacote neste PC. Os seguintes usam o pacote guardado, sem rede, enquanto ele estiver lá e bater com o SHA256 |
+| Conexão de rede | Só no primeiro `arca prepare` sem `--iso` de cada versão do Clonezilla, para baixar 488,6 MB no pré-voo, antes do menu de discos — e nem nele, se um `--iso` que passou no SHA256 já guardou o pacote neste PC. Os seguintes usam o pacote guardado, sem rede, enquanto ele estiver lá e bater com o SHA256 |
 
 > **Os caminhos do `curl` e do `tar` são fixos em `C:\Windows\System32\`, e não vêm do `PATH`.** O Git Bash traz homônimos — um `tar` que não entende zip faria o pré-voo do `prepare` recusar um pacote bom, dizendo que faltam nele os quatro caminhos que fazem um dispositivo bootar.
 
@@ -354,7 +354,7 @@ Um **dispositivo** é um disco externo com duas partições rotuladas. É o rót
     │   └── sondagem/
     │       ├── arca-fim.txt
     │       └── blkdev.list          ← o oráculo do §4.5
-    ├── clonezilla-live-3.3.3-15-amd64.zip   ← cópia do pacote (PR-3)
+    ├── clonezilla-live-3.3.5-3-amd64.zip   ← cópia do pacote (PR-3)
     ├── 2026-08-21_WindowsCompleto/          ← uma imagem
     │   ├── MD5SUMS                          ← é ele que distingue imagem de resíduo
     │   ├── arca-check.log                   ← o veredito do ocs-chkimg
@@ -561,13 +561,13 @@ O **pré-voo não tem número** porque não é um estado em que se possa parar: 
 
 | | |
 |---|---|
-| Versão | **3.3.3-15** — a que está bootando neste projeto, lida do `hostname=cl-3.3.3-15` do `grub.cfg` |
-| Arquivo | `clonezilla-live-3.3.3-15-amd64.zip`, 561.478.648 bytes |
-| Fontes | Tentadas nesta ordem numa primeira volta; só as que saíram por lentas voltam, numa segunda, e nenhuma vai mais de duas vezes: `https://free.nchc.org.tw/clonezilla-live/oldstable/3.3.3-15/clonezilla-live-3.3.3-15-amd64.zip`, `https://free.nchc.org.tw/clonezilla-live/stable/clonezilla-live-3.3.3-15-amd64.zip` e `https://downloads.sourceforge.net/project/clonezilla/clonezilla_live_stable/3.3.3-15/clonezilla-live-3.3.3-15-amd64.zip` |
-| Guardado em | `%LOCALAPPDATA%\ARCA\clonezilla-live-3.3.3-15-amd64.zip`, a mesma pasta do `arca.log`. O download em andamento fica ao lado, com `.parcial` no fim do nome |
-| SHA256 | `00cee7700433e63017e2ea9eb40519108829710132364a8028a6c039a6046304` |
+| Versão | **3.3.5-3** — a última estável em 06/12/2026 (WPC-658). A anterior, 3.3.3-15, é a que rodou os marcos em hardware das etapas E8 a E12, e os dispositivos preparados até 06/12/2026 continuam com ela; o `hostname=cl-<versão>` do `grub.cfg` diz qual um dispositivo tem |
+| Arquivo | `clonezilla-live-3.3.5-3-amd64.zip`, 512.345.611 bytes |
+| Fontes | Tentadas nesta ordem numa primeira volta; só as que saíram por lentas voltam, numa segunda, e nenhuma vai mais de duas vezes: `https://free.nchc.org.tw/clonezilla-live/oldstable/3.3.5-3/clonezilla-live-3.3.5-3-amd64.zip`, `https://free.nchc.org.tw/clonezilla-live/stable/clonezilla-live-3.3.5-3-amd64.zip` e `https://downloads.sourceforge.net/project/clonezilla/clonezilla_live_stable/3.3.5-3/clonezilla-live-3.3.5-3-amd64.zip`. Enquanto a versão fixada for a corrente, o `oldstable/` responde 404, e a tela mostra `Fonte abandonada ... HTTP 404` antes de a segunda fonte começar; quando o Clonezilla publicar a seguinte, é o `stable/` que passa a responder 404. A recusa de nenhuma fonte manda abrir no navegador a do SourceForge, que serve a versão nos dois casos |
+| Guardado em | `%LOCALAPPDATA%\ARCA\clonezilla-live-3.3.5-3-amd64.zip`, a mesma pasta do `arca.log`. O download em andamento fica ao lado, com `.parcial` no fim do nome |
+| SHA256 | `6383d08d78a903b45573a31f53c95c2ab928ab69f39a5fe18f83d46209a029b5` |
 
-O SHA256 é **constante de código, compilada no binário** — nunca baixada junto do arquivo, o que não verificaria nada: quem pudesse trocar um trocaria o outro. Ele tem duas fontes independentes — o `CHECKSUMS.TXT` do mirror do projeto e o `certutil` sobre o arquivo baixado do SourceForge, servidores diferentes e o mesmo número — e a conferência acontece **antes de extrair**.
+O SHA256 é **constante de código, compilada no binário** — nunca baixada junto do arquivo, o que não verificaria nada: quem pudesse trocar um trocaria o outro. Ele tem três caminhos independentes — o `CHECKSUMS.TXT` do mirror do projeto, o `certutil` sobre o arquivo baixado do SourceForge e a assinatura GPG do `CHECKSUMS.TXT`, conferida com a chave do projeto baixada de `drbl.org` — e o mesmo número nos três. A conferência acontece **antes de extrair**.
 
 **O pacote fica guardado neste PC.** O primeiro `arca prepare` de cada versão o baixa no pré-voo, antes do menu de discos; os seguintes o conferem de novo e não usam a rede. Um `--iso` que passa no SHA256 também o guarda, e aí nem o primeiro baixa ([Instalar sem rede](#instalar-sem-rede)). Uma fonte que não conecta em 30 s, ou que fica 60 s sem entregar nada, é abandonada, e a próxima continua do byte em que ela parou. Um download interrompido fica no `.parcial`, e a próxima execução o retoma. Nenhuma fonte é confiável, e por isso elas são intercambiáveis: quem diz se o que veio é o pacote é o SHA256 ([ADR-0028](docs/adr/0028-nenhum-download-depois-do-ponto-sem-volta.md)).
 
@@ -576,8 +576,8 @@ O SHA256 é **constante de código, compilada no binário** — nunca baixada ju
 Enquanto baixa, cada fonte tentada ganha uma linha `Fonte`, com a versão, a fonte e de onde retoma, e, abaixo dela, a linha `Baixando Clonezilla`, reescrita no lugar a cada segundo:
 
 ```text
-  Fonte ........................... 3.3.3-15 · free.nchc.org.tw (oldstable)
-  Baixando Clonezilla ............. [████░░░░░░░░░░░░░░░░]  20% · 110,0 de 535,5 MB · 5,0 MB/s · faltam 2 min
+  Fonte ........................... 3.3.5-3 · free.nchc.org.tw (oldstable)
+  Baixando Clonezilla ............. [████░░░░░░░░░░░░░░░░]  22% · 110,0 de 488,6 MB · 5,0 MB/s · faltam 2 min
 ```
 
 A velocidade e quanto falta são os mesmos números que julgam a fonte lenta, e a tela nunca diz que falta pouco numa fonte que sai. Antes de haver o que medir, a linha diz `medindo`. Com o `.parcial` parado há 5 s ou mais, diz `0 B/s · parada ha <N> s`.
@@ -585,7 +585,7 @@ A velocidade e quanto falta são os mesmos números que julgam a fonte lenta, e 
 #### Instalar sem rede
 
 ```powershell
-arca prepare --dispositivo 1 --iso D:\clonezilla-live-3.3.3-15-amd64.zip
+arca prepare --dispositivo 1 --iso D:\clonezilla-live-3.3.5-3-amd64.zip
 ```
 
 O SHA256 é conferido do mesmo jeito; só o `curl` é pulado. É o que salva quando a máquina que precisa preparar o dispositivo é justamente a que está sem Windows e sem rede.
@@ -598,14 +598,14 @@ O SHA256 é conferido do mesmo jeito; só o `curl` é pulado. É o que salva qua
 | *(nenhuma linha)* | O pacote guardado já batia com o SHA256, e não foi reescrito |
 | `nao batia com o SHA256 deste ARCA · substituido pela copia do --iso` | O guardado não era o pacote. A cópia passou e tomou o lugar dele |
 | `nao deu para medir o que ja esta guardado (<motivo>) · deixado como esta` | O `certutil` ou o Windows não deixaram medir o guardado. Não ter conseguido medir não é o mesmo que não bater, e ele fica como está |
-| `nao deu para guardar em <pasta> (<motivo>) · este preparo segue do --iso` | A pasta ou o `.parcial` não aceitaram escrita, faltou espaço para os 535,5 MB, há uma pasta com o nome do pacote, ou a cópia não se deixou medir. O `arca.log` ganha um `AVISO` com o mesmo motivo |
+| `nao deu para guardar em <pasta> (<motivo>) · este preparo segue do --iso` | A pasta ou o `.parcial` não aceitaram escrita, faltou espaço para os 488,6 MB, há uma pasta com o nome do pacote, ou a cópia não se deixou medir. O `arca.log` ganha um `AVISO` com o mesmo motivo |
 | `a copia nao bateu com o SHA256 · este preparo segue do --iso` | A cópia não saiu igual ao arquivo que passou. O `.parcial` é zerado |
 | `o preparo de verdade copia o --iso para este PC; o ensaio nao escreve` | É o `--dry-run`, e nada é escrito |
 
 **O `--iso` nomeia o arquivo, e não a pasta onde ele está** — e um caminho relativo vale a partir da pasta de onde o comando foi digitado. Com o pacote na pasta de downloads, o caminho inteiro entre aspas é a forma que não erra:
 
 ```powershell
-arca prepare --dispositivo 1 --iso "C:\Users\<voce>\Downloads\clonezilla-live-3.3.3-15-amd64.zip"
+arca prepare --dispositivo 1 --iso "C:\Users\<voce>\Downloads\clonezilla-live-3.3.5-3-amd64.zip"
 ```
 
 Um caminho que não existe, uma pasta no lugar do arquivo, um pacote de outra versão e um zip sem o `bootx64.efi` são recusados no pré-voo, **antes do passo 5** — o disco fica intacto.
@@ -627,9 +627,9 @@ Sem `--dispositivo`, o ensaio ainda passa pelo menu — ele pergunta o número, 
 ```
 > arca prepare --dispositivo 1
 
-  Fonte ........................... 3.3.3-15 · free.nchc.org.tw (oldstable)
-  Baixando Clonezilla ............. [████████████████████] 100% · 535,5 de 535,5 MB · 5,1 MB/s
-  Pacote conferido ................ ok · 00cee7700433 · guardado neste PC em C:\Users\Ana Paula\AppData\Local\ARCA\clonezilla-live-3.3.3-15-amd64.zip · nada tocado ainda (PR-7)
+  Fonte ........................... 3.3.5-3 · free.nchc.org.tw (oldstable)
+  Baixando Clonezilla ............. [████████████████████] 100% · 488,6 de 488,6 MB · 5,1 MB/s
+  Pacote conferido ................ ok · 6383d08d78a9 · guardado neste PC em C:\Users\Ana Paula\AppData\Local\ARCA\clonezilla-live-3.3.5-3-amd64.zip · nada tocado ainda (PR-7)
   Disco 1 ......................... JMicron Generic · USB · 447,1 GB
   Tipo de midia ................... External hard disk media · nao e disco fixo (PR-5)
   Sistema ......................... IsSystem false · IsBoot false · nao carrega o C:
@@ -648,7 +648,7 @@ O QUE VAI FICAR NO LUGAR:
        2  FAT32    1,6 GB  ARCABOOT    o Clonezilla e o ARCA moram aqui
 
 E O QUE MAIS VAI ACONTECER:
-  Clonezilla 3.3.3-15 · do pacote guardado neste PC, conferido contra o valor
+  Clonezilla 3.3.5-3 · do pacote guardado neste PC, conferido contra o valor
      compilado neste ARCA (PR-1)
   Uma copia do pacote fica no ARCAVAULT, para o dispositivo se reconstruir
      sozinho (PR-3)
@@ -667,8 +667,8 @@ Digite o modelo do disco para confirmar: JMicron Generic
   Particionando ................... ok · GPT, 2 particoes de dados basicos ({ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}) · sem a MSR
   Formatando e rotulando .......... ok · ARCAVAULT (NTFS) em E: · ARCABOOT (FAT32) em F:
   Conferido apos escrever ......... ok · relido do disco · nenhuma particao ativa, unidade 4096 (C-3)
-  SHA256 conferido ................ ok · 00cee7700433 · de C:\Users\Ana Paula\AppData\Local\ARCA\clonezilla-live-3.3.3-15-amd64.zip
-  Copia do pacote em ARCAVAULT .... ok · E:\clonezilla-live-3.3.3-15-amd64.zip (PR-3)
+  SHA256 conferido ................ ok · 6383d08d78a9 · de C:\Users\Ana Paula\AppData\Local\ARCA\clonezilla-live-3.3.5-3-amd64.zip
+  Copia do pacote em ARCAVAULT .... ok · E:\clonezilla-live-3.3.5-3-amd64.zip (PR-3)
   Extraindo ....................... ok · F:\
   Estado inerte ................... ok · o `set default` do pacote era "0", e voltou para `live-default`
   Instalando o ARCA em ARCABOOT ... ok · F:\arca\arca.exe (§4.1)
@@ -1515,7 +1515,7 @@ Number FriendlyName        Size BusType IsSystem IsBoot
 arca prepare --dispositivo 1 --dry-run
 ```
 
-Leia a tela inteira. Ela diz o que existe no disco hoje, o que vai ficar no lugar, e o que mais vai acontecer — de onde vem o Clonezilla, a entrada de firmware, o `arca.exe`. O ensaio não baixa nada: sem o pacote guardado neste PC, ele diz que o preparo de verdade vai baixar 535,5 MB antes de qualquer pergunta.
+Leia a tela inteira. Ela diz o que existe no disco hoje, o que vai ficar no lugar, e o que mais vai acontecer — de onde vem o Clonezilla, a entrada de firmware, o `arca.exe`. O ensaio não baixa nada: sem o pacote guardado neste PC, ele diz que o preparo de verdade vai baixar 488,6 MB antes de qualquer pergunta.
 
 ### Passo 3 — Preparar o dispositivo
 
@@ -1525,7 +1525,7 @@ arca prepare --dispositivo 1
 
 Ou `arca prepare` e o número da lista — dá no mesmo, e os dois caminhos passam pelo que vem a seguir.
 
-O primeiro preparo de cada versão do Clonezilla começa baixando 535,5 MB no pré-voo, antes do plano, com o andamento na tela — são alguns minutos —, e guarda o pacote neste PC. Os seguintes usam o pacote guardado, sem rede. Depois do plano, responde `s` e digita o **modelo do disco**. No fim, o dispositivo está pronto e **inerte**.
+O primeiro preparo de cada versão do Clonezilla começa baixando 488,6 MB no pré-voo, antes do plano, com o andamento na tela — são alguns minutos —, e guarda o pacote neste PC. Os seguintes usam o pacote guardado, sem rede. Depois do plano, responde `s` e digita o **modelo do disco**. No fim, o dispositivo está pronto e **inerte**.
 
 > Se você já tinha outro dispositivo ARCA conectado, **desconecte um dos dois agora**. O ARCA opera um por vez.
 
@@ -1798,8 +1798,8 @@ O `estado.json` é um JSON escrito e lido à mão, sem dependência nova:
 |---|---|
 | `%LOCALAPPDATA%\ARCA\arca.log` | O registro local. **Descartável** |
 | `%LOCALAPPDATA%\ARCA\arca.log.anterior` | A geração anterior, rotacionada a 1 MB |
-| `%LOCALAPPDATA%\ARCA\clonezilla-live-3.3.3-15-amd64.zip` | O **pacote guardado** do `arca prepare`: o zip do Clonezilla, que só existe com este nome depois de passar no SHA256 e é conferido de novo a cada uso (PR-7). Vem do download do pré-voo ou de um `--iso` que passou no SHA256, copiado para cá (PR-2). Uma restauração o leva embora, e isso custa um download, ou um `--iso` |
-| `%LOCALAPPDATA%\ARCA\clonezilla-live-3.3.3-15-amd64.zip.parcial` | O download em andamento, que a próxima execução retoma. Fica depois de um download interrompido. É também por onde passa a cópia do `--iso`, conferida antes de virar o pacote guardado. O que chegou e não bateu com o SHA256 é zerado na hora, e a próxima execução baixa do zero |
+| `%LOCALAPPDATA%\ARCA\clonezilla-live-3.3.5-3-amd64.zip` | O **pacote guardado** do `arca prepare`: o zip do Clonezilla, que só existe com este nome depois de passar no SHA256 e é conferido de novo a cada uso (PR-7). Vem do download do pré-voo ou de um `--iso` que passou no SHA256, copiado para cá (PR-2). Uma restauração o leva embora, e isso custa um download, ou um `--iso` |
+| `%LOCALAPPDATA%\ARCA\clonezilla-live-3.3.5-3-amd64.zip.parcial` | O download em andamento, que a próxima execução retoma. Fica depois de um download interrompido. É também por onde passa a cópia do `--iso`, conferida antes de virar o pacote guardado. O que chegou e não bateu com o SHA256 é zerado na hora, e a próxima execução baixa do zero |
 
 O registro anota a linha de comando **bruta** de cada invocação — que é o que denuncia um argumento perdido na elevação. Trecho real do `arca.log` de 22/08/2026, preservado em `recursos/capturas/arca-log-windows-2026-08-23-pos-restauracao.txt` (a palavra `suposto` é daquela versão do código, de antes de o oráculo do §4.5 existir):
 
@@ -1923,7 +1923,7 @@ O ARCA para aqui e nao extrai nada. O numero esperado esta compilado neste
 binario e nao veio junto do download.
 ```
 
-Ou o download veio corrompido — rode de novo —, ou o arquivo do outro lado não é o que este ARCA conhece. A causa mais comum com `--iso` é baixar **o Clonezilla de hoje** em vez da versão que este ARCA fixa: o SourceForge publica versões novas, e `3.3.3-15` é a que este binário conhece.
+Ou o download veio corrompido — rode de novo —, ou o arquivo do outro lado não é o que este ARCA conhece. A causa mais comum com `--iso` é baixar **o Clonezilla de hoje** em vez da versão que este ARCA fixa: o SourceForge publica versões novas, e `3.3.5-3` é a que este binário conhece.
 
 **Nada foi apagado**: com ou sem `--iso`, a recusa vem do pré-voo, antes do passo 0. Sem `--iso`, o arquivo que não bateu é o recém-baixado, no `.parcial`, em `%LOCALAPPDATA%\ARCA\`: ele é **zerado** na hora, o pacote guardado não é substituído por ele, e a próxima execução baixa do zero, em vez de retomá-lo. Isso vale também para o que não é o pacote — uma página de login de Wi-Fi entregue no lugar do zip —, que de outro modo seria retomado em toda execução seguinte. Quando o `certutil` não consegue medir o `.parcial`, a recusa é outra, e ele não é zerado: não ter conseguido medir não é o mesmo que não bater. Um pacote guardado que deixou de bater não chega a esta recusa: o pré-voo diz `nao bate com o SHA256 deste ARCA · baixando de novo, do zero` e baixa outro.
 
@@ -1933,7 +1933,7 @@ Ela só aparece depois do passo 5 se o arquivo mudar entre o pré-voo e o passo 
 
 ```
 O `--iso` nomeia o arquivo, e nao a pasta onde ele esta: ele termina em
-`clonezilla-live-3.3.3-15-amd64.zip`. Um caminho relativo vale a partir da pasta
+`clonezilla-live-3.3.5-3-amd64.zip`. Um caminho relativo vale a partir da pasta
 de onde o comando foi digitado. Nada foi apagado (PR-2)
 ```
 
@@ -1943,11 +1943,11 @@ O ARCA procurou exatamente o caminho que recebeu e não achou nada — um caminh
 
 ```
 O pacote esta dentro dela — passe o caminho inteiro, entre aspas:
-"C:\Users\Ana Paula\Downloads\clonezilla-live-3.3.3-15-amd64.zip". Nada foi
+"C:\Users\Ana Paula\Downloads\clonezilla-live-3.3.5-3-amd64.zip". Nada foi
 apagado (PR-2)
 ```
 
-O `--iso` recebeu a pasta onde o pacote está, e não o pacote. Quando o `clonezilla-live-3.3.3-15-amd64.zip` está dentro dela, a mensagem é esta: passe ao `--iso` o caminho que ela dá, entre aspas. O ARCA não segue sozinho com o arquivo que achou — o `--iso` nomeia o arquivo, e quem o nomeia é você.
+O `--iso` recebeu a pasta onde o pacote está, e não o pacote. Quando o `clonezilla-live-3.3.5-3-amd64.zip` está dentro dela, a mensagem é esta: passe ao `--iso` o caminho que ela dá, entre aspas. O ARCA não segue sozinho com o arquivo que achou — o `--iso` nomeia o arquivo, e quem o nomeia é você.
 
 Quando o pacote não está na pasta, a mensagem diz `Esse arquivo nao esta nesta pasta`, e o que falta é achar o download. O pacote é o **zip**, e não o ISO.
 
@@ -1956,22 +1956,22 @@ Quando o pacote não está na pasta, a mensagem diz `Esse arquivo nao esta nesta
 ### `nao deu para saber se ... esta la`
 
 ```
-nao deu para saber se `C:\Users\Ana Paula\Downloads\clonezilla-live-3.3.3-15-amd64.zip`
+nao deu para saber se `C:\Users\Ana Paula\Downloads\clonezilla-live-3.3.5-3-amd64.zip`
 esta la (Acesso negado. (os error 5)). Isto NAO e o mesmo que ele nao estar la.
 Nada foi apagado (PR-2)
 ```
 
-O Windows não deixou olhar o caminho do `--iso` e respondeu o que está entre parênteses. Quando o `--iso` é uma pasta, o caminho citado é o do `clonezilla-live-3.3.3-15-amd64.zip` dentro dela. O arquivo pode estar lá: o que falta é acesso a ele, ou uma leitura que funcione no disco onde ele está. **Nada foi apagado**: esta recusa acontece no pré-voo, antes do passo 0.
+O Windows não deixou olhar o caminho do `--iso` e respondeu o que está entre parênteses. Quando o `--iso` é uma pasta, o caminho citado é o do `clonezilla-live-3.3.5-3-amd64.zip` dentro dela. O arquivo pode estar lá: o que falta é acesso a ele, ou uma leitura que funcione no disco onde ele está. **Nada foi apagado**: esta recusa acontece no pré-voo, antes do passo 0.
 
 ### `nao deu para baixar o Clonezilla ... de nenhuma das N fontes`
 
 ```
-erro: nao deu para baixar o Clonezilla 3.3.3-15 de nenhuma das 3 fontes:
+erro: nao deu para baixar o Clonezilla 3.3.5-3 de nenhuma das 3 fontes:
   free.nchc.org.tw (oldstable) — nao respondeu em 30 s
-  free.nchc.org.tw (stable) — parou de mandar por 60 s, com 120,0 MB de 535,5 MB
+  free.nchc.org.tw (stable) — parou de mandar por 60 s, com 120,0 MB de 488,6 MB
   downloads.sourceforge.net — HTTP 404
 O que ja veio fica guardado, e a proxima tentativa continua de onde parou. Para nao depender do download do ARCA, baixe pelo navegador
-  https://free.nchc.org.tw/clonezilla-live/oldstable/3.3.3-15/clonezilla-live-3.3.3-15-amd64.zip
+  https://downloads.sourceforge.net/project/clonezilla/clonezilla_live_stable/3.3.5-3/clonezilla-live-3.3.5-3-amd64.zip
 e passe o arquivo com --iso. Nada foi apagado (PR-7)
 ```
 
@@ -2005,12 +2005,12 @@ Abra a pasta no Explorador — `%LOCALAPPDATA%\ARCA` na barra de endereço —, 
 ### `faltam N MB para baixar o pacote, e ... tem M MB livres`
 
 ```
-erro: faltam 536 MB para baixar o pacote, e C:\Users\Ana Paula\AppData\Local\ARCA tem 100 MB livres. Nada foi apagado (PR-7)
+erro: faltam 489 MB para baixar o pacote, e C:\Users\Ana Paula\AppData\Local\ARCA tem 100 MB livres. Nada foi apagado (PR-7)
 ```
 
 O volume onde mora a pasta do pacote guardado — o `C:`, quase sempre — não tem espaço livre para o que falta baixar. A conta é do que **falta**: com parte do pacote já no `.parcial`, o que já veio não entra nela. **Nada foi apagado**: a recusa vem do pré-voo, antes de qualquer download e antes do passo 0.
 
-Libere espaço nesse volume — pelo menos os MB que a mensagem diz que faltam — e rode de novo. Ou baixe o pacote pelo navegador para outro disco e passe-o com `--iso`. Sem espaço para guardar a cópia dele, a tela diz `nao deu para guardar em <pasta> (precisa de 536 MB livres, e ha <N> MB) · este preparo segue do --iso`, e o preparo segue do arquivo do `--iso`.
+Libere espaço nesse volume — pelo menos os MB que a mensagem diz que faltam — e rode de novo. Ou baixe o pacote pelo navegador para outro disco e passe-o com `--iso`. Sem espaço para guardar a cópia dele, a tela diz `nao deu para guardar em <pasta> (precisa de 489 MB livres, e ha <N> MB) · este preparo segue do --iso`, e o preparo segue do arquivo do `--iso`.
 
 ### `o disco N NAO e mais o que estava no plano`
 

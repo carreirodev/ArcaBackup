@@ -334,21 +334,23 @@ mod testes {
     fn a_barra_e_a_porcentagem_arredondam_para_baixo() {
         let comeco = |recebido| montar(recebido, Ritmo::Medindo);
 
-        assert!(comeco(0).starts_with("[░░░░░░░░░░░░░░░░░░░░]   0% · 0,0 de 535,5 MB"));
+        // Sobre o pacote da `3.3.5-3`, de 512.345.611 bytes (WPC-658): 120 MB
+        // sao 24,56%, e um byte a menos que o pacote sao 99,99%.
+        assert!(comeco(0).starts_with("[░░░░░░░░░░░░░░░░░░░░]   0% · 0,0 de 488,6 MB"));
         assert!(
-            comeco(125_829_120).starts_with("[████░░░░░░░░░░░░░░░░]  22% · 120,0 de 535,5 MB"),
+            comeco(125_829_120).starts_with("[████░░░░░░░░░░░░░░░░]  24% · 120,0 de 488,6 MB"),
             "{}",
             comeco(125_829_120)
         );
         assert!(
-            comeco(561_478_647).starts_with("[███████████████████░]  99% · 535,5 de 535,5 MB"),
+            comeco(512_345_610).starts_with("[███████████████████░]  99% · 488,6 de 488,6 MB"),
             "{}",
-            comeco(561_478_647)
+            comeco(512_345_610)
         );
         assert!(
-            comeco(561_478_648).starts_with("[████████████████████] 100% · 535,5 de 535,5 MB"),
+            comeco(512_345_611).starts_with("[████████████████████] 100% · 488,6 de 488,6 MB"),
             "{}",
-            comeco(561_478_648)
+            comeco(512_345_611)
         );
     }
 
@@ -370,7 +372,7 @@ mod testes {
         let medicao = medindo(0, &[(0.0, 0), (10.0, 10_485_760), (30.0, 115_343_360)]);
         assert_eq!(
             com_o_rotulo(&medicao.linha_viva()),
-            "  Baixando Clonezilla ............. [████░░░░░░░░░░░░░░░░]  20% · 110,0 de 535,5 MB · 5,0 MB/s · faltam 2 min"
+            "  Baixando Clonezilla ............. [████░░░░░░░░░░░░░░░░]  22% · 110,0 de 488,6 MB · 5,0 MB/s · faltam 2 min"
         );
 
         // Com menos de 20 s, a janela e desde o comeco da fonte: 10 MB em 10 s.
@@ -395,10 +397,12 @@ mod testes {
     #[test]
     fn mais_de_uma_hora_sai_em_horas_e_minutos() {
         // O critério 4: 16 MB no `.parcial`, 1.310.720 bytes nos últimos 20 s.
+        // Do pacote de 512.345.611 bytes faltam 7.561,8 s: 126,03 min, que
+        // arredondam para cima.
         let medicao = medindo(15_466_496, &[(20.0, 16_777_216)]);
         assert_eq!(
             com_o_rotulo(&medicao.linha_viva()),
-            "  Baixando Clonezilla ............. [░░░░░░░░░░░░░░░░░░░░]   2% · 16,0 de 535,5 MB · 64,0 KB/s · faltam 2 h 19 min"
+            "  Baixando Clonezilla ............. [░░░░░░░░░░░░░░░░░░░░]   3% · 16,0 de 488,6 MB · 64,0 KB/s · faltam 2 h 7 min"
         );
     }
 
@@ -407,7 +411,7 @@ mod testes {
         let parada = medindo(0, &[(0.0, 0), (10.0, 10_485_760), (15.0, 10_485_760)]);
         assert_eq!(
             com_o_rotulo(&parada.linha_viva()),
-            "  Baixando Clonezilla ............. [░░░░░░░░░░░░░░░░░░░░]   1% · 10,0 de 535,5 MB · 0 B/s · parada ha 5 s"
+            "  Baixando Clonezilla ............. [░░░░░░░░░░░░░░░░░░░░]   2% · 10,0 de 488,6 MB · 0 B/s · parada ha 5 s"
         );
 
         // Com 4 s sem crescer, a linha ainda estima.
@@ -515,11 +519,12 @@ mod testes {
         // A borda dos critérios 8 e 10: a 64 KB/s, com 39.321.600 bytes
         // faltando, faltam exatamente 600 s, e a fonte continua; um byte a
         // mais e ela sai. `>=` no lugar de `>` passaria pelos outros testes,
-        // que ficam em 567 s e em 8.547 s.
-        let no_limite = medindo(520_846_328, &[(20.0, 522_157_048)]);
+        // que ficam em 570 s e em 7.798 s. Os numeros sao do pacote de
+        // 512.345.611 bytes (WPC-658): 512.345.611 - 39.321.600 = 473.024.011.
+        let no_limite = medindo(471_713_291, &[(20.0, 473_024_011)]);
         assert_eq!(no_limite.lentidao(), None);
 
-        let um_byte_alem = medindo(520_846_327, &[(20.0, 522_157_047)]);
+        let um_byte_alem = medindo(471_713_290, &[(20.0, 473_024_010)]);
         assert!(
             matches!(
                 um_byte_alem.lentidao(),
@@ -536,7 +541,7 @@ mod testes {
     #[test]
     fn a_fonte_lenta_e_julgada_pelo_que_falta() {
         // O critério 8: 1.310.720 bytes em 20 s, do zero, sao 64 KB/s, e o
-        // que falta levaria 8.547 s.
+        // que falta do pacote de 512.345.611 bytes levaria 7.798 s.
         let lenta = medindo(0, &[(20.0, 1_310_720)]);
         let lentidao = lenta
             .lentidao()
@@ -544,14 +549,14 @@ mod testes {
         assert_eq!(lentidao.velocidade(), 65_536);
         assert_eq!(
             lentidao.to_string(),
-            "lenta: faltariam 2 h 23 min a 64,0 KB/s"
+            "lenta: faltariam 2 h 10 min a 64,0 KB/s"
         );
 
         // E a linha da tela, na mesma amostra, diz os mesmos numeros.
         assert!(
             lenta
                 .linha_viva()
-                .ends_with(" · 64,0 KB/s · faltam 2 h 23 min"),
+                .ends_with(" · 64,0 KB/s · faltam 2 h 10 min"),
             "{}",
             lenta.linha_viva()
         );
@@ -572,8 +577,10 @@ mod testes {
 
     #[test]
     fn perto_do_fim_a_fonte_lenta_termina() {
-        // O critério 10: com 524.288.000 bytes e 64 KB/s, faltam 567 s.
-        let perto = medindo(522_977_280, &[(20.0, 524_288_000)]);
+        // O critério 10: com 453 MB do pacote de 512.345.611 bytes e
+        // 64 KB/s, faltam 570 s. Era 500 MB do pacote da `3.3.3-15`, com
+        // 567 s, e o de agora nao chega a 500 MB (WPC-658).
+        let perto = medindo(473_694_208, &[(20.0, 475_004_928)]);
         assert_eq!(perto.lentidao(), None);
         assert!(
             perto.linha_viva().ends_with(" · 64,0 KB/s · faltam 10 min"),

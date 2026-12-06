@@ -100,8 +100,9 @@ arquivo prova o que o hardware executou.
 
 O `ocs-sr-help.txt` não foi digitado por ninguém. Ele saiu da própria receita
 de `ARCA-TESTE-03`, que começa com
-`ocs-sr --help > /home/partimag/ARCA-LOGS/ocs-sr-help.txt 2>&1`. A primeira
-linha do arquivo é `/usr/sbin/ocs-sr: --help: invalid option` — o `ocs-sr`
+`ocs-sr --help > /home/partimag/ARCA-LOGS/ocs-sr-help.txt 2>&1`. A segunda
+linha do arquivo, depois de `Setting the TERM as linux`, é
+`/usr/sbin/ocs-sr: --help: invalid option` — o `ocs-sr`
 desta versão não conhece `--help` e responde com o *usage* completo, que é o
 que se queria. É o help **desta** versão, tirado **desta** execução, e é com
 ele na mão que as decisões sobre `-scs`, `-p` e `-batch` foram tomadas.
@@ -1252,3 +1253,88 @@ produção.
   a `ARCABOOT` atual. A leitura da NVRAM não está aqui como captura porque o
   script que a fez não é ferramenta que outra pessoa tenha — está transcrita
   no ADR.
+
+## O pacote da 3.3.5-3 (WPC-658, 06/12/2026)
+
+O ARCA passou a instalar a `3.3.5-3`, a última estável naquele dia, a pedido do
+usuário. Estas quatro capturas são o que a liga ao que o ARCA sabia da
+`3.3.3-15`. As capturas da `3.3.3-15` continuam aqui, sem edição: os
+dispositivos preparados antes de 06/12/2026 têm aquela versão, e o que elas
+provam sobre ela continua verdadeiro.
+
+| Arquivo | O que é | Bytes | SHA256 |
+|---|---|---|---|
+| `clonezilla-checksums-2026-12-06.txt` | O `CHECKSUMS.TXT` de `free.nchc.org.tw/clonezilla-live/stable/`, igual byte a byte ao de `clonezilla.org/downloads/stable/data/` | 1433 | `5d5e5a3d…2d231f55` |
+| `clonezilla-checksums-2026-12-06.txt.gpg` | A assinatura dele, do mesmo mirror | 833 | `0f93b5a3…98e05029` |
+| `grub-clonezilla-do-pacote-3.3.5-3.cfg` | O `boot/grub/grub.cfg` de dentro do `clonezilla-live-3.3.5-3-amd64.zip`, extraído com o `bsdtar` do `System32` | 11641 | `f91142dc…e838afcc` |
+| `ocs-sr-help-3.3.5-3.txt` | O `ocs-sr --help` da `3.3.5-3`, tirado de dentro do pacote — ver abaixo | 20416 | `3ece980d…aaf44d41` |
+
+### O SHA256 tem três caminhos, e o terceiro é novo
+
+O zip veio do **SourceForge**, 512.345.611 bytes, e o `certutil -hashfile …
+SHA256` deu `6383d08d78a903b45573a31f53c95c2ab928ab69f39a5fe18f83d46209a029b5`, o
+número que o `CHECKSUMS.TXT` do mirror do projeto publica. É o par de
+servidores que a `3.3.3-15` teve em 23/08/2026.
+
+O terceiro é a **assinatura**. O `gpg --verify` do `.gpg` contra o `.txt`
+respondeu *Good signature from "DRBL Project (Diskless Remote Boot in Linux)
+<drbl@nchc.org.tw>"*, chave `54C0 821A 4871 5DAF D61B FCAF 6678 57D0 4559 9AFD`,
+assinado em 26/11/2026. A chave pública veio de `drbl.org/GPG-KEY-DRBL`, um
+terceiro servidor, num chaveiro descartável. O `gpg` avisa que ninguém
+certificou a chave, e é verdade: o que ela prova é que o `CHECKSUMS.TXT` foi
+assinado pela mesma chave que `drbl.org` publica, e não quem a guarda.
+
+### O help saiu de dentro do zip, e não de um boot
+
+O `ocs-sr-help.txt` da `3.3.3-15` saiu do live, escrito por uma receita de
+teste em 20/08/2026. O da `3.3.5-3` não podia sair assim: nenhum dispositivo
+tinha a versão, e o boot que a põe num dispositivo é o marco que esta captura
+precede.
+
+Ele saiu do próprio pacote. O `live/filesystem.squashfs` do zip, que é o
+sistema que o live monta, foi extraído com o `unsquashfs` no WSL, e o
+`/usr/sbin/ocs-sr --help` rodou **dentro dele**, num chroot sem root:
+
+```text
+unshare --map-root-user --mount --pid --fork chroot <raiz> \
+  /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin TERM=dumb \
+  bash -c "/usr/sbin/ocs-sr --help" > ocs-sr-help.txt 2>&1
+```
+
+O `bash`, o `ocs-sr` e as funções que ele carrega são os do pacote; do WSL só
+vieram o kernel e o `unshare`.
+
+**O método foi conferido antes de ser usado.** O mesmo comando, sobre o
+`squashfs` do zip da `3.3.3-15`, deu um arquivo **idêntico byte a byte** ao
+`ocs-sr-help.txt` que saiu do live — 20154 bytes, as duas primeiras linhas
+inclusive (`Setting the TERM as linux` e `--help: invalid option`). É isso que
+faz do arquivo da `3.3.5-3` uma captura, e não uma reprodução.
+
+### O que as duas versões mostram, lado a lado
+
+- **O help só ganhou.** Entraram `-z10p` (zxc), `-z11p` (kanzi) e `-ruoab`, e o
+  `--net-filter` passou a listar os dois compressores novos. Nenhuma opção
+  sumiu ou mudou de forma, e todas as que as receitas de backup e de
+  restauração passam estão nas duas versões — há teste em `src/receita.rs`.
+- **O `ocs-chkimg --help` não mudou nada**, tirado pelo mesmo método. Não está
+  aqui como captura porque é igual nas duas.
+- **O `grub.cfg` mudou em quatro pontos.** O `live-toram`, de onde o bloco do
+  ARCA deriva ([ADR-0007](../../docs/adr/0007-o-bloco-do-arca-deriva-do-live-toram.md)),
+  ganhou `pci=pcie_bus_perf` e foi de 479 para 496 bytes, dentro da reserva de
+  512 do §10.2.3. O `efitextmode 0` passou a rodar só fora de Secure Boot. O
+  `insmod efi_gop` foi comentado. E a resolução preferida passou de `auto` para
+  `1024x768,640x480,auto`. São 216 linhas, contra 210, e o `set default="0"`
+  continua lá — o `arca prepare` o desarma igual
+  ([ADR-0018](../../docs/adr/0018-o-pacote-e-o-zip-e-o-prepare-desarma-o-que-instala.md)).
+- **O kernel do live foi do 7.0.14 para o 7.3.6**, lidos de `/lib/modules` dos
+  dois `squashfs`.
+- **O zip extraído encolheu**, de 571 MB para 522 MB, somados da listagem do
+  `bsdtar`. Os 356 arquivos continuam 356.
+
+### O que estas capturas não são
+
+**Prova de que a `3.3.5-3` funciona com o ARCA.** Elas provam que o que o ARCA
+supõe do Clonezilla continua escrito no Clonezilla novo. Quem prova que ele
+boota, faz o backup, confere e restaura é o marco em hardware da WPC-658 — e
+a correção da 3.3.4-16 no `restoredisk`, que liga a criação da tabela de
+partição, só uma restauração de verdade mostra.

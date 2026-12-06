@@ -2238,7 +2238,7 @@ mod testes {
     /// Onde um pacote baixado costuma estar de verdade — e o caminho tem
     /// espaço, que é metade das formas de digitá-lo errado.
     const NA_PASTA_DE_DOWNLOADS: &str =
-        r"C:\Users\Ana Paula\Downloads\clonezilla-live-3.3.3-15-amd64.zip";
+        r"C:\Users\Ana Paula\Downloads\clonezilla-live-3.3.5-3-amd64.zip";
 
     /// Uma bancada onde o arquivo do `--iso` **está lá**, e o `certutil`
     /// responde o resumo que se pedir sobre ele.
@@ -2310,7 +2310,7 @@ mod testes {
     fn um_iso_com_o_sha256_errado_recusa_com_o_disco_intacto() {
         // O caso de PR-1, e o mais provável depois de um caminho errado: o
         // SourceForge publica versões novas, e quem baixa "o Clonezilla" baixa
-        // a de hoje. O ARCA fixa a `3.3.3-15`, então o pacote certo do site
+        // a de hoje. O ARCA fixa a `3.3.5-3`, então o pacote certo do site
         // errado é o pacote errado — e descobrir isso não pode custar o disco.
         let outra_versao = "1d76439d27aa20ec74a8e22c486dcfab67473b6fd6bbc7376a806fede0293b10";
         let bancada = com_o_pacote_em(
@@ -2526,7 +2526,7 @@ mod testes {
     /// A linha que o pré-voo escreve quando o pacote guardado passa.
     fn linha_do_guardado(guardado: &Path) -> String {
         format!(
-            "  Pacote conferido ................ ok · 00cee7700433 · guardado neste PC em {} · nada tocado ainda (PR-7)\n",
+            "  Pacote conferido ................ ok · 6383d08d78a9 · guardado neste PC em {} · nada tocado ainda (PR-7)\n",
             guardado.display()
         )
     }
@@ -2744,8 +2744,8 @@ mod testes {
         assert_eq!(
             escritas[..2],
             [
-                "  Fonte ........................... 3.3.3-15 · free.nchc.org.tw (oldstable) · retomando de 120,0 MB\n",
-                "  Baixando Clonezilla ............. [████░░░░░░░░░░░░░░░░]  22% · 120,0 de 535,5 MB · medindo",
+                "  Fonte ........................... 3.3.5-3 · free.nchc.org.tw (oldstable) · retomando de 120,0 MB\n",
+                "  Baixando Clonezilla ............. [████░░░░░░░░░░░░░░░░]  24% · 120,0 de 488,6 MB · medindo",
             ],
             "{escritas:?}"
         );
@@ -2825,12 +2825,12 @@ mod testes {
         );
         assert_eq!(
             erro.to_string(),
-            "nao deu para baixar o Clonezilla 3.3.3-15 de nenhuma das 3 fontes:\n  \
+            "nao deu para baixar o Clonezilla 3.3.5-3 de nenhuma das 3 fontes:\n  \
              free.nchc.org.tw (oldstable) — nao respondeu em 30 s\n  \
-             free.nchc.org.tw (stable) — parou de mandar por 60 s, com 120,0 MB de 535,5 MB\n  \
+             free.nchc.org.tw (stable) — parou de mandar por 60 s, com 120,0 MB de 488,6 MB\n  \
              downloads.sourceforge.net — HTTP 404\n\
              O que ja veio fica guardado, e a proxima tentativa continua de onde parou. Para nao depender do download do ARCA, baixe pelo navegador\n  \
-             https://free.nchc.org.tw/clonezilla-live/oldstable/3.3.3-15/clonezilla-live-3.3.3-15-amd64.zip\n\
+             https://downloads.sourceforge.net/project/clonezilla/clonezilla_live_stable/3.3.5-3/clonezilla-live-3.3.5-3-amd64.zip\n\
              e passe o arquivo com --iso. Nada foi apagado (PR-7)"
         );
         assert_eq!(
@@ -2927,8 +2927,8 @@ mod testes {
         let (_, tela) = bancada.pre_voo(false, None);
         assert!(
             tela.starts_with(
-                "  Fonte ........................... 3.3.3-15 · free.nchc.org.tw (oldstable)\n  \
-                 Baixando Clonezilla ............. [░░░░░░░░░░░░░░░░░░░░]   0% · 0,0 de 535,5 MB · medindo"
+                "  Fonte ........................... 3.3.5-3 · free.nchc.org.tw (oldstable)\n  \
+                 Baixando Clonezilla ............. [░░░░░░░░░░░░░░░░░░░░]   0% · 0,0 de 488,6 MB · medindo"
             ),
             "a execucao seguinte retomou a pagina: {tela}"
         );
@@ -3099,7 +3099,7 @@ mod testes {
         assert_eq!(
             erro.to_string(),
             format!(
-                "nao deu para guardar o pacote em {} (`clonezilla-live-3.3.3-15-amd64.zip` e uma pasta). Nada foi apagado (PR-7)",
+                "nao deu para guardar o pacote em {} (`clonezilla-live-3.3.5-3-amd64.zip` e uma pasta). Nada foi apagado (PR-7)",
                 bancada.registro.pasta().display()
             )
         );
@@ -3127,19 +3127,19 @@ mod testes {
         assert_eq!(
             erro.to_string(),
             format!(
-                "faltam 536 MB para baixar o pacote, e {} tem 100 MB livres. Nada foi apagado (PR-7)",
+                "faltam 489 MB para baixar o pacote, e {} tem 100 MB livres. Nada foi apagado (PR-7)",
                 bancada.registro.pasta().display()
             )
         );
         assert!(bancada.sistema.baixados.borrow().is_empty());
 
-        // O que conta é o que falta: com 500 MB já no `.parcial`, faltam
-        // 35,5 MB, e 40 MB livres bastam.
+        // O que conta é o que falta: com 450 MB já no `.parcial`, faltam
+        // 38,6 MB, e 40 MB livres bastam.
         let mut bancada =
             Bancada::nova("sem-espaco-retomando", ConsoleDeMentira::mudo()).sem_pacote_guardado();
         let parcial = bancada.parcial();
         bancada.arquivos =
-            ArquivosEmMemoria::novo().com_tamanho(&parcial, "o que ja veio", 500 * 1024 * 1024);
+            ArquivosEmMemoria::novo().com_tamanho(&parcial, "o que ja veio", 450 * 1024 * 1024);
         bancada.arquivos.espaco_livre = 40 * 1024 * 1024;
 
         let (pacote, _) = bancada.pre_voo(false, None);
@@ -3170,7 +3170,7 @@ mod testes {
         );
         assert_eq!(
             tela,
-            "  Pacote .......................... nao esta neste PC · o preparo de verdade baixa 535,5 MB antes de qualquer pergunta; o ensaio nao baixa\n"
+            "  Pacote .......................... nao esta neste PC · o preparo de verdade baixa 488,6 MB antes de qualquer pergunta; o ensaio nao baixa\n"
         );
 
         let plano = montar_o_plano(
@@ -3180,7 +3180,7 @@ mod testes {
         );
         assert!(
             plano.contains(
-                "  Clonezilla 3.3.3-15 · o preparo de verdade o baixa antes do menu (535,5 MB) e o guarda\n     \
+                "  Clonezilla 3.3.5-3 · o preparo de verdade o baixa antes do menu (488,6 MB) e o guarda\n     \
                  neste PC, com o SHA256 conferido contra o valor compilado neste ARCA (PR-1)\n"
             ),
             "{plano}"
@@ -3211,7 +3211,7 @@ mod testes {
 
         assert!(
             plano.contains(
-                "  Clonezilla 3.3.3-15 · do pacote guardado neste PC, conferido contra o valor\n     \
+                "  Clonezilla 3.3.5-3 · do pacote guardado neste PC, conferido contra o valor\n     \
                  compilado neste ARCA (PR-1)\n"
             ),
             "{plano}"
@@ -3283,14 +3283,14 @@ mod testes {
         assert_eq!(
             tela,
             format!(
-                "  Pacote conferido ................ ok · 00cee7700433 · {NA_PASTA_DE_DOWNLOADS} · nada tocado ainda (PR-2)\n"
+                "  Pacote conferido ................ ok · 6383d08d78a9 · {NA_PASTA_DE_DOWNLOADS} · nada tocado ainda (PR-2)\n"
             )
         );
 
         let plano = montar_o_plano(&preparacao_da_mesa(), &pacote.unwrap(), &sem_entrada());
         assert!(
             plano.contains(&format!(
-                "  Clonezilla 3.3.3-15 · do arquivo local {NA_PASTA_DE_DOWNLOADS} (PR-2)\n"
+                "  Clonezilla 3.3.5-3 · do arquivo local {NA_PASTA_DE_DOWNLOADS} (PR-2)\n"
             )),
             "{plano}"
         );
@@ -3304,7 +3304,7 @@ mod testes {
     /// A linha `Pacote conferido` do `--iso`, a de antes da WPC-220.
     fn linha_do_iso() -> String {
         format!(
-            "  Pacote conferido ................ ok · 00cee7700433 · {NA_PASTA_DE_DOWNLOADS} · nada tocado ainda (PR-2)\n"
+            "  Pacote conferido ................ ok · 6383d08d78a9 · {NA_PASTA_DE_DOWNLOADS} · nada tocado ainda (PR-2)\n"
         )
     }
 
@@ -3571,7 +3571,7 @@ mod testes {
         bancada.arquivos.espaco_livre = pacote::TAMANHO_BYTES - 1;
         let (pacote, tela) = bancada.pre_voo(false, Some(&iso));
         assert_eq!(pacote.unwrap(), PacoteDoPreVoo::DoIso(iso.clone()));
-        cobrar(&bancada, &tela, "precisa de 536 MB livres, e ha 535 MB");
+        cobrar(&bancada, &tela, "precisa de 489 MB livres, e ha 488 MB");
         assert!(bancada.arquivos.copiados().is_empty(), "copiou sem espaco");
 
         // E com o tamanho exato do pacote, a cópia acontece.
@@ -3591,7 +3591,7 @@ mod testes {
         cobrar(
             &bancada,
             &tela,
-            "`clonezilla-live-3.3.3-15-amd64.zip` e uma pasta",
+            "`clonezilla-live-3.3.5-3-amd64.zip` e uma pasta",
         );
         assert!(
             bancada.arquivos.copiados().is_empty(),
@@ -3970,7 +3970,7 @@ mod testes {
         assert_eq!(
             tela,
             format!(
-                "{}  Pacote guardado ................. nao deu para guardar em {} (`clonezilla-live-3.3.3-15-amd64.zip` e uma pasta) · este preparo segue do --iso\n",
+                "{}  Pacote guardado ................. nao deu para guardar em {} (`clonezilla-live-3.3.5-3-amd64.zip` e uma pasta) · este preparo segue do --iso\n",
                 linha_do_iso(),
                 bancada.registro.pasta().display()
             )
@@ -4169,8 +4169,8 @@ mod testes {
         assert_eq!(
             escritas[..2],
             [
-                "  Fonte ........................... 3.3.3-15 · free.nchc.org.tw (oldstable)\n",
-                "  Baixando Clonezilla ............. [░░░░░░░░░░░░░░░░░░░░]   0% · 0,0 de 535,5 MB · medindo",
+                "  Fonte ........................... 3.3.5-3 · free.nchc.org.tw (oldstable)\n",
+                "  Baixando Clonezilla ............. [░░░░░░░░░░░░░░░░░░░░]   0% · 0,0 de 488,6 MB · medindo",
             ],
             "{escritas:?}"
         );
@@ -4215,7 +4215,7 @@ mod testes {
         );
         assert_eq!(
             viva[3],
-            "\r  Baixando Clonezilla ............. [████░░░░░░░░░░░░░░░░]  20% · 110,0 de 535,5 MB · 5,0 MB/s · faltam 2 min"
+            "\r  Baixando Clonezilla ............. [████░░░░░░░░░░░░░░░░]  22% · 110,0 de 488,6 MB · 5,0 MB/s · faltam 2 min"
         );
     }
 
@@ -4240,7 +4240,7 @@ mod testes {
 
         assert_eq!(
             sem_a_sobra(&viva, 3),
-            "\r  Baixando Clonezilla ............. [░░░░░░░░░░░░░░░░░░░░]   1% · 10,0 de 535,5 MB · 0 B/s · parada ha 5 s"
+            "\r  Baixando Clonezilla ............. [░░░░░░░░░░░░░░░░░░░░]   2% · 10,0 de 488,6 MB · 0 B/s · parada ha 5 s"
         );
     }
 
@@ -4255,7 +4255,7 @@ mod testes {
                 crate::duplos::entregou(),
                 &[
                     amostra(0.0, 0),
-                    amostra(90.0, 456_621_048),
+                    amostra(90.0, 407_488_011),
                     amostra(110.0, pacote::TAMANHO_BYTES),
                 ],
             );
@@ -4267,7 +4267,7 @@ mod testes {
         let ultima = sem_a_sobra(&viva, viva.len() - 1);
         assert_eq!(
             ultima,
-            "\r  Baixando Clonezilla ............. [████████████████████] 100% · 535,5 de 535,5 MB · 5,0 MB/s"
+            "\r  Baixando Clonezilla ............. [████████████████████] 100% · 488,6 de 488,6 MB · 5,0 MB/s"
         );
         assert!(!viva.last().unwrap().contains("faltam"), "{viva:?}");
         // Logo depois da última escrita da linha viva vem o `\n` que a
@@ -4322,14 +4322,14 @@ mod testes {
         assert!(pacote.is_ok(), "{pacote:?}");
         assert!(
             tela.contains(
-                "\n  Fonte abandonada ................ free.nchc.org.tw (oldstable) · parou de mandar por 60 s, com 120,0 MB de 535,5 MB\n"
+                "\n  Fonte abandonada ................ free.nchc.org.tw (oldstable) · parou de mandar por 60 s, com 120,0 MB de 488,6 MB\n"
             ),
             "{tela}"
         );
         // A retomada saiu da linha viva para a linha `Fonte` (WPC-220).
         assert!(
             tela.contains(
-                "  Fonte ........................... 3.3.3-15 · free.nchc.org.tw (stable) · retomando de 120,0 MB\n"
+                "  Fonte ........................... 3.3.5-3 · free.nchc.org.tw (stable) · retomando de 120,0 MB\n"
             ),
             "{tela}"
         );
@@ -4387,11 +4387,11 @@ mod testes {
                 primeira.url
             ),
             format!(
-                "fonte {} · parou de mandar por 60 s, com 120,0 MB de 535,5 MB · 125829120 bytes desta fonte",
+                "fonte {} · parou de mandar por 60 s, com 120,0 MB de 488,6 MB · 125829120 bytes desta fonte",
                 segunda.url
             ),
             format!(
-                "fonte {} · entregou · 435649528 bytes desta fonte",
+                "fonte {} · entregou · 386516491 bytes desta fonte",
                 terceira.url
             ),
         ];
@@ -4483,15 +4483,15 @@ mod testes {
         assert_eq!(*bancada.sistema.encerrados.borrow(), vec![oldstable.url]);
         assert!(
             tela.contains(
-                "\n  Fonte abandonada ................ free.nchc.org.tw (oldstable) · lenta: faltariam 2 h 23 min a 64,0 KB/s\n"
+                "\n  Fonte abandonada ................ free.nchc.org.tw (oldstable) · lenta: faltariam 2 h 10 min a 64,0 KB/s\n"
             ),
             "{tela}"
         );
         // A tela mostra o mesmo número que decide (Key decision 3).
-        assert!(tela.contains(" · 64,0 KB/s · faltam 2 h 23 min"), "{tela}");
+        assert!(tela.contains(" · 64,0 KB/s · faltam 2 h 10 min"), "{tela}");
         assert!(
             tela.contains(
-                "  Fonte ........................... 3.3.3-15 · free.nchc.org.tw (stable) · retomando de 1,2 MB\n"
+                "  Fonte ........................... 3.3.5-3 · free.nchc.org.tw (stable) · retomando de 1,2 MB\n"
             ),
             "{tela}"
         );
@@ -4540,14 +4540,14 @@ mod testes {
             Bancada::nova("perto-do-fim", ConsoleDeMentira::mudo()).sem_pacote_guardado();
         let parcial = bancada.parcial();
         bancada.arquivos =
-            ArquivosEmMemoria::novo().com_tamanho(&parcial, "quase tudo", 522_977_280);
+            ArquivosEmMemoria::novo().com_tamanho(&parcial, "quase tudo", 473_694_208);
         bancada.arquivos.espaco_livre = MUITO_ESPACO;
         bancada.sistema = SistemaDeMentira::novo()
             .com_resumo(&parcial.to_string_lossy(), pacote::SHA256)
             .baixando_de(
                 pacote::FONTES[0].url,
                 crate::duplos::entregou(),
-                &[amostra(20.0, 524_288_000)],
+                &[amostra(20.0, 475_004_928)],
             );
 
         let (pacote, tela) = bancada.pre_voo(false, None);
@@ -4622,7 +4622,7 @@ mod testes {
         );
         assert!(
             tela.contains(
-                "  Fonte ........................... 3.3.3-15 · downloads.sourceforge.net · segunda volta · retomando de 3,8 MB\n"
+                "  Fonte ........................... 3.3.5-3 · downloads.sourceforge.net · segunda volta · retomando de 3,8 MB\n"
             ),
             "{tela}"
         );
@@ -4701,7 +4701,7 @@ mod testes {
         );
         let segunda_volta = &tela[tela.find("segunda volta").expect("nao houve segunda volta")..];
         let linhas = [
-            "  Fonte abandonada ................ downloads.sourceforge.net · parou de mandar por 60 s, com 3,8 MB de 535,5 MB\n".to_string(),
+            "  Fonte abandonada ................ downloads.sourceforge.net · parou de mandar por 60 s, com 3,8 MB de 488,6 MB\n".to_string(),
             "  Fonte abandonada ................ free.nchc.org.tw (oldstable) · nao respondeu em 30 s\n".to_string(),
             "  Fonte abandonada ................ free.nchc.org.tw (stable) · HTTP 404\n".to_string(),
         ];
@@ -4784,12 +4784,12 @@ mod testes {
         // segunda volta — e não uma por tentativa, que seriam seis.
         assert_eq!(
             erro.to_string(),
-            "nao deu para baixar o Clonezilla 3.3.3-15 de nenhuma das 3 fontes:\n  \
+            "nao deu para baixar o Clonezilla 3.3.5-3 de nenhuma das 3 fontes:\n  \
              free.nchc.org.tw (oldstable) — nao respondeu em 30 s\n  \
              free.nchc.org.tw (stable) — HTTP 404\n  \
-             downloads.sourceforge.net — parou de mandar por 60 s, com 3,8 MB de 535,5 MB\n\
+             downloads.sourceforge.net — parou de mandar por 60 s, com 3,8 MB de 488,6 MB\n\
              O que ja veio fica guardado, e a proxima tentativa continua de onde parou. Para nao depender do download do ARCA, baixe pelo navegador\n  \
-             https://free.nchc.org.tw/clonezilla-live/oldstable/3.3.3-15/clonezilla-live-3.3.3-15-amd64.zip\n\
+             https://downloads.sourceforge.net/project/clonezilla/clonezilla_live_stable/3.3.5-3/clonezilla-live-3.3.5-3-amd64.zip\n\
              e passe o arquivo com --iso. Nada foi apagado (PR-7)"
         );
         assert_eq!(bancada.particionador.enumeracoes.get(), 0);
@@ -4825,7 +4825,7 @@ mod testes {
             .collect();
         let esperadas = [
             format!(
-                "fonte {} · lenta: faltariam 2 h 23 min a 64,0 KB/s · 1310720 bytes desta fonte",
+                "fonte {} · lenta: faltariam 2 h 10 min a 64,0 KB/s · 1310720 bytes desta fonte",
                 oldstable.url
             ),
             format!(
@@ -4837,7 +4837,7 @@ mod testes {
                 sourceforge.url
             ),
             format!(
-                "fonte {} · entregou · 560167928 bytes desta fonte",
+                "fonte {} · entregou · 511034891 bytes desta fonte",
                 oldstable.url
             ),
         ];
@@ -4940,7 +4940,7 @@ mod testes {
         // arquivo que o `--iso` nomeia não está ali.
         let mut bancada = Bancada::nova("iso-pasta-sem-pacote", ConsoleDeMentira::mudo());
         bancada.arquivos = ArquivosEmMemoria::novo().com(
-            r"C:\Users\Ana Paula\Downloads\clonezilla-live-3.3.3-15-amd64.iso",
+            r"C:\Users\Ana Paula\Downloads\clonezilla-live-3.3.5-3-amd64.iso",
             "o iso, de mentira",
         );
 
@@ -4962,7 +4962,7 @@ mod testes {
         for trecho in [
             r"C:\Users\Ana Paula\Downloads",
             "e uma pasta",
-            "clonezilla-live-3.3.3-15-amd64.zip",
+            "clonezilla-live-3.3.5-3-amd64.zip",
             "nao esta nesta pasta",
             "Nada foi apagado",
         ] {
@@ -5016,7 +5016,7 @@ mod testes {
         let dito = erro.to_string();
         for trecho in [
             "e uma pasta",
-            r"C:\Users\Ana Paula\Downloads\clonezilla-live-3.3.3-15-amd64.zip",
+            r"C:\Users\Ana Paula\Downloads\clonezilla-live-3.3.5-3-amd64.zip",
             "Nada foi apagado",
         ] {
             assert!(dito.contains(trecho), "falta `{trecho}`: {dito}");
@@ -5050,7 +5050,7 @@ mod testes {
         // círculo.
         let mut bancada = Bancada::nova("iso-pasta-com-pasta", ConsoleDeMentira::mudo());
         bancada.arquivos = ArquivosEmMemoria::novo().com(
-            r"C:\Users\Ana Paula\Downloads\clonezilla-live-3.3.3-15-amd64.zip\live\vmlinuz",
+            r"C:\Users\Ana Paula\Downloads\clonezilla-live-3.3.5-3-amd64.zip\live\vmlinuz",
             "o kernel, de mentira",
         );
 
@@ -5178,7 +5178,7 @@ mod testes {
             Erro::PacoteRecusado(recusa @ pacote::RecusaDoPacote::NaoDeuParaOlhar { .. }) => {
                 assert_eq!(
                     recusa.to_string(),
-                    r"nao deu para saber se `C:\Users\Ana Paula\Downloads\clonezilla-live-3.3.3-15-amd64.zip` esta la (Acesso negado. (os error 5)). Isto NAO e o mesmo que ele nao estar la. Nada foi apagado (PR-2)"
+                    r"nao deu para saber se `C:\Users\Ana Paula\Downloads\clonezilla-live-3.3.5-3-amd64.zip` esta la (Acesso negado. (os error 5)). Isto NAO e o mesmo que ele nao estar la. Nada foi apagado (PR-2)"
                 );
             }
             outro => panic!("o `--iso` que nao se deixou olhar virou {outro}"),
@@ -5200,7 +5200,7 @@ mod testes {
         // (WPC-68), o pacote de dentro que não se deixava olhar fazia a recusa
         // da pasta dizer `Esse arquivo nao esta nesta pasta`. Aqui a pasta tem
         // o pacote, que o Windows não deixa olhar, e o ISO ao lado dele.
-        let dentro = r"C:\Users\Ana Paula\Downloads\clonezilla-live-3.3.3-15-amd64.zip";
+        let dentro = r"C:\Users\Ana Paula\Downloads\clonezilla-live-3.3.5-3-amd64.zip";
         let bancada = Bancada::nova("iso-pasta-com-pacote-ilegivel", ConsoleDeMentira::mudo());
         let arquivos = ArquivosQueRecusam::com(
             dentro,
@@ -5208,7 +5208,7 @@ mod testes {
             "Acesso negado. (os error 5)",
         )
         .com_arquivo(
-            r"C:\Users\Ana Paula\Downloads\clonezilla-live-3.3.3-15-amd64.iso",
+            r"C:\Users\Ana Paula\Downloads\clonezilla-live-3.3.5-3-amd64.iso",
             "o iso, de mentira",
         );
         let mut contexto = bancada.contexto(false);
@@ -5389,7 +5389,7 @@ mod testes {
     /// PC e conferido (PR-7).
     fn guardado_da_mesa() -> PacoteDoPreVoo {
         PacoteDoPreVoo::Guardado(PathBuf::from(
-            r"C:\Users\Ana Paula\AppData\Local\ARCA\clonezilla-live-3.3.3-15-amd64.zip",
+            r"C:\Users\Ana Paula\AppData\Local\ARCA\clonezilla-live-3.3.5-3-amd64.zip",
         ))
     }
 

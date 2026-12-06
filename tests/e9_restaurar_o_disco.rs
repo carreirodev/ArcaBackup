@@ -298,27 +298,44 @@ fn o_help_do_ocs_sr_continua_dizendo_que_o_destino_menor_e_recusado() {
     //
     // A recusa do ARCA continua valendo, e por outro motivo: a do Clonezilla
     // acontece do outro lado do reinicio. Ver o ADR-0010.
-    const HELP: &str = include_str!("../recursos/capturas/ocs-sr-help.txt");
-
-    assert!(
-        HELP.contains(
-            "By default it will be checked and if the size is smaller than the source disk, quit"
+    //
+    // Desde a WPC-658 vale para as duas versoes que um dispositivo pode ter:
+    // a `3.3.3-15`, dos dispositivos preparados antes de 06/12/2026, e a
+    // `3.3.5-3`, que o `arca prepare` instala.
+    const HELPS: [(&str, &str); 2] = [
+        (
+            "3.3.3-15",
+            include_str!("../recursos/capturas/ocs-sr-help.txt"),
         ),
-        "a conferencia de tamanho do destino deixou de ser o padrao do ocs-sr"
-    );
-    assert!(
-        HELP.contains("-icds, --ignore-chk-dsk-size-pt"),
-        "`-icds` sumiu do help, e e ele quem desligaria a conferencia"
-    );
+        (
+            "3.3.5-3",
+            include_str!("../recursos/capturas/ocs-sr-help-3.3.5-3.txt"),
+        ),
+    ];
 
-    // E a outra metade, que a E9 achou lendo o help inteiro: na restauracao
-    // tambem ha uma conferencia nativa ligada por padrao — mas ela e sobre a
-    // **imagem**, e roda antes de gravar. Nao e um segundo juiz do resultado,
-    // e P-6 continua aberta deste lado.
-    assert!(
-        HELP.contains("By default Clonezilla will check the image if restorable before restoring"),
-        "`-scr` sumiu do help"
-    );
+    for (versao, help) in HELPS {
+        assert!(
+            help.contains(
+                "By default it will be checked and if the size is smaller than the source disk, quit"
+            ),
+            "{versao}: a conferencia de tamanho do destino deixou de ser o padrao do ocs-sr"
+        );
+        assert!(
+            help.contains("-icds, --ignore-chk-dsk-size-pt"),
+            "{versao}: `-icds` sumiu do help, e e ele quem desligaria a conferencia"
+        );
+
+        // E a outra metade, que a E9 achou lendo o help inteiro: na
+        // restauracao tambem ha uma conferencia nativa ligada por padrao — mas
+        // ela e sobre a **imagem**, e roda antes de gravar. Nao e um segundo
+        // juiz do resultado, e P-6 continua aberta deste lado.
+        assert!(
+            help.contains(
+                "By default Clonezilla will check the image if restorable before restoring"
+            ),
+            "{versao}: `-scr` sumiu do help"
+        );
+    }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

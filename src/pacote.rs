@@ -4,14 +4,20 @@
 //! # Por que a versão é fixada, e por que **esta**
 //!
 //! PR-1 manda fixar a versão e compilar o SHA256 no binário. A escolha da
-//! versão não é gosto: **`3.3.3-15` é a que está bootando nesta mesa**. O
-//! `grub.cfg` do dispositivo traz `hostname=cl-3.3.3-15` em cada `menuentry`, e
-//! é sobre esse ambiente que rodaram o backup de 22/08, a restauração de 23/08
-//! e a verificação da E11.
-//!
+//! versão não é gosto. Até 06/12/2026 foi a **`3.3.3-15`, a que estava
+//! bootando nesta mesa**: o `grub.cfg` do dispositivo trazia
+//! `hostname=cl-3.3.3-15` em cada `menuentry`, e foi sobre esse ambiente que
+//! rodaram o backup de 22/08, a restauração de 23/08 e a verificação da E11.
 //! Fixar a versão que já provou que funciona é o mesmo movimento do
 //! [ADR-0014]: transcrever o que boota, em vez de instalar o que deveria
 //! bootar.
+//!
+//! Em 06/12/2026 passou a ser a **`3.3.5-3`**, a última estável naquele dia,
+//! a pedido do usuário (WPC-658). Ela não vinha provada por marco nenhum: o
+//! que a liga ao que o ARCA já sabia é a comparação, feita antes de trocar a
+//! constante, do `grub.cfg` e do `ocs-sr --help` das duas versões — o bloco do
+//! ARCA continua derivando do `live-toram` ([ADR-0007]) e nenhuma opção que a
+//! receita usa sumiu. O que a prova é o marco em hardware da mesma WPC-658.
 //!
 //! # O SHA256, e o que "baixado junto do arquivo não verifica nada" quer dizer
 //!
@@ -19,17 +25,18 @@
 //! alguma: quem pudesse trocar um trocaria o outro. Por isso ele é **constante
 //! de código** — está aqui, no binário, e viaja com o ARCA.
 //!
-//! O número foi obtido em 23/08/2026 de **duas fontes independentes**, e as
-//! duas dizem o mesmo:
+//! O número da `3.3.5-3` foi obtido em 06/12/2026 por **três caminhos**, e os
+//! três dizem o mesmo:
 //!
 //! | Fonte | O que ela é |
 //! |---|---|
 //! | `https://free.nchc.org.tw/clonezilla-live/stable/CHECKSUMS.TXT` | O mirror do próprio projeto, em Taiwan, onde o Clonezilla é desenvolvido |
 //! | O arquivo baixado do SourceForge, medido com `certutil -hashfile ... SHA256` | Outro servidor, outra rota |
+//! | A assinatura GPG do `CHECKSUMS.TXT`, conferida com a chave baixada de `drbl.org` | A chave do projeto, por um terceiro servidor |
 //!
-//! Servidores diferentes, o mesmo número. É o mais perto de verificação
-//! independente que este caso admite, e está registrado em
-//! `recursos/capturas/PROVENIENCIA.md`.
+//! Servidores diferentes, o mesmo número. A `3.3.3-15` teve os dois primeiros,
+//! em 23/08/2026; a assinatura foi conferida pela primeira vez na WPC-658.
+//! Está registrado em `recursos/capturas/PROVENIENCIA.md`.
 //!
 //! # O zip, e não o ISO — e a diferença entre eles foi medida
 //!
@@ -98,12 +105,12 @@ use std::time::Duration;
 
 /// A versão do Clonezilla que o ARCA instala.
 ///
-/// É a que está no `hostname=cl-3.3.3-15` do `grub.cfg` deste dispositivo, e a
-/// que rodou os três marcos em hardware deste projeto.
-pub const VERSAO: &str = "3.3.3-15";
+/// A última estável em 06/12/2026 (WPC-658). A anterior, `3.3.3-15`, é a que
+/// rodou os marcos em hardware das etapas E8 a E12.
+pub const VERSAO: &str = "3.3.5-3";
 
 /// O nome do arquivo, como o projeto o publica.
-pub const ARQUIVO: &str = "clonezilla-live-3.3.3-15-amd64.zip";
+pub const ARQUIVO: &str = "clonezilla-live-3.3.5-3-amd64.zip";
 
 /// Uma fonte do pacote: o nome que a tela mostra e de onde baixar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -127,8 +134,11 @@ pub struct Fonte {
 /// fonte, ele deu 1,5 MB/s e o SourceForge 0,9 MB/s. O mirror move a versao
 /// de `stable/` para `oldstable/<versao>/` quando sai a seguinte — e a
 /// `3.3.3-15` ja estava em `oldstable/` naquele dia —, por isso ele entra com
-/// as duas pastas, e um 404 custa um segundo. O SourceForge resolve para um
-/// mirror proximo de quem baixa, e o `curl` segue o redirecionamento com `-L`.
+/// as duas pastas, e um 404 custa um segundo. Em 06/12/2026 a `3.3.5-3` era a
+/// corrente: `stable/` respondia 200 e `oldstable/3.3.5-3/` respondia 404 —
+/// as duas trocam de papel quando sair a seguinte. O SourceForge resolve para
+/// um mirror proximo de quem baixa, e o `curl` segue o redirecionamento com
+/// `-L`.
 ///
 /// Nenhuma delas e confiavel, e por isso elas sao intercambiaveis: quem diz se
 /// o que veio e o pacote e o [`SHA256`] compilado. Ao trocar a versao, as tres
@@ -136,17 +146,28 @@ pub struct Fonte {
 pub const FONTES: [Fonte; 3] = [
     Fonte {
         rotulo: "free.nchc.org.tw (oldstable)",
-        url: "https://free.nchc.org.tw/clonezilla-live/oldstable/3.3.3-15/clonezilla-live-3.3.3-15-amd64.zip",
+        url: "https://free.nchc.org.tw/clonezilla-live/oldstable/3.3.5-3/clonezilla-live-3.3.5-3-amd64.zip",
     },
     Fonte {
         rotulo: "free.nchc.org.tw (stable)",
-        url: "https://free.nchc.org.tw/clonezilla-live/stable/clonezilla-live-3.3.3-15-amd64.zip",
+        url: "https://free.nchc.org.tw/clonezilla-live/stable/clonezilla-live-3.3.5-3-amd64.zip",
     },
     Fonte {
         rotulo: "downloads.sourceforge.net",
-        url: "https://downloads.sourceforge.net/project/clonezilla/clonezilla_live_stable/3.3.3-15/clonezilla-live-3.3.3-15-amd64.zip",
+        url: "https://downloads.sourceforge.net/project/clonezilla/clonezilla_live_stable/3.3.5-3/clonezilla-live-3.3.5-3-amd64.zip",
     },
 ];
+
+/// O endereço que a recusa de nenhuma fonte manda abrir no navegador (PR-7).
+///
+/// É o do SourceForge, e não a primeira das [`FONTES`]. Até 06/12/2026 era a
+/// primeira, e com a `3.3.3-15` dava certo, porque ela já estava em
+/// `oldstable/`. Com a versão fixada sendo a corrente, `oldstable/<versao>/`
+/// responde 404, e a recusa mandava o usuário para um link morto — achado na
+/// revisão da WPC-658. A pasta do SourceForge, `clonezilla_live_stable/<versao>/`,
+/// serve a versão antes e depois de sair a seguinte; as duas do mirror trocam
+/// de papel nesse dia.
+pub const PARA_O_NAVEGADOR: &str = FONTES[2].url;
 
 /// Quanto uma fonte tem para conectar, e quanto ela pode ficar sem entregar
 /// nada, antes de ser abandonada (PR-7).
@@ -328,17 +349,18 @@ fn frase_do_curl(transferencia: &Transferencia) -> String {
 
 /// O SHA256 esperado, **compilado no binário** (PR-1).
 ///
-/// Publicado pelo mirror do projeto em `CHECKSUMS.TXT` e conferido contra o
-/// arquivo baixado do SourceForge em 23/08/2026 — duas fontes, o mesmo número.
-/// Ver o cabeçalho deste módulo.
-pub const SHA256: &str = "00cee7700433e63017e2ea9eb40519108829710132364a8028a6c039a6046304";
+/// Publicado pelo mirror do projeto em `CHECKSUMS.TXT`, com a assinatura GPG
+/// do projeto conferida, e medido no arquivo baixado do SourceForge em
+/// 06/12/2026 — três caminhos, o mesmo número. Ver o cabeçalho deste módulo.
+pub const SHA256: &str = "6383d08d78a903b45573a31f53c95c2ab928ab69f39a5fe18f83d46209a029b5";
 
-/// O tamanho do arquivo, medido no download de 23/08/2026.
+/// O tamanho do arquivo, medido no download de 06/12/2026 e igual ao
+/// `Content-Length` das duas fontes que o serviam naquele dia.
 ///
 /// Não é uma segunda verificação — o SHA256 já responde tudo o que o tamanho
 /// responderia e mais. Serve para a tela poder dizer quanto vai baixar antes de
 /// começar, num download de meio giga que leva minutos.
-pub const TAMANHO_BYTES: u64 = 561_478_648;
+pub const TAMANHO_BYTES: u64 = 512_345_611;
 
 /// Os quatro caminhos que o pacote precisa ter dentro, e que o `arca prepare`
 /// confere depois de extrair.
@@ -538,7 +560,7 @@ impl fmt::Display for RecusaDoPacote {
                 write!(
                     f,
                     "O que ja veio fica guardado, e a proxima tentativa continua de onde parou. Para nao depender do download do ARCA, baixe pelo navegador\n  {}\ne passe o arquivo com --iso. Nada foi apagado (PR-7)",
-                    FONTES[0].url
+                    PARA_O_NAVEGADOR
                 )
             }
             RecusaDoPacote::NaoDeuParaGuardar { pasta, motivo } => write!(
@@ -613,13 +635,14 @@ mod testes {
     use crate::portas::SaidaDeFerramenta;
     use crate::resumo::do_certutil;
 
-    /// A resposta do `certutil` sobre o pacote baixado em 23/08/2026.
+    /// A resposta do `certutil` sobre o pacote baixado do SourceForge em
+    /// 06/12/2026, com o resumo literal que ele deu — e nao a constante: o
+    /// teste que compara os dois nao pode receber a resposta da propria
+    /// constante.
     fn certutil_do_pacote() -> SaidaDeFerramenta {
         SaidaDeFerramenta {
             codigo: 0,
-            texto: format!(
-                "SHA256 hash de clonezilla-live-3.3.3-15-amd64.zip:\r\n{SHA256}\r\nCertUtil: -hashfile : comando concluido com exito.\r\n"
-            ),
+            texto: "SHA256 hash de clonezilla-live-3.3.5-3-amd64.zip:\r\n6383d08d78a903b45573a31f53c95c2ab928ab69f39a5fe18f83d46209a029b5\r\nCertUtil: -hashfile : comando concluido com exito.\r\n".to_string(),
         }
     }
 
@@ -634,17 +657,22 @@ mod testes {
     }
 
     #[test]
-    fn a_versao_e_a_que_esta_bootando_nesta_mesa() {
-        // O oráculo é o `grub.cfg` capturado do dispositivo: ele traz
-        // `hostname=cl-3.3.3-15` em cada `menuentry`, e é sobre esse ambiente
-        // que rodaram os três marcos em hardware deste projeto.
+    fn a_versao_e_a_do_pacote_capturado() {
+        // Ate 06/12/2026 o oraculo era o `grub.cfg` capturado do dispositivo
+        // desta mesa, e o teste se chamava
+        // `a_versao_e_a_que_esta_bootando_nesta_mesa`. O ADR-0018 previa que
+        // trocar de versao o quebraria de proposito, e que o certo era
+        // recapturar de um dispositivo que rodou a versao nova.
         //
-        // Fixar outra versão passaria a instalar um Clonezilla que nada neste
-        // repositório viu funcionar — e este teste falaria.
-        const GRUB: &str = include_str!("../recursos/capturas/grub-inerte-arcaboot.cfg");
+        // Ate o marco da WPC-658 nenhum dispositivo rodou a `3.3.5-3`, e por
+        // isso o oraculo e, por enquanto, o `grub.cfg` de dentro do zip: fixar
+        // outra versao sem capturar o pacote dela continua quebrando aqui. O
+        // marco devolve o oraculo ao dispositivo.
+        const GRUB: &str =
+            include_str!("../recursos/capturas/grub-clonezilla-do-pacote-3.3.5-3.cfg");
         assert!(
             GRUB.contains(&format!("hostname=cl-{VERSAO}")),
-            "a versao fixada nao e a que o dispositivo desta mesa roda"
+            "a versao fixada nao e a do pacote capturado"
         );
 
         // E o nome do arquivo e as fontes carregam a mesma versao. Trocar a
@@ -664,22 +692,24 @@ mod testes {
 
     #[test]
     fn as_fontes_sao_as_tres_na_ordem_e_carregam_a_versao() {
-        // O oraculo e o criterio 20 da WPC-134, conferido nos dois servidores
-        // em 04/10/2026: a `3.3.3-15` estava em `oldstable/3.3.3-15/` no
-        // mirror do projeto e em `clonezilla_live_stable/3.3.3-15/` no
-        // SourceForge, com o mesmo SHA256 e o mesmo tamanho.
+        // A forma e o criterio 20 da WPC-134, de 04/10/2026. As URLs foram
+        // conferidas nos dois servidores em 06/12/2026 (WPC-658): a `3.3.5-3`
+        // respondia 200 em `stable/` no mirror do projeto e em
+        // `clonezilla_live_stable/3.3.5-3/` no SourceForge, com o mesmo
+        // tamanho, e 404 em `oldstable/3.3.5-3/`, que so existe depois da
+        // versao seguinte.
         let esperadas = [
             (
                 "free.nchc.org.tw (oldstable)",
-                "https://free.nchc.org.tw/clonezilla-live/oldstable/3.3.3-15/clonezilla-live-3.3.3-15-amd64.zip",
+                "https://free.nchc.org.tw/clonezilla-live/oldstable/3.3.5-3/clonezilla-live-3.3.5-3-amd64.zip",
             ),
             (
                 "free.nchc.org.tw (stable)",
-                "https://free.nchc.org.tw/clonezilla-live/stable/clonezilla-live-3.3.3-15-amd64.zip",
+                "https://free.nchc.org.tw/clonezilla-live/stable/clonezilla-live-3.3.5-3-amd64.zip",
             ),
             (
                 "downloads.sourceforge.net",
-                "https://downloads.sourceforge.net/project/clonezilla/clonezilla_live_stable/3.3.3-15/clonezilla-live-3.3.3-15-amd64.zip",
+                "https://downloads.sourceforge.net/project/clonezilla/clonezilla_live_stable/3.3.5-3/clonezilla-live-3.3.5-3-amd64.zip",
             ),
         ];
 
@@ -713,9 +743,9 @@ mod testes {
         for (tamanho_do_parcial, esperado) in [
             (None, Comeco::DoZero),
             (Some(0), Comeco::Retomando(0)),
-            (Some(561_478_647), Comeco::Retomando(561_478_647)),
-            (Some(561_478_648), Comeco::DoZero),
-            (Some(561_478_649), Comeco::DoZero),
+            (Some(512_345_610), Comeco::Retomando(512_345_610)),
+            (Some(512_345_611), Comeco::DoZero),
+            (Some(512_345_612), Comeco::DoZero),
         ] {
             assert_eq!(
                 como_comecar(tamanho_do_parcial),
@@ -810,16 +840,18 @@ mod testes {
                 recebido: 125_829_120
             }
         );
+        // 512.345.611 bytes sao 488,61 MB.
         assert_eq!(
             resposta.to_string(),
-            "parou de mandar por 60 s, com 120,0 MB de 535,5 MB"
+            "parou de mandar por 60 s, com 120,0 MB de 488,6 MB"
         );
     }
 
     #[test]
     fn a_recusa_de_nenhuma_fonte_e_o_texto_aprovado() {
         // O texto do criterio 6 da WPC-134, aprovado em 04/10/2026, byte a
-        // byte.
+        // byte. A versao, o tamanho e a URL sao os do pacote da WPC-658, e a
+        // URL passou a ser a do SourceForge — ver [`PARA_O_NAVEGADOR`].
         let recusa = RecusaDoPacote::NenhumaFonteEntregou {
             tentativas: vec![
                 (FONTES[0].rotulo, Resposta::NaoRespondeu),
@@ -835,12 +867,12 @@ mod testes {
 
         assert_eq!(
             recusa.to_string(),
-            "nao deu para baixar o Clonezilla 3.3.3-15 de nenhuma das 3 fontes:\n  \
+            "nao deu para baixar o Clonezilla 3.3.5-3 de nenhuma das 3 fontes:\n  \
              free.nchc.org.tw (oldstable) — nao respondeu em 30 s\n  \
-             free.nchc.org.tw (stable) — parou de mandar por 60 s, com 120,0 MB de 535,5 MB\n  \
+             free.nchc.org.tw (stable) — parou de mandar por 60 s, com 120,0 MB de 488,6 MB\n  \
              downloads.sourceforge.net — HTTP 404\n\
              O que ja veio fica guardado, e a proxima tentativa continua de onde parou. Para nao depender do download do ARCA, baixe pelo navegador\n  \
-             https://free.nchc.org.tw/clonezilla-live/oldstable/3.3.3-15/clonezilla-live-3.3.3-15-amd64.zip\n\
+             https://downloads.sourceforge.net/project/clonezilla/clonezilla_live_stable/3.3.5-3/clonezilla-live-3.3.5-3-amd64.zip\n\
              e passe o arquivo com --iso. Nada foi apagado (PR-7)"
         );
     }
@@ -859,7 +891,7 @@ mod testes {
             r"nao deu para guardar o pacote em C:\Users\Ana Paula\AppData\Local\ARCA (Acesso negado. (os error 5)). Nada foi apagado (PR-7)"
         );
 
-        // 561.478.648 bytes sao 535,47 MB: faltam 536, e nao 535.
+        // 512.345.611 bytes sao 488,61 MB: faltam 489, e nao 488.
         assert_eq!(
             RecusaDoPacote::FaltaEspaco {
                 pasta,
@@ -867,7 +899,7 @@ mod testes {
                 livre_bytes: 100 * MEGABYTE,
             }
             .to_string(),
-            r"faltam 536 MB para baixar o pacote, e C:\Users\Ana Paula\AppData\Local\ARCA tem 100 MB livres. Nada foi apagado (PR-7)"
+            r"faltam 489 MB para baixar o pacote, e C:\Users\Ana Paula\AppData\Local\ARCA tem 100 MB livres. Nada foi apagado (PR-7)"
         );
     }
 
@@ -877,24 +909,24 @@ mod testes {
         assert_eq!(
             guardado_em(pasta),
             PathBuf::from(
-                r"C:\Users\Ana Paula\AppData\Local\ARCA\clonezilla-live-3.3.3-15-amd64.zip"
+                r"C:\Users\Ana Paula\AppData\Local\ARCA\clonezilla-live-3.3.5-3-amd64.zip"
             )
         );
         assert_eq!(
             parcial_em(pasta),
             PathBuf::from(
-                r"C:\Users\Ana Paula\AppData\Local\ARCA\clonezilla-live-3.3.3-15-amd64.zip.parcial"
+                r"C:\Users\Ana Paula\AppData\Local\ARCA\clonezilla-live-3.3.5-3-amd64.zip.parcial"
             )
         );
     }
 
     #[test]
-    fn o_pacote_medido_em_23_08_passa_na_conferencia() {
+    fn o_pacote_medido_em_06_12_passa_na_conferencia() {
         // O oráculo desta etapa: esta resposta é a do `certutil` sobre o
         // arquivo que veio do SourceForge, e a constante veio do
         // `CHECKSUMS.TXT` do mirror do projeto. Dois servidores, o mesmo
         // número — e o teste não pode ser ajustado para passar sem trocar os
-        // dois lados.
+        // dois lados. Era a medição de 23/08/2026 até a WPC-658.
         let resumo = conferir_o_resumo(do_certutil(&certutil_do_pacote(), Algoritmo::Sha256))
             .expect("o pacote medido tem de passar");
         assert_eq!(resumo.como_texto(), SHA256);
@@ -975,7 +1007,8 @@ mod testes {
     // ─────────────── o que o pacote precisa ter dentro ───────────────
 
     /// A listagem de verdade do pacote, abreviada — extraída com o `bsdtar` do
-    /// `System32` em 23/08/2026. São 356 entradas no total.
+    /// `System32` em 23/08/2026, e conferida de novo contra o zip da `3.3.5-3`
+    /// em 06/12/2026. São 356 entradas no total nas duas versões.
     const LISTAGEM: &[&str] = &[
         ".disk/info",
         "Clonezilla-Live-Version",

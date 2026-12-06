@@ -49,6 +49,8 @@ pub const ARCABOOT: &str = crate::dispositivo::ARCABOOT;
 /// motivo que não é folga: **é o que está bootando**. O pacote do Clonezilla
 /// 3.3.3-15 ocupa 561 MB comprimido e cerca de 580 MB extraído, então 1,5 GiB
 /// deixa espaço para uma versão maior sem que ninguém precise repartir o disco.
+/// A 3.3.5-3, que o ARCA instala desde a WPC-658, saiu menor: 512 MB
+/// comprimido e 522 MB extraído, somados da listagem do `bsdtar` em 06/12/2026.
 pub const ARCABOOT_BYTES: u64 = 1_677_721_600;
 
 /// O menor `ARCABOOT` que PR-5 aceita.
