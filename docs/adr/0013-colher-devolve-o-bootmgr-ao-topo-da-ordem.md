@@ -157,6 +157,14 @@ acha o que reler o código não acha.** Foi assim na E6, na E7 e na E9.
 - O `arca status` continua **avisando** e não consertando: ele é diagnóstico, e
   um comando de consulta que escreve na NVRAM seria outra coisa. Quem conserta
   é quem já estava escrevendo.
+  **Uma exceção desde 07/12/2026 (WPC-668)**, e ela não reabre esta regra:
+  quando o job deste computador foi colhido **noutro computador**, a ordem
+  daqui fica suja e o outro não alcança esta NVRAM. O
+  [ADR-0030](0030-um-dispositivo-serve-a-varios-computadores.md) decidiu que o
+  dono a devolve no próximo comando que rodar, seja ele qual for — inclusive o
+  `arca status`. Fora desse caso o `status` continua só avisando: ele só
+  escreve quando o dispositivo diz que este computador deve a ordem
+  (`ARCABOOT\arca\ordem-a-devolver.txt`).
 - ~~**P-22 continua aberta, e este ADR aumenta o que ela vale.** Se o `bcdedit`
   mostrar o BCD e não a NVRAM, a releitura de C-3 aqui confirma um conserto
   sobre o espelho, e a máquina continuaria bootando no dispositivo. O

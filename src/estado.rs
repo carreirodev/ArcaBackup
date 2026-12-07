@@ -258,16 +258,26 @@ pub struct Estado {
     /// passar um `estado.json` que arma `restauracao` sem dizer em que disco.
     pub disco: Option<Disco>,
 
-    /// O numero da placa do computador, quando a pasta do desfecho o leva.
+    /// O numero da placa do computador que armou o job. Obrigatorio em toda
+    /// operacao desde a WPC-668.
     ///
-    /// # So na sondagem, e e por ele que o desfecho e achado
+    /// # E o que diz de quem e o job
+    ///
+    /// Toda receita termina em `poweroff`, e o dispositivo sai dali para
+    /// outro computador antes de alguem colher. Quem o recebe colhe o job e
+    /// diz de qual computador ele era, e devolver a ordem permanente fica
+    /// para o dono (ADR-0030, decisao 8). Sem a placa aqui, nenhum dos dois
+    /// saberia de quem e o job.
+    ///
+    /// # Na sondagem e tambem a pasta do desfecho
     ///
     /// Desde a WPC-663 a sondagem tem uma pasta por computador,
-    /// `sondagem-<numero>`, e sem o numero aqui o `arca status` e o
-    /// `arca resultado` nao saberiam em qual procurar. O vazio e o "nenhum"
-    /// das outras tres, pelo argumento do `disco`: [`NumeroDaPlaca::novo`]
-    /// recusa o vazio, entao ele nao colide com numero nenhum.
-    pub computador: Option<NumeroDaPlaca>,
+    /// `sondagem-<numero>`, e e por este numero que o `arca status` e o
+    /// `arca resultado` sabem em qual procurar. Ate a WPC-668 o campo so
+    /// existia para isso, e as outras tres o gravavam vazio. Virou um campo
+    /// so, e nao dois, porque na sondagem os dois numeros sao sempre o mesmo:
+    /// quem sonda e o computador sondado.
+    pub computador: NumeroDaPlaca,
 
     pub armado_em: MomentoDoArmar,
 
@@ -315,11 +325,9 @@ impl Estado {
     /// coerencia, e quem arma monta o estado de um pedido que
     /// [`crate::receita::Receita::montar`] ja aceitou.
     pub fn sujeito(&self) -> Result<Sujeito<'_>, RecusaDoEstado> {
-        match (&self.nome, &self.computador) {
-            (Some(nome), None) if self.comando.nomeia_imagem() => Ok(Sujeito::Imagem(nome)),
-            (None, Some(placa)) if self.comando.nomeia_computador() => {
-                Ok(Sujeito::Computador(placa))
-            }
+        match &self.nome {
+            Some(nome) if self.comando.nomeia_imagem() => Ok(Sujeito::Imagem(nome)),
+            None if self.comando.nomeia_computador() => Ok(Sujeito::Computador(&self.computador)),
             _ => Err(RecusaDoEstado::SemPastaDoDesfecho {
                 comando: self.comando.nome(),
             }),
@@ -345,10 +353,7 @@ impl Estado {
             self.nome.as_ref().map_or("", Nome::como_texto),
             // O vazio e o "nenhum disco" da verificacao e da sondagem.
             self.disco.as_ref().map_or("", Disco::como_texto),
-            // O vazio e o "nenhum computador" das tres que nomeiam imagem.
-            self.computador
-                .as_ref()
-                .map_or("", NumeroDaPlaca::como_texto),
+            self.computador.como_texto(),
             self.armado_em.como_texto(),
             self.situacao.nome(),
         ];
@@ -439,23 +444,18 @@ impl Estado {
             }
         };
 
-        // O terceiro eixo, nos dois sentidos (WPC-663). Uma sondagem sem o
-        // numero da placa nao diria em que pasta procurar o desfecho; um backup
-        // com ele carregaria um valor que nenhuma pasta usa.
-        let computador = match (comando.nomeia_computador(), computador.is_empty()) {
-            (true, false) => Some(
-                NumeroDaPlaca::novo(&computador)
-                    .map_err(|_| RecusaDoEstado::ComputadorInvalido { tem: computador })?,
-            ),
-            (false, true) => None,
-            (nomeia, _) => {
-                return Err(RecusaDoEstado::ComputadorIncoerente {
-                    comando: comando.nome(),
-                    tem: computador,
-                    nomeia_computador: nomeia,
-                });
-            }
-        };
+        // Toda operacao diz de qual computador e (WPC-668). O vazio, que ate
+        // ali era o "nenhum" das tres que nomeiam imagem, passa a ser recusa
+        // com nome proprio: um job sem dono seria colhido por qualquer
+        // computador como se fosse dele, e a ordem de boot de quem armou
+        // ficaria sem ninguem para devolve-la.
+        if computador.is_empty() {
+            return Err(RecusaDoEstado::SemComputador {
+                comando: comando.nome(),
+            });
+        }
+        let computador = NumeroDaPlaca::novo(&computador)
+            .map_err(|_| RecusaDoEstado::ComputadorInvalido { tem: computador })?;
 
         Ok(Estado {
             selo: Selo::novo(&selo).map_err(|_| RecusaDoEstado::SeloInvalido { tem: selo })?,
@@ -720,12 +720,10 @@ pub enum RecusaDoEstado {
         nomeia_imagem: bool,
     },
 
-    /// O comando e o numero da placa nao combinam. O terceiro eixo, da
-    /// WPC-663.
-    ComputadorIncoerente {
+    /// O campo `computador` esta vazio. Ate a WPC-668 era o valor das tres
+    /// operacoes que nomeiam imagem; desde ali, todo job diz quem o armou.
+    SemComputador {
         comando: &'static str,
-        tem: String,
-        nomeia_computador: bool,
     },
     ComputadorInvalido {
         tem: String,
@@ -830,17 +828,9 @@ impl fmt::Display for RecusaDoEstado {
             RecusaDoEstado::DiscoInvalido { tem } => {
                 write!(f, "`{tem}` nao e nome de disco do Linux")
             }
-            RecusaDoEstado::ComputadorIncoerente {
-                comando,
-                nomeia_computador: true,
-                ..
-            } => write!(
+            RecusaDoEstado::SemComputador { comando } => write!(
                 f,
-                "o estado diz `{comando}`, que grava na pasta do computador, e o campo `computador` esta vazio. E do numero da placa que sai a pasta do desfecho, e sem ele nao ha onde procura-lo"
-            ),
-            RecusaDoEstado::ComputadorIncoerente { comando, tem, .. } => write!(
-                f,
-                "o estado diz `{comando}`, que nao grava em pasta de computador, e o campo `computador` traz `{tem}`. Um valor guardado por uma operacao que nao o usa e um valor que ninguem confere"
+                "o estado diz `{comando}` e o campo `computador` esta vazio. Todo job diz de qual computador e, e sem isso nao se sabe quem o armou"
             ),
             RecusaDoEstado::ComputadorInvalido { tem } => {
                 write!(f, "`{tem}` nao e numero de placa-mae que o ARCA aceite")
@@ -876,7 +866,7 @@ mod testes {
 
     fn estado() -> Estado {
         Estado {
-            computador: None,
+            computador: crate::duplos::placa_do_wpc(),
             selo: Selo::novo("a3f1c9e07b2d4856").unwrap(),
             comando: Operacao::Backup,
             nome: Some(Nome::novo("2026-08-22_Apps").unwrap()),
@@ -995,9 +985,6 @@ mod testes {
                 disco: operacao
                     .nomeia_disco()
                     .then(|| Disco::novo("nvme0n1").unwrap()),
-                computador: operacao
-                    .nomeia_computador()
-                    .then(crate::duplos::placa_do_wpc),
                 ..estado()
             };
             let volta = Estado::de_json(&original.como_json().unwrap())
@@ -1032,7 +1019,6 @@ mod testes {
             comando: Operacao::Sondagem,
             nome: None,
             disco: None,
-            computador: Some(crate::duplos::placa_do_wpc()),
             ..estado()
         }
     }
@@ -1150,42 +1136,77 @@ mod testes {
     }
 
     #[test]
-    fn uma_sondagem_sem_computador_e_recusada() {
-        // Sem o numero, o desfecho nao teria pasta onde ser procurado.
-        let json = estado_de_sondagem().como_json().unwrap().replace(
-            &format!("\"computador\": \"{}\"", crate::duplos::PLACA_DO_WPC),
-            "\"computador\": \"\"",
-        );
-
-        match Estado::de_json(&json).unwrap_err() {
-            RecusaDoEstado::ComputadorIncoerente {
-                comando,
-                nomeia_computador,
-                ..
-            } => {
-                assert_eq!(comando, "sondagem");
-                assert!(nomeia_computador);
+    fn nenhuma_operacao_aceita_o_computador_vazio() {
+        // Ate a WPC-668 o vazio era o valor das tres que nomeiam imagem. Desde
+        // ali todo job diz quem o armou: sem isso, um job de outro computador
+        // seria colhido aqui como se fosse deste, e ninguem devolveria a ordem
+        // de boot de quem armou.
+        for operacao in [
+            Operacao::Backup,
+            Operacao::Restauracao,
+            Operacao::Verificacao,
+            Operacao::Sondagem,
+        ] {
+            let json = Estado {
+                comando: operacao,
+                nome: operacao
+                    .nomeia_imagem()
+                    .then(|| Nome::novo("2026-08-22_Apps").unwrap()),
+                disco: operacao
+                    .nomeia_disco()
+                    .then(|| Disco::novo("nvme0n1").unwrap()),
+                ..estado()
             }
-            outro => panic!("esperava computador incoerente, veio {outro}"),
+            .como_json()
+            .unwrap()
+            .replace(
+                &format!("\"computador\": \"{}\"", crate::duplos::PLACA_DO_WPC),
+                "\"computador\": \"\"",
+            );
+
+            assert_eq!(
+                Estado::de_json(&json),
+                Err(RecusaDoEstado::SemComputador {
+                    comando: operacao.nome()
+                }),
+                "{json}"
+            );
         }
     }
 
     #[test]
-    fn um_backup_com_computador_e_recusado() {
-        // O outro sentido: um valor que nenhuma pasta usa e que ninguem
-        // conferiria.
+    fn o_backup_diz_de_qual_computador_e() {
+        // O caso do WPC-668: o backup da noite no `WPC`, colhido de manha no
+        // `NOTE-TRABALHO`. E por esta linha que o `NOTE-TRABALHO` sabe que o
+        // job nao e dele.
+        let json = estado().como_json().unwrap();
+
+        assert!(
+            json.contains(&format!(
+                "\"computador\": \"{}\"",
+                crate::duplos::PLACA_DO_WPC
+            )),
+            "{json}"
+        );
+        assert_eq!(
+            Estado::de_json(&json).unwrap().computador,
+            crate::duplos::placa_do_wpc()
+        );
+    }
+
+    #[test]
+    fn o_computador_com_forma_de_enchimento_e_recusado() {
+        // O leitor passa o numero pelo mesmo validador da ida, e um numero de
+        // enchimento nunca foi de computador nenhum.
         let json = estado().como_json().unwrap().replace(
-            "\"computador\": \"\"",
-            &format!("\"computador\": \"{}\"", crate::duplos::PLACA_DO_WPC),
+            crate::duplos::PLACA_DO_WPC,
+            "00000000-0000-0000-0000-000000000000",
         );
 
         assert!(
             matches!(
-                Estado::de_json(&json).unwrap_err(),
-                RecusaDoEstado::ComputadorIncoerente {
-                    nomeia_computador: false,
-                    ..
-                }
+                Estado::de_json(&json),
+                Err(RecusaDoEstado::ComputadorInvalido { .. })
             ),
             "{json}"
         );
@@ -1533,7 +1554,7 @@ mod testes {
 
     #[test]
     fn brancos_a_mais_nao_atrapalham_a_leitura() {
-        let frouxo = "  {  \"selo\" : \"a3f1c9e07b2d4856\" ,\n\t\"comando\":\"backup\", \"nome\":\"x\", \"disco\":\"sda\", \"computador\":\"\", \"armado_em\":\"2026-08-22T18:14:03-03:00\", \"situacao\" : \"colhido\" }  \n";
+        let frouxo = "  {  \"selo\" : \"a3f1c9e07b2d4856\" ,\n\t\"comando\":\"backup\", \"nome\":\"x\", \"disco\":\"sda\", \"computador\":\"4C4C4544-0042-3510-8052-B4C04F4D3732\", \"armado_em\":\"2026-08-22T18:14:03-03:00\", \"situacao\" : \"colhido\" }  \n";
         assert!(Estado::de_json(frouxo).is_ok());
     }
 

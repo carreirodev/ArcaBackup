@@ -322,8 +322,9 @@ Os três são respondidos pelo próprio `clap`, saem com código `0`, e **não p
 1. O ARCA **registra a invocação** em `%LOCALAPPDATA%\ARCA\arca.log` — antes de qualquer outra coisa, inclusive antes de o `clap` analisar a linha. `--version` e `--help` curto-circuitam dentro do `clap`, e sem essa anotação não haveria como provar, do lado de fora, que a linha de comando atravessou a elevação intacta.
 2. **Analisa a linha de comando.** Uma linha errada recebe a mensagem do `clap` no console de onde foi digitada, **sem pedir UAC**.
 3. **Garante a elevação.** Com o manifesto embutido, o Windows já elevou antes de o processo começar. Sem ele, o ARCA se relança elevado, repassando os argumentos **brutos** — não uma reconstrução a partir do que o `clap` entendeu. (Foi por reconstruí-los que um `--dry-run` virou execução real, uma vez.)
-4. **Executa o comando.**
-5. **Segura a janela** ao terminar, esperando Enter — porque a janela que o UAC abre não é a mesma de onde o comando foi digitado, e sem a pausa a saída piscaria e sumiria.
+4. **Colhe o job que outro computador deixou sem colher, e devolve a ordem de boot deste computador se ele a deve.** Em todo comando menos o `prepare`. Ver [O job que ficou sem colher noutro computador](#o-job-que-ficou-sem-colher-noutro-computador).
+5. **Executa o comando.**
+6. **Segura a janela** ao terminar, esperando Enter — porque a janela que o UAC abre não é a mesma de onde o comando foi digitado, e sem a pausa a saída piscaria e sumiria.
 
 > Para chamar o ARCA de dentro de um script, use a flag oculta `--sem-pausa`. Ela é flag de linha de comando, e não variável de ambiente, porque **o processo que o UAC eleva não herda o ambiente de quem o chamou** — quem o cria é o serviço AppInfo. O que atravessa a elevação é a linha de comando.
 
@@ -342,7 +343,8 @@ Um **dispositivo** é um disco externo com duas partições rotuladas. É o rót
 │   ├── boot/grub/grub.cfg          ← A RECEITA, reescrita a cada operação
 │   └── arca/
 │       ├── arca.exe                ← o próprio ARCA (§4.1)
-│       └── estado.json             ← o job: selo, operação, nome, disco, computador, momento
+│       ├── estado.json             ← o job: selo, operação, nome, disco, quem armou, momento
+│       └── ordem-a-devolver.txt    ← os computadores que devem devolver a ordem de boot
 │
 └── ARCAVAULT — NTFS, todo o resto (dados básicos)
     ├── ARCA-LOGS/
@@ -441,7 +443,7 @@ arca status               # diagnostico: dispositivo, firmware, job pendente
 arca desarmar             # devolve o dispositivo ao estado inerte
 ```
 
-**Quatro deles armam.** O `prepare` não arma — ele *desarma* o que instala. E `list`, `status`, `resultado` e `verify` sem `--completo` só leem:
+**Quatro deles armam.** O `prepare` não arma — ele *desarma* o que instala. E `list`, `status`, `resultado` e `verify` sem `--completo` só leem, com uma exceção que vale para todos menos o `prepare`: antes do que foi pedido, eles colhem o job que outro computador deixou sem colher ([§6.4](#o-job-que-ficou-sem-colher-noutro-computador)).
 
 | Comando | Reinicia? | Destrói? | Nomeia um disco | Nomeia uma imagem |
 |---|---|---|---|---|
@@ -1080,11 +1082,44 @@ São independentes: **um backup pode terminar e a imagem ser reprovada.** Mostra
 
 > **Colher marca o `estado.json` como colhido, em vez de apagá-lo.** O ARCA não apaga nada, e o arquivo é o único registro que liga aquele selo àquele nome. Depois da colheita, `arca status` diz *"já colhido, nada esperando"*.
 
+#### O job que ficou sem colher noutro computador
+
+Toda receita termina desligando o computador. O caso comum: o `WPC` faz o backup da noite e desliga, e de manhã o dispositivo vai para o `NOTE-TRABALHO` sem ninguém ter rodado `arca resultado` (WPC-668, [ADR-0030](docs/adr/0030-um-dispositivo-serve-a-varios-computadores.md)).
+
+O `estado.json` diz qual computador armou o job, pelo número da placa-mãe. **O primeiro comando que rodar no `NOTE-TRABALHO`, qualquer um menos o `prepare`, colhe o job do `WPC` antes do que foi pedido:**
+
+```
+> arca list
+Havia um job do WPC sem colher: backup 2026-12-05_Completo — concluido.
+
+Imagens em ARCAVAULT:
+...
+```
+
+A colheita é a do `arca resultado`: julga o desfecho pelo selo, desarma o `grub.cfg` do dispositivo e marca o job como colhido. Depois disso o job não é colhido de novo, nem ali nem no `WPC`. O fim da linha muda com o desfecho: `concluido`, `falhou, e o log esta em ARCA-LOGS\...`, `o Clonezilla nao rodou`. Se o desfecho diz concluído e a imagem não foi aprovada, a linha diz isso também (`concluido, e a imagem foi REPROVADA pelo ocs-chkimg`), porque desfecho e veredito são duas coisas (S-5).
+
+**A ordem de boot do `NOTE-TRABALHO` não é tocada por causa do job do `WPC`.** Quem precisa devolver o Windows ao topo da ordem (C-13) é o `WPC`, cujo firmware o ciclo de boot sujou, e o `NOTE-TRABALHO` não alcança o firmware de outro computador. Ele anota o `WPC` em `ARCABOOT\arca\ordem-a-devolver.txt`, e **o próximo comando que rodar no `WPC` devolve a ordem**, mesmo que o `NOTE-TRABALHO` tenha armado um job próprio nesse meio-tempo:
+
+```
+> arca status
+O ultimo job deste computador foi colhido noutro computador.
+  Ordem de boot ................... devolvida · o Windows voltou ao topo, na frente de ARCA · {f4057bd0-…}
+
+  Daqui em diante a maquina liga no Windows, com o SSD conectado ou sem ele.
+```
+
+O job do próprio computador continua sendo colhido só pelo `arca resultado`, como sempre.
+
+- **No `arca resultado`, o código de saída segue o job colhido**, como seguiria se ele o tivesse colhido sozinho (S-5): um backup do `WPC` que falhou faz o `arca resultado` do `NOTE-TRABALHO` sair com erro. Nos outros comandos o desfecho fica dito na linha, e não decide o código de saída.
+- **Com `--dry-run`**, nada é colhido nem devolvido: a linha diz o que há, e termina em `O ensaio nao o colhe.`
+- **Se a colheita não der certo** — o `estado.json` ilegível, por exemplo —, a tela diz o que não deu e o comando pedido segue. O `arca desarmar` não pode ficar preso atrás dela.
+- **Sem dispositivo conectado**, não há linha nenhuma: a recusa é a do comando pedido.
+
 ---
 
 ### 6.5 `arca list`
 
-Lista as imagens do dispositivo conectado. **Lê e nada mais**: não escreve no dispositivo.
+Lista as imagens do dispositivo conectado. **Lê e nada mais**: não escreve no dispositivo, a não ser para colher o job que outro computador deixou sem colher ([§6.4](#o-job-que-ficou-sem-colher-noutro-computador)).
 
 #### Sintaxe
 
@@ -1416,7 +1451,7 @@ O dispositivo é autocontido: boote nele pelo menu de boot do firmware (F12, ou 
 
 ### 6.8 `arca status`
 
-Diagnóstico completo: dispositivo, imagens, entrada de firmware, ordem de boot e job pendente. **Só lê.**
+Diagnóstico completo: dispositivo, imagens, entrada de firmware, ordem de boot e job pendente. **Só lê**, a não ser para colher o job que outro computador deixou sem colher e para devolver a ordem de boot que este computador deve ([§6.4](#o-job-que-ficou-sem-colher-noutro-computador)).
 
 #### Sintaxe
 
@@ -2227,7 +2262,7 @@ Cada uma custou uma execução real para existir. Elas têm identificadores no c
 | **C-10** | Recusar mais de um dispositivo conectado — dois `ARCAVAULT`, ou dois volumes de boot (`ARCABOOT` ou `ARCA-<texto>`, iguais ou não) — e o dispositivo partido entre dois discos |
 | **C-11** | Gerar um **selo** ao armar, gravá-lo no `estado.json` e embuti-lo na receita |
 | **C-12** | **Ausência de desfecho é falha, nunca silêncio** — e reporta as três causas possíveis |
-| **C-13** | Ao colher, devolver o `{bootmgr}` ao topo da ordem permanente — sem remover nada |
+| **C-13** | Ao colher, devolver o `{bootmgr}` ao topo da ordem permanente — sem remover nada. O job colhido noutro computador deixa isso para o dono, no próximo comando que ele rodar |
 | **C-14** | **Ausência de resposta do firmware nunca vira segurança.** Três estados: leva, não leva, não se sabe |
 | **C-15** | **A recusa do `bcdedit` não apaga o que ele listou** — listagem com código é leitura; e nenhuma leitura com código cria entrada |
 | **C-16** | O `ARCABOOT` **pode levar um nome**, `ARCA-<texto>`, com até 6 caracteres depois do hífen. O `ARCAVAULT`, não |
@@ -2340,6 +2375,7 @@ src/
     armar.rs        # a ordem das três gravações, com releitura de cada uma
     entrada_de_firmware.rs  # cria a entrada ARCA, para o prepare e o sondar (C-4)
     desarme.rs      # o caminho de volta ao estado inerte
+    colheita.rs     # o job de outro computador, e a ordem que o dono deve
     estado.rs       # o estado.json, escrito e lido à mão
     desfecho.rs     # julga o arca-fim.txt pelo selo
     prevoo.rs       # B-3, B-4, C-6, C-10, computador apresentado, B-5, B-6

@@ -378,12 +378,16 @@ fn o_desfecho_da_restauracao_e_julgado_como_operacao_concluida() {
 
     // A captura e de antes da WPC-663, quando o `estado.json` tinha seis
     // chaves, e ela nao se edita: e evidencia. A chave que falta e acrescentada
-    // aqui com o valor que o binario de hoje escreveria para uma restauracao —
-    // vazio, porque so a sondagem grava em pasta de computador. O que o teste
-    // cobra, o selo dos dois lados do reinicio, nao passa por ela.
+    // aqui com a forma que o binario de hoje escreveria: o numero da placa de
+    // quem armou, obrigatorio desde a WPC-668. O numero e o dos duplos, e nao
+    // o desta mesa, porque o repositorio e publico. O que o teste cobra, o selo
+    // dos dois lados do reinicio, nao passa por ela.
     let de_hoje = ESTADO.replace(
         "  \"armado_em\"",
-        "  \"computador\": \"\",\n  \"armado_em\"",
+        &format!(
+            "  \"computador\": \"{}\",\n  \"armado_em\"",
+            arca::duplos::PLACA_DO_WPC
+        ),
     );
     let estado = Estado::de_json(&de_hoje).expect("o estado.json do marco e legivel");
     assert_eq!(

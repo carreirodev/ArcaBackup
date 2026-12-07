@@ -49,6 +49,14 @@ pub const ARCA_LOGS: &str = "ARCA-LOGS";
 /// E5; daqui ate la, saber se ele existe ja diz se ha job por colher.
 pub const ESTADO_DO_JOB: &str = r"arca\estado.json";
 
+/// Os computadores que devem devolver a propria ordem de boot, dentro do
+/// `ARCABOOT`, ao lado do `estado.json` (WPC-668).
+///
+/// Mora fora do `estado.json` porque vive mais do que ele: o `NOTE-TRABALHO`
+/// colhe o job do `WPC` e pode armar um job proprio antes de o `WPC` voltar, e
+/// o `estado.json` passa a ser o do `NOTE-TRABALHO`. Ver [`crate::colheita`].
+pub const ORDEM_A_DEVOLVER: &str = r"arca\ordem-a-devolver.txt";
+
 /// O `grub.cfg` do dispositivo, dentro do `ARCABOOT` (§4 do PRD).
 ///
 /// E o arquivo em que a receita e gravada a cada operacao, e e o unico arquivo
@@ -114,6 +122,11 @@ impl Dispositivo {
     /// O caminho do `estado.json`, quando ha `ARCABOOT` para conte-lo.
     pub fn caminho_do_estado(&self) -> Resultado<PathBuf> {
         Ok(self.raiz_do_boot()?.join(ESTADO_DO_JOB))
+    }
+
+    /// O caminho de [`ORDEM_A_DEVOLVER`], quando ha `ARCABOOT` para conte-lo.
+    pub fn caminho_da_ordem_a_devolver(&self) -> Resultado<PathBuf> {
+        Ok(self.raiz_do_boot()?.join(ORDEM_A_DEVOLVER))
     }
 
     /// O caminho do `grub.cfg`, quando ha `ARCABOOT` para conte-lo.

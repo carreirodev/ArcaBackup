@@ -125,7 +125,7 @@ pub struct Colheita<'a> {
 /// O rotulo e o mesmo que o `arca status` usa desde o ADR-0009, e de
 /// proposito: e a mesma coisa, e quem viu o aviso la tem de reconhecer o
 /// conserto aqui.
-fn linha_da_ordem(ordem: &OrdemDevolvida) -> String {
+pub(crate) fn linha_da_ordem(ordem: &OrdemDevolvida) -> String {
     linha(
         "Ordem de boot",
         &match ordem {
@@ -151,7 +151,7 @@ fn linha_da_ordem(ordem: &OrdemDevolvida) -> String {
 /// numero da regra. Quem acabou de colher um job nao precisa disso para decidir
 /// nada; precisa saber se pode religar a maquina. O mecanismo esta no
 /// [ADR-0013](../../docs/adr/0013-colher-devolve-o-bootmgr-ao-topo-da-ordem.md).
-fn conselho_da_ordem(ordem: &OrdemDevolvida) -> String {
+pub(crate) fn conselho_da_ordem(ordem: &OrdemDevolvida) -> String {
     if !ordem.houve_conserto() {
         return String::new();
     }
@@ -250,8 +250,7 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
     // ja aconteceu. `None` quando o job nao e sondagem — as outras tres nao
     // escrevem naquele lugar.
     let sondagem = (estado_do_job.comando == Operacao::Sondagem)
-        .then_some(estado_do_job.computador.as_ref())
-        .flatten()
+        .then_some(&estado_do_job.computador)
         // A sondagem do computador que armou, e nao a deste: e ela que o job
         // gravou (WPC-663).
         .and_then(|placa| crate::sondagem::ler(contexto.arquivos, &raiz_do_vault, placa))
@@ -298,7 +297,7 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
 /// — porque as duas leituras respondem perguntas diferentes: la e diagnostico,
 /// aqui e colheita. O que **e** compartilhado e o que decide:
 /// [`crate::desfecho::julgar`].
-fn ler_o_desfecho(arquivos: &dyn Arquivos, onde: &Path, estado: &Estado) -> Encontrado {
+pub(crate) fn ler_o_desfecho(arquivos: &dyn Arquivos, onde: &Path, estado: &Estado) -> Encontrado {
     // `ler_texto_alheio` porque quem escreveu foi o `echo` de um bash do outro
     // lado do reinicio: um byte solto nao pode fazer o desfecho sumir.
     match arquivos.ler_texto_alheio(onde) {
@@ -315,7 +314,7 @@ fn ler_o_desfecho(arquivos: &dyn Arquivos, onde: &Path, estado: &Estado) -> Enco
 
 /// Se este desfecho e um veredito sobre o job, ou so a impossibilidade de
 /// olhar.
-fn encerra_o_job(desfecho: &Encontrado) -> bool {
+pub(crate) fn encerra_o_job(desfecho: &Encontrado) -> bool {
     match desfecho {
         Encontrado::Arquivo(_) | Encontrado::SemArquivo => true,
         Encontrado::NaoDeuParaLer { .. } => false,
@@ -373,7 +372,7 @@ fn o_veredito_fala_desta_operacao(operacao: Operacao) -> bool {
     }
 }
 
-fn julgar_o_conjunto(
+pub(crate) fn julgar_o_conjunto(
     desfecho: &Encontrado,
     pasta: Option<&Pasta>,
     operacao: Operacao,
@@ -924,7 +923,7 @@ mod testes {
 
     fn estado(situacao: Situacao) -> Estado {
         Estado {
-            computador: None,
+            computador: placa_do_wpc(),
             selo: Selo::novo(DO_JOB).unwrap(),
             comando: Operacao::Backup,
             nome: Some(Nome::novo("2026-08-22_Apps").unwrap()),
@@ -1504,7 +1503,7 @@ mod testes {
             comando: Operacao::Sondagem,
             nome: None,
             disco: None,
-            computador: Some(placa_do_wpc()),
+            computador: placa_do_wpc(),
             ..estado(Situacao::Armado)
         };
         let desarme = desarme();
@@ -1567,7 +1566,7 @@ mod testes {
             comando: Operacao::Sondagem,
             nome: None,
             disco: None,
-            computador: Some(placa_do_wpc()),
+            computador: placa_do_wpc(),
             ..estado(Situacao::Armado)
         };
         let desarme = desarme();
@@ -1627,7 +1626,7 @@ mod testes {
             comando: Operacao::Sondagem,
             nome: None,
             disco: None,
-            computador: Some(placa_do_wpc()),
+            computador: placa_do_wpc(),
             ..estado(Situacao::Armado)
         };
         let desarme = desarme();
@@ -1673,7 +1672,7 @@ mod testes {
             comando: Operacao::Sondagem,
             nome: None,
             disco: None,
-            computador: Some(placa_do_wpc()),
+            computador: placa_do_wpc(),
             ..estado(Situacao::Armado)
         };
         let desarme = desarme();

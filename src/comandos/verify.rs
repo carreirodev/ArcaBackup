@@ -461,8 +461,9 @@ fn armada(
 
     // O computador nao apresentado, tambem antes da confirmacao e tambem no
     // ensaio (WPC-665). A imagem pode ser de outro computador — conferir nao
-    // nomeia disco (ADR-0030) —, mas o boot unico e deste.
-    crate::computador::exigir_que_esteja_apresentado(
+    // nomeia disco (ADR-0030) —, mas o boot unico e deste, e e este o dono do
+    // job que o `estado.json` vai registrar (WPC-668).
+    let placa = crate::computador::exigir_que_esteja_apresentado(
         &do_windows,
         contexto.arquivos,
         contexto.firmware,
@@ -502,7 +503,7 @@ fn armada(
             // A verificacao nao nomeia disco: o `ocs-chkimg` opera sobre a
             // imagem. Quem cobra essa coerencia e `Receita::montar`.
             disco: None,
-            computador: None,
+            computador: &placa,
         },
     )?;
 

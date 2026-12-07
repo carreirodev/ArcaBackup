@@ -1307,7 +1307,7 @@ pub fn executar(contexto: &Contexto, nome_pedido: Option<&str>) -> Resultado<()>
             operacao: Operacao::Restauracao,
             nome: Some(&nome),
             disco: Some(&destino.disco),
-            computador: None,
+            computador: &placa,
         },
     )?;
 

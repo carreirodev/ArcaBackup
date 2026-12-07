@@ -204,7 +204,7 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
             // `lsblk` olha todos. Quem cobra essa coerencia e `Receita::montar`.
             nome: None,
             disco: None,
-            computador: Some(&placa),
+            computador: &placa,
         },
     )?;
 

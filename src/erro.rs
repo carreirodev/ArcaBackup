@@ -213,6 +213,13 @@ pub enum Erro {
     )]
     ComputadorIlegivel { caminho: PathBuf, motivo: String },
 
+    /// A lista dos computadores que devem devolver a ordem de boot nao se lê
+    /// (WPC-668). So o ARCA a escreve, um numero de placa por linha.
+    #[error(
+        "a lista dos computadores que devem devolver a ordem de boot nao se lê ({motivo}): {caminho}. O ARCA so escreve ali numeros de placa, um por linha"
+    )]
+    OrdemADevolverIlegivel { caminho: PathBuf, motivo: String },
+
     /// O `arca sondar` perguntou o nome do computador, nao havia sugestao
     /// valida, e nada foi digitado.
     #[error(

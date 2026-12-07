@@ -14,6 +14,7 @@ pub mod app;
 pub mod armar;
 pub mod blkdev;
 pub mod cli;
+pub mod colheita;
 pub mod comandos;
 pub mod computador;
 pub mod confirmacao;

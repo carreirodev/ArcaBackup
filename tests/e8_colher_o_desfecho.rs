@@ -232,16 +232,23 @@ fn nao_ha_job_pendente_neste_dispositivo() {
     // Um `estado.json` que este binario nao lê e pior do que nenhum: ele diria
     // que ha job pendente sem dizer qual.
     //
-    // A excecao e o arquivo de antes da WPC-663, sem a chave `computador`:
-    // nada antigo e migrado (ADR-0030), e o proximo armar o reescreve no
-    // formato de hoje. Ele nao e um binario que nao lê o que escreve, que e o
-    // que este teste existe para pegar.
+    // As excecoes sao os arquivos de antes da WPC-663, sem a chave
+    // `computador`, e de antes da WPC-668, com ela vazia num job que nao e
+    // sondagem: nada antigo e migrado (ADR-0030), e o proximo armar o reescreve
+    // no formato de hoje. Nenhum dos dois e um binario que nao lê o que
+    // escreve, que e o que este teste existe para pegar.
     let lido = match estado::ler(&ArquivosDoSistema, &caminho) {
         Err(arca::erro::Erro::EstadoRecusado(estado::RecusaDoEstado::ChaveFaltando {
             chave: "computador",
         })) => {
             eprintln!(
                 "pulado: o estado.json do dispositivo e de antes da WPC-663, e o proximo armar o reescreve"
+            );
+            return;
+        }
+        Err(arca::erro::Erro::EstadoRecusado(estado::RecusaDoEstado::SemComputador { .. })) => {
+            eprintln!(
+                "pulado: o estado.json do dispositivo e de antes da WPC-668, e o proximo armar o reescreve"
             );
             return;
         }

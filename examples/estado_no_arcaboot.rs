@@ -86,7 +86,10 @@ fn main() {
 
     // 3. Ida e volta pelo FAT32.
     let original = Estado {
-        computador: None,
+        // A placa dos duplos, e nao a desta mesa: o arquivo da medicao nao e
+        // um `estado.json` e e apagado no fim, e o numero so precisa ter a
+        // forma que o leitor aceita.
+        computador: arca::duplos::placa_do_wpc(),
         selo,
         comando: Operacao::Backup,
         nome: Some(Nome::novo("2026-08-22_Medicao").expect("nome valido")),

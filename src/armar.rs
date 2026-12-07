@@ -128,11 +128,14 @@ pub struct Pedir<'a> {
     /// e [`Receita::montar`] — aqui ele so atravessa.
     pub disco: Option<&'a Disco>,
 
-    /// O numero da placa do computador, quando a pasta do desfecho o leva.
+    /// O numero da placa do computador que arma.
     ///
-    /// So na sondagem (WPC-663), e quem cobra a coerencia e, de novo,
-    /// [`Receita::montar`].
-    pub computador: Option<&'a NumeroDaPlaca>,
+    /// Vai sempre para o `estado.json`, que diz de quem e o job (WPC-668), e
+    /// para a receita so na sondagem, que e a unica cuja pasta do desfecho o
+    /// leva (WPC-663). Quem decide a segunda parte e
+    /// [`Operacao::nomeia_computador`], e nao quem chama: um campo so, em vez
+    /// de dois que pudessem discordar sobre quem armou.
+    pub computador: &'a NumeroDaPlaca,
 }
 
 /// Arma o dispositivo e confere que armou.
@@ -190,7 +193,10 @@ pub fn executar(
         operacao: pedido.operacao,
         nome: pedido.nome.cloned(),
         disco: pedido.disco.cloned(),
-        computador: pedido.computador.cloned(),
+        computador: pedido
+            .operacao
+            .nomeia_computador()
+            .then(|| pedido.computador.clone()),
         selo: selo.clone(),
     })
     .map_err(Erro::ReceitaRecusada)?;
@@ -210,7 +216,7 @@ pub fn executar(
         comando: pedido.operacao,
         nome: pedido.nome.cloned(),
         disco: pedido.disco.cloned(),
-        computador: pedido.computador.cloned(),
+        computador: pedido.computador.clone(),
         armado_em: MomentoDoArmar::agora(relogio),
         situacao: estado::Situacao::Armado,
     };
@@ -653,13 +659,36 @@ mod testes {
             &EntropiaDeMentira::com(&BYTES),
             &RelogioParado::em("2026-08-22T19:14:03"),
             &Pedir {
-                computador: None,
+                computador: &crate::duplos::placa_do_wpc(),
                 dispositivo: &dispositivo,
                 operacao: Operacao::Backup,
                 nome: Some(&nome),
                 disco: Some(&disco),
             },
         )
+    }
+
+    #[test]
+    fn o_estado_diz_quem_armou_e_a_receita_do_backup_nao_leva_a_placa() {
+        // WPC-668: o backup da noite no `WPC` vai ser colhido de manha noutro
+        // computador, e e por esta linha que o outro sabe de quem era. A
+        // receita continua sem a placa: so a da sondagem a leva no nome da
+        // pasta (WPC-663), e uma placa a mais no `grub.cfg` seria um valor que
+        // nenhum lado do reinicio usa.
+        let arquivos = arquivos();
+        armar_com(&arquivos, &firmware_desta_maquina()).expect("arma");
+
+        let estado = arquivos.conteudo_de(ESTADO).expect("estado gravado");
+        assert!(
+            estado.contains(&format!(
+                "\"computador\": \"{}\"",
+                crate::duplos::PLACA_DO_WPC
+            )),
+            "{estado}"
+        );
+
+        let grub = arquivos.conteudo_de(GRUB).expect("grub gravado");
+        assert!(!grub.contains(crate::duplos::PLACA_DO_WPC), "{grub}");
     }
 
     #[test]
@@ -1114,7 +1143,7 @@ mod testes {
             &EntropiaDeMentira::recusando(),
             &RelogioParado::em("2026-08-22T19:14:03"),
             &Pedir {
-                computador: None,
+                computador: &crate::duplos::placa_do_wpc(),
                 dispositivo: &dispositivo,
                 operacao: Operacao::Backup,
                 nome: Some(&nome),

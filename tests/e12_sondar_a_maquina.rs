@@ -335,7 +335,7 @@ fn sd4_o_estado_de_uma_sondagem_da_a_volta_sem_nome_de_imagem() {
     assert_eq!(estado.comando, Operacao::Sondagem);
     assert_eq!(estado.nome, None);
     assert_eq!(estado.disco, None);
-    assert_eq!(estado.computador, Some(placa_do_wpc()));
+    assert_eq!(estado.computador, placa_do_wpc());
     assert_eq!(estado.descricao(), "sondagem");
 }
 

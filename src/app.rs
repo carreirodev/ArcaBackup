@@ -55,7 +55,18 @@ pub fn executar(cli: &Cli, contexto: &Contexto) -> Resultado<()> {
         if contexto.dry_run { " (ensaio)" } else { "" }
     ));
 
-    match &cli.comando {
+    // O job que ficou sem colher noutro computador, e a ordem de boot que este
+    // ainda deve, antes do que foi pedido (WPC-668). Em todo comando menos o
+    // `prepare`: ele apaga o dispositivo, e colher o que vai ser apagado nao
+    // serviria a ninguem. Nada aqui impede o comando pedido — ver
+    // [`crate::colheita`].
+    let antes = (!matches!(cli.comando, Comando::Prepare { .. }))
+        .then(|| crate::colheita::antes_do_comando(contexto));
+    if let Some(antes) = &antes {
+        print!("{}", crate::colheita::montar(antes));
+    }
+
+    let saida = match &cli.comando {
         Comando::List => comandos::list::executar(contexto),
         Comando::Status => comandos::status::executar(contexto),
 
@@ -102,7 +113,24 @@ pub fn executar(cli: &Cli, contexto: &Contexto) -> Resultado<()> {
         Comando::Prepare { dispositivo, iso } => {
             comandos::prepare::executar(contexto, *dispositivo, iso.as_deref())
         }
+    };
+
+    // S-5 no `arca resultado`, e so nele. Com o job de outro computador colhido
+    // logo acima, o comando cai no caminho "ja colhido" e sairia com zero mesmo
+    // sobre um backup que falhou — e quem chama o ARCA de um script leria o
+    // desfecho ruim como exito. Era o que ele devolvia antes da WPC-668, quando
+    // colhia esse job ele mesmo. Os outros comandos nao foram chamados para
+    // colher, e o desfecho do job de outro nao decide o codigo de saida deles.
+    if matches!(cli.comando, Comando::Resultado) {
+        if let Some(porque) = antes
+            .as_ref()
+            .and_then(crate::colheita::falha_do_job_de_outro)
+        {
+            saida?;
+            return Err(crate::Erro::OperacaoNaoConcluida(porque));
+        }
     }
+    saida
 }
 
 #[cfg(test)]

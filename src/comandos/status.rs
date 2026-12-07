@@ -793,7 +793,7 @@ mod testes {
 
     fn estado_gravado() -> Estado {
         Estado {
-            computador: None,
+            computador: crate::duplos::placa_do_wpc(),
             selo: Selo::novo(DO_JOB).unwrap(),
             comando: Operacao::Backup,
             nome: Some(Nome::novo("2026-08-22_Apps").unwrap()),
@@ -1445,7 +1445,6 @@ mod testes {
                 comando: crate::receita::Operacao::Sondagem,
                 nome: None,
                 disco: None,
-                computador: Some(crate::duplos::placa_do_wpc()),
                 ..estado_gravado()
             },
             desfecho: Encontrado::SemArquivo,

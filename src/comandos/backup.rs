@@ -203,7 +203,7 @@ pub fn executar(contexto: &Contexto, nome_bruto: &str) -> Resultado<()> {
         return Ok(());
     }
 
-    armar_e_reiniciar(contexto, &dispositivo, &nome, &disco)
+    armar_e_reiniciar(contexto, &dispositivo, &nome, &disco, &placa)
 }
 
 /// A segunda metade da etapa E7: confirmar, armar, avisar e reiniciar.
@@ -228,6 +228,7 @@ fn armar_e_reiniciar(
     dispositivo: &Dispositivo,
     nome: &Nome,
     disco: &DiscoDeOrigem,
+    placa: &NumeroDaPlaca,
 ) -> Resultado<()> {
     // # Por que nao ha "digite o nome do disco"
     //
@@ -269,7 +270,7 @@ fn armar_e_reiniciar(
             operacao: Operacao::Backup,
             nome: Some(nome),
             disco: Some(disco),
-            computador: None,
+            computador: placa,
         },
     )?;
 
