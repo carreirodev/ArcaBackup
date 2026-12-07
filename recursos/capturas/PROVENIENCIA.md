@@ -1370,12 +1370,21 @@ releitura mostrou só o `{bootmgr}`, e o `arca sondar` rodou o Clonezilla do
 mesmo jeito.
 
 `bcdedit /enum firmware` numa sessão elevada, redirecionado para arquivo pelo
-usuário e convertido de CP850 para UTF-8 na gravação, e só nisso.
+usuário e convertido de CP850 para UTF-8 na gravação.
+
+**Desde 07/12/2026 as duas são anonimizadas (WPC-674).** Elas foram publicadas
+como saíram, e só no marco do WPC-669 se viu que os identificadores que o
+Windows cria para as entradas do BCD terminam em doze dígitos próprios de cada
+computador, que costumam ser o endereço da placa de rede dele (não conferido
+contra a placa). Esses doze dígitos foram trocados por `ba9876543210` nos cinco
+identificadores de cada arquivo: 60 bytes, e o resto é o que era. O valor
+original continua no histórico do git, até o commit anterior a este. Os SHA256
+abaixo são os de depois da troca; antes dela, as duas eram `0180fd9d…364dec67`.
 
 | Arquivo | O que é | Bytes | SHA256 |
 |---|---|---|---|
-| `bcdedit-enum-firmware-2026-12-06-antes-do-teste-da-hipotese.txt` | Antes do `/remove`: `{bootmgr}` e a "UEFI OS" na ordem | 1681 | `0180fd9d…364dec67` |
-| `bcdedit-enum-firmware-2026-12-06-depois-do-teste-da-hipotese.txt` | Depois do reinício da sondagem | 1681 | `0180fd9d…364dec67` |
+| `bcdedit-enum-firmware-2026-12-06-antes-do-teste-da-hipotese.txt` | Antes do `/remove`: `{bootmgr}` e a "UEFI OS" na ordem | 1681 | `39d34262…37809a1e` |
+| `bcdedit-enum-firmware-2026-12-06-depois-do-teste-da-hipotese.txt` | Depois do reinício da sondagem | 1681 | `39d34262…37809a1e` |
 
 **As duas são iguais byte a byte, e é isso que elas provam.** O `/remove`
 aconteceu entre elas e foi conferido na tela, mas não foi capturado: o

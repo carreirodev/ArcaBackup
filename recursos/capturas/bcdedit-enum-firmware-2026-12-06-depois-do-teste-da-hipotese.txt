@@ -8,15 +8,15 @@ timeout                 1
 
 Gerenciador de Inicialização do Windows
 ---------------------------------------
-identificador           {0d3122bf-eb18-11f1-9025-e02332dbc80d}
+identificador           {0d3122bf-eb18-11f1-9025-ba9876543210}
 device                  partition=E:
 path                    \EFI\boot\bootx64.efi
 description             ARCA
 locale                  pt-BR
 inherit                 {globalsettings}
-default                 {0d3122bc-eb18-11f1-9025-e02332dbc80d}
-resumeobject            {0d3122bb-eb18-11f1-9025-e02332dbc80d}
-displayorder            {0d3122bc-eb18-11f1-9025-e02332dbc80d}
+default                 {0d3122bc-eb18-11f1-9025-ba9876543210}
+resumeobject            {0d3122bb-eb18-11f1-9025-ba9876543210}
+displayorder            {0d3122bc-eb18-11f1-9025-ba9876543210}
 toolsdisplayorder       {memdiag}
 timeout                 30
 
@@ -30,7 +30,7 @@ locale                  pt-BR
 inherit                 {globalsettings}
 flightsigning           Yes
 default                 {current}
-resumeobject            {0d3122c0-eb18-11f1-9025-e02332dbc80d}
+resumeobject            {0d3122c0-eb18-11f1-9025-ba9876543210}
 displayorder            {current}
 toolsdisplayorder       {memdiag}
 timeout                 30
