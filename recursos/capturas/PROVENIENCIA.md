@@ -1382,3 +1382,46 @@ aconteceu entre elas e foi conferido na tela, mas não foi capturado: o
 firmware recolocou a "UEFI OS" no mesmo lugar durante o boot. Então a ordem de
 boot que o Windows lê não explica a falha da manhã, e uma conferência dela
 antes de reiniciar recusaria um boot que funciona.
+
+## O `Info-dmi.txt` de uma imagem (WPC-667, 07/12/2026)
+
+A WPC-666 passou a ler de qual computador cada imagem é pela linha `UUID` do
+bloco `System Information` do `Info-dmi.txt`, e não havia um arquivo real para
+o teste: o parser foi escrito contra um texto montado no formato do
+`dmidecode`. A restauração depende dessa leitura, porque uma leitura errada
+recusaria a imagem no próprio computador de onde ela saiu. Esta é a primeira
+captura.
+
+**É a única captura anonimizada desta pasta, e a razão é o que ela carrega.**
+O arquivo traz o número único da placa-mãe, o número de série dela e o de cada
+pente de memória, e este repositório é público. Decidido em 07/12/2026: nada
+que identifique o hardware desta mesa vai para o GitHub. Os seis valores foram
+trocados por outros **do mesmo tamanho**, e o resto é o arquivo byte a byte —
+25380 bytes nos dois, 74 deles diferentes:
+
+| Onde | O que entrou no lugar |
+|---|---|
+| `UUID` do bloco `System Information` | `5e1c0a2b-7d39-4f60-9a8e-3b2c1d0e4f57`, inventado, em minúscula como o `dmidecode` escreve |
+| `Serial Number` do bloco `Base Board Information` | `SERIAL-REMOVIDO` |
+| `Serial Number` de cada um dos quatro `Memory Device` | `REMOVIDO` |
+
+| Arquivo | O que é | Bytes | SHA256 |
+|---|---|---|---|
+| `info-dmi-05_2026-12-06__TOTAL-anonimizado.txt` | `D:\05_2026-12-06__TOTAL\Info-dmi.txt` — o backup inteiro desta mesa de 06/12/2026, gravado pelo Clonezilla 3.3.5-3 às 17:59 (`dmidecode 3.7`) —, com os seis valores trocados | 25380 | `07426233…588426af` |
+
+O original, que fica só no dispositivo, tinha SHA256 `73add71e…e39a46cd`.
+
+**O que a cópia prova é a forma, e a forma é o que o parser lê.** A primeira
+linha, na coluna zero, é do Clonezilla e não do `dmidecode` (*"This image was
+saved from this machine with DMI info at 2026-1206-2059:"*). O bloco do BIOS
+se chama `Platform Firmware Information`, e não `BIOS Information`, porque o
+`dmidecode 3.7` mudou o nome. E há outros números de série — o da placa e um
+por pente de memória —, que a leitura tem de deixar de fora.
+`src/computador.rs` cobra as três coisas a cada execução da suíte.
+
+**O que ela não prova mais é o número, e isso passou para o hardware.** No
+original, o `UUID` era o que o `Win32_ComputerSystemProduct` desta mesa
+responde, em minúscula, conferido em 07/12/2026. Essa comparação mora agora em
+`tests/e1_dispositivo_conectado.rs`: com o dispositivo conectado, todo
+`Info-dmi.txt` que traga o número desta placa tem de ser lido como ela, e o
+número nunca sai deste computador.

@@ -92,3 +92,33 @@ Este ADR registra a decisão. A mudança em `src/comandos/restore.rs` e
 Nada disso é grande, e todo ele mexe em código que passou por revisão. Fazer
 junto com a próxima etapa que tocar o `restore` é mais barato do que fazer
 agora e reabrir os mesmos arquivos depois.
+
+## A pergunta anterior à régua (R-9, 07/12/2026)
+
+Este ADR amarrou a restauração ao disco de origem, e a régua era modelo e
+setores. Ela tinha um furo que só apareceu quando um dispositivo passou a
+servir a vários computadores ([ADR-0030](0030-um-dispositivo-serve-a-varios-computadores.md)):
+**dois computadores com SSDs iguais aceitariam a imagem um do outro.** O
+modelo casa, os setores batem, e R-7 diz *"é ele mesmo"* sobre o disco de
+outro computador.
+
+Desde a WPC-667 a restauração pergunta antes **se este é o computador de
+origem**. A resposta sai de dentro da imagem: a linha `UUID` do bloco
+`System Information` do `Info-dmi.txt`, que o Clonezilla grava em toda imagem,
+comparada com o número da placa-mãe que o Windows responde. A régua continua
+inteira, e passa a ser a segunda pergunta:
+
+1. **R-9 — é o computador de origem?** A imagem de outro computador é recusada
+   nomeando-o. A de um computador que o dispositivo não conhece e a que não diz
+   de qual computador saiu também, cada uma dizendo por quê. Não há opção que
+   libere — *"Sim, recusa é definitiva."*
+2. **R-7 — é o disco de origem?** Modelo e setores, como acima.
+
+A imagem sem `Info-dmi.txt` legível entra na recusa pelo mesmo raciocínio que
+este ADR usou para o `--destino`: sem prova de que ela saiu daqui, restaurá-la
+seria trocar uma dúvida do ARCA por uma suposição, num comando que apaga o
+disco.
+
+O oráculo do §4.5 segue a mesma regra: o `blkdev.list` de dentro de uma imagem
+de outro computador descreve os discos de lá, e deixa de ser fonte do nome
+Linux do disco daqui.

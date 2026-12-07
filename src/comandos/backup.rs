@@ -415,14 +415,15 @@ fn descobrir_o_disco(
 }
 
 /// Todo `blkdev.list` que vale para este computador: o da sondagem dele e os
-/// das imagens.
+/// das imagens dele.
 ///
-/// # So a sondagem deste computador (WPC-663)
+/// # So a sondagem e as imagens deste computador (WPC-663, WPC-667)
 ///
 /// O dispositivo guarda a sondagem de cada computador apresentado a ele, e a
 /// de outro descreve os discos de outro. Ela fica de fora mesmo quando o
 /// modelo do disco e o mesmo nos dois: e justamente ai que ela daria um nome
-/// que ninguem mediu aqui (ADR-0030).
+/// que ninguem mediu aqui (ADR-0030). As imagens seguem a mesma regra desde a
+/// WPC-667, com o dono lido do `Info-dmi.txt` de cada uma.
 ///
 /// Publica porque o `arca restore` precisa **da mesma lista**, e nao de uma
 /// parecida: e ela que resolve o nome do disco de destino (R-2) e o do proprio
@@ -440,9 +441,14 @@ pub fn fontes_do_oraculo(
     // de confiar na posicao.
     let sondagem = crate::sondagem::ler(arquivos, raiz_do_vault, placa);
 
+    // So as imagens deste computador, pelo mesmo motivo da sondagem: o
+    // `blkdev.list` de uma imagem de outro descreve os discos de la
+    // (WPC-667). A imagem sem dono legivel fica de fora junto, porque nada
+    // prova que ela saiu daqui — e um nome que entra numa receita nao sai de
+    // uma fonte que ninguem sabe de onde e.
     let das_imagens = pastas
         .iter()
-        .filter(|pasta| pasta.e_imagem())
+        .filter(|pasta| pasta.e_imagem() && pasta.placa.as_ref() == Some(placa))
         .filter_map(|pasta| {
             let caminho = raiz_do_vault.join(&pasta.nome).join(blkdev::ARQUIVO);
             arquivos
@@ -890,6 +896,12 @@ mod testes {
             .com(NOME_DO_WPC_NO_DISPOSITIVO, "WPC\n")
             .com(r"E:\2026-08-21_WindowsCompleto\MD5SUMS", "abc")
             .com(r"E:\2026-08-21_WindowsCompleto\blkdev.list", BLKDEV)
+            // Do `WPC`: desde a WPC-667 so o `blkdev.list` de imagem deste
+            // computador da nome de disco.
+            .com(
+                r"E:\2026-08-21_WindowsCompleto\Info-dmi.txt",
+                &crate::duplos::info_dmi(crate::duplos::PLACA_DO_WPC),
+            )
             .com(r"E:\ARCA-TESTE-03\MD5SUMS", "abc")
     }
 
@@ -1330,6 +1342,70 @@ mod testes {
             }
             outro => panic!("o WPC nao achou o disco na sondagem dele: {outro:?}"),
         }
+    }
+
+    #[test]
+    fn so_o_blkdev_das_imagens_deste_computador_e_fonte() {
+        // O criterio da WPC-667. Tres imagens com o mesmo `blkdev.list`, que
+        // da `nvme0n1` ao KINGSTON: uma do `NOTE-TRABALHO`, uma sem
+        // `Info-dmi.txt` e uma do `WPC`. Vistas do `WPC`, so a terceira
+        // descreve os discos daqui.
+        let raiz = std::path::Path::new(r"E:\");
+        let arquivos = ArquivosEmMemoria::novo()
+            .com(r"E:\2026-09-03_Trabalho\MD5SUMS", "abc")
+            .com(r"E:\2026-09-03_Trabalho\blkdev.list", BLKDEV)
+            .com(
+                r"E:\2026-09-03_Trabalho\Info-dmi.txt",
+                &crate::duplos::info_dmi(crate::duplos::PLACA_DO_NOTE),
+            )
+            .com(r"E:\2026-09-04_SemDmi\MD5SUMS", "abc")
+            .com(r"E:\2026-09-04_SemDmi\blkdev.list", BLKDEV)
+            .com(r"E:\2026-09-05_DoWpc\MD5SUMS", "abc")
+            .com(r"E:\2026-09-05_DoWpc\blkdev.list", BLKDEV)
+            .com(
+                r"E:\2026-09-05_DoWpc\Info-dmi.txt",
+                &crate::duplos::info_dmi(crate::duplos::PLACA_DO_WPC),
+            );
+        let pastas = imagens::enumerar(&arquivos, raiz).unwrap();
+
+        let fontes: Vec<blkdev::Fonte> =
+            fontes_do_oraculo(&arquivos, raiz, &pastas, &crate::duplos::placa_do_wpc())
+                .into_iter()
+                .map(|lista| lista.fonte)
+                .collect();
+
+        assert_eq!(
+            fontes,
+            vec![blkdev::Fonte::Imagem("2026-09-05_DoWpc".to_string())]
+        );
+    }
+
+    #[test]
+    fn a_imagem_de_outro_computador_nao_da_nome_de_disco_aqui() {
+        // O `NOTE-TRABALHO` tem um disco do mesmo modelo do `WPC`, e a unica
+        // imagem no dispositivo e do `WPC`: o nome que o Linux deu ao disco
+        // de la nao e medida do disco daqui.
+        let discos = crate::duplos::discos_desta_mesa();
+        let dispositivo = dispositivo_conectado();
+        let origem = disco_de_origem(&discos, &dispositivo).unwrap();
+        let raiz = std::path::Path::new(r"E:\");
+        let arquivos = ArquivosEmMemoria::novo()
+            .com(r"E:\2026-09-05_DoWpc\MD5SUMS", "abc")
+            .com(r"E:\2026-09-05_DoWpc\blkdev.list", BLKDEV)
+            .com(
+                r"E:\2026-09-05_DoWpc\Info-dmi.txt",
+                &crate::duplos::info_dmi(crate::duplos::PLACA_DO_WPC),
+            );
+        let pastas = imagens::enumerar(&arquivos, raiz).unwrap();
+        let note = NumeroDaPlaca::novo(crate::duplos::PLACA_DO_NOTE).unwrap();
+
+        assert!(
+            matches!(
+                descobrir_o_disco(&arquivos, raiz, &pastas, &note, origem),
+                DiscoDeOrigem::PorDeterminar(_)
+            ),
+            "o NOTE-TRABALHO achou o disco na imagem do WPC"
+        );
     }
 
     // ──────────── o computador nao apresentado (WPC-665) ────────────

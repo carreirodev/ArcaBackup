@@ -22,12 +22,15 @@
 //! | A lista numerada e a escolha (R-1) | **Codigo novo** |
 //! | A conferencia da imagem (R-2) | **Codigo novo** |
 //! | A recusa por identidade do disco (R-7) | **Codigo novo** — ADR-0010, ADR-0015 |
+//! | A recusa da imagem de outro computador (R-9) | **Codigo novo** — ADR-0030, WPC-667 |
 //!
 //! # A ordem, e o que cada posicao impede
 //!
 //! 1. **Desarmar** (C-1), incondicionalmente, como primeiro passo.
 //! 2. **Escolher a imagem** — antes de qualquer conferencia, porque nao ha o
-//!    que conferir sem imagem escolhida.
+//!    que conferir sem imagem escolhida. So a deste computador se escolhe
+//!    (R-9, WPC-667): a de outro e recusada aqui, antes de R-7, e por isso a
+//!    recusa vale mesmo com um disco do mesmo modelo e do mesmo tamanho.
 //! 3. **Conferir a imagem** (R-2): `disk`, `blkdev.list` e o `sgdisk`, os tres
 //!    de dentro dela.
 //! 4. **Escolher e julgar o destino** (R-7), inclusive a recusa dura do
@@ -45,6 +48,7 @@
 use crate::app::Contexto;
 use crate::armar;
 use crate::blkdev;
+use crate::computador::{Dono, Donos, INFO_DMI, NomeDoComputador};
 use crate::confirmacao;
 use crate::desarme::{self, Desarme};
 use crate::dispositivo::{self, Dispositivo};
@@ -99,6 +103,11 @@ pub enum RecusaDaRestauracao {
     NadaAOferecer {
         residuos: usize,
         sem_nome_valido: usize,
+
+        /// As imagens que nao sao deste computador (WPC-667). Um dispositivo
+        /// so com imagens do `WPC`, visto do `NOTE-TRABALHO`, nao tem o que
+        /// restaurar, e a tela diz por que.
+        de_outra_origem: usize,
     },
 
     /// O nome pedido na linha de comando nao esta no dispositivo.
@@ -106,6 +115,31 @@ pub enum RecusaDaRestauracao {
 
     /// O nome pedido existe e e residuo. L-2: nunca oferecido.
     ImagemEResiduo { nome: String },
+
+    /// A imagem saiu de outro computador apresentado ao dispositivo
+    /// (R-9, WPC-667, ADR-0030).
+    ///
+    /// Definitiva, e sem opcao que libere — *"Sim, recusa e definitiva."* Ela
+    /// vem antes de R-7, e por isso vale mesmo quando o disco daqui tem o
+    /// modelo e os setores do disco de la: dois computadores com SSDs iguais
+    /// aceitariam a imagem um do outro se a regua de R-7 fosse a unica.
+    ImagemDeOutroComputador { nome: String, computador: String },
+
+    /// A imagem saiu de um computador que este dispositivo nao conhece.
+    ///
+    /// Nao e este: quem restaura ja passou pela recusa do computador nao
+    /// apresentado, e este computador e conhecido.
+    ImagemDeComputadorDesconhecido { nome: String },
+
+    /// A imagem nao diz de qual computador saiu: sem `Info-dmi.txt`, ou com
+    /// ele sem um numero de placa que sirva.
+    ///
+    /// Recusada como a de outro computador, decidido em 06/12/2026: sem
+    /// prova de que ela saiu daqui, ela nao restaura aqui. Toda imagem passa
+    /// pelo ARCA, e o Clonezilla grava o arquivo em todas — o caso so aparece
+    /// com o `Info-dmi.txt` estragado, e uma imagem estragada nao restaura sem
+    /// conferir.
+    ImagemSemDono { nome: String },
 
     /// A pasta e uma imagem e o nome dela nao passa por B-2. Ele iria para a
     /// receita, e a receita e uma linha so de shell (C-2).
@@ -181,10 +215,12 @@ impl fmt::Display for RecusaDaRestauracao {
             RecusaDaRestauracao::NadaAOferecer {
                 residuos: 0,
                 sem_nome_valido: 0,
+                de_outra_origem: 0,
             } => write!(f, "nao ha imagem no ARCAVAULT para restaurar"),
             RecusaDaRestauracao::NadaAOferecer {
                 residuos,
                 sem_nome_valido,
+                de_outra_origem,
             } => {
                 write!(f, "nao ha imagem no ARCAVAULT que o ARCA possa restaurar")?;
                 if *residuos > 0 {
@@ -199,6 +235,12 @@ impl fmt::Display for RecusaDaRestauracao {
                         ". E ha {sem_nome_valido} pasta(s) que sao imagens e cujo nome nao pode entrar numa receita (B-2, C-2) — renomeie-as e rode de novo"
                     )?;
                 }
+                if *de_outra_origem > 0 {
+                    write!(
+                        f,
+                        ". E ha {de_outra_origem} imagem(ns) que nao sao deste computador, ou que nao dizem de qual computador sao: uma imagem so restaura no computador de onde saiu (R-9). `arca list` mostra de qual computador cada uma e"
+                    )?;
+                }
                 Ok(())
             }
             RecusaDaRestauracao::ImagemDesconhecida { nome } => write!(
@@ -208,6 +250,18 @@ impl fmt::Display for RecusaDaRestauracao {
             RecusaDaRestauracao::ImagemEResiduo { nome } => write!(
                 f,
                 "a pasta `{nome}` nao tem `MD5SUMS`: e residuo de um backup interrompido, e nao uma imagem. O ARCA nunca a oferece para restaurar (L-2), porque nao ha imagem inteira ali"
+            ),
+            RecusaDaRestauracao::ImagemDeOutroComputador { nome, computador } => write!(
+                f,
+                "a imagem `{nome}` e do computador `{computador}`, e uma imagem so restaura no computador de onde saiu (R-9). Nao ha opcao que libere: nem o disco daqui ter o mesmo modelo e o mesmo tamanho do disco de la faz deste computador o `{computador}`. Para restaura-la, rode `arca restore` no `{computador}`"
+            ),
+            RecusaDaRestauracao::ImagemDeComputadorDesconhecido { nome } => write!(
+                f,
+                "a imagem `{nome}` saiu de um computador que este dispositivo nao conhece, e uma imagem so restaura no computador de onde saiu (R-9). Este computador e conhecido pelo dispositivo, entao ela nao e daqui. `arca list` mostra de qual computador cada imagem e"
+            ),
+            RecusaDaRestauracao::ImagemSemDono { nome } => write!(
+                f,
+                "a imagem `{nome}` nao diz de qual computador saiu: falta o `{INFO_DMI}` dentro dela, ou ele nao traz o numero da placa-mae que o Clonezilla grava ali. Uma imagem so restaura no computador de onde saiu (R-9), e sem essa prova o ARCA nao a restaura em computador nenhum"
             ),
             RecusaDaRestauracao::NomeNaoCabeNaReceita { nome, porque } => write!(
                 f,
@@ -292,8 +346,23 @@ impl fmt::Display for RecusaDaRestauracao {
 /// sendo escolhido, ele é o da pasta que está lá. Recusar antes de oferecer é
 /// o mesmo raciocínio de §4.5 sobre o disco de origem: **ninguém digita o nome
 /// inteiro de uma imagem para ouvir um não depois.**
+///
+/// # A terceira razão: a imagem não é deste computador (WPC-667)
+///
+/// Uma imagem só restaura no computador de onde saiu (R-9, ADR-0030), e a de outro
+/// computador fica **fora da numeração**, como o resíduo, pelo mesmo motivo:
+/// ninguém escolhe um número para ouvir um não depois. Mas ela aparece, com o
+/// nome do computador dela, em vez de sumir. Escondê-la faria o `arca restore`
+/// discordar do `arca list` sobre o que há no dispositivo, e quem procurasse a
+/// imagem do `WPC` no `NOTE-TRABALHO` acharia que ela se perdeu. Decidido em
+/// 07/12/2026, seguindo o que a lista já fazia com o resíduo e com o nome que
+/// não cabe na receita.
 pub struct Oferta<'a> {
-    /// So imagem restauravel, e na ordem em que a lista as numera.
+    /// O nome deste computador no dispositivo, que da titulo a lista.
+    pub este: Option<NomeDoComputador>,
+
+    /// So imagem restauravel **deste computador**, e na ordem em que a lista
+    /// as numera.
     pub imagens: Vec<&'a Pasta>,
 
     /// Os residuos, que aparecem nomeados e **nunca numerados** (L-2).
@@ -301,19 +370,98 @@ pub struct Oferta<'a> {
 
     /// Imagens cujo nome o ARCA nao sabe pôr numa receita, com o motivo.
     pub sem_nome_valido: Vec<(&'a Pasta, crate::nome::Recusa)>,
+
+    /// Imagens que nao sao deste computador, com de onde sao. Aparecem
+    /// nomeadas e **nunca numeradas** (WPC-667).
+    pub de_outra_origem: Vec<(&'a Pasta, OutraOrigem)>,
+}
+
+/// De onde e uma imagem que nao e deste computador, e por isso nao restaura
+/// aqui.
+///
+/// O [`Dono`] da listagem junta os dois ultimos casos num grupo so, porque
+/// para quem lista eles dao no mesmo: nao ha nome a mostrar. Aqui eles se
+/// separam, porque a recusa tem de dizer por que, e o porque e outro.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OutraOrigem {
+    /// Outro computador apresentado ao dispositivo.
+    Computador(NomeDoComputador),
+
+    /// Um computador que o dispositivo nao conhece.
+    ComputadorDesconhecido,
+
+    /// A imagem nao diz de qual computador saiu.
+    SemDono,
+}
+
+impl OutraOrigem {
+    /// A recusa de quem pediu esta imagem pelo nome.
+    pub fn recusa(&self, nome: &str) -> RecusaDaRestauracao {
+        let nome = nome.to_string();
+        match self {
+            OutraOrigem::Computador(computador) => RecusaDaRestauracao::ImagemDeOutroComputador {
+                nome,
+                computador: computador.to_string(),
+            },
+            OutraOrigem::ComputadorDesconhecido => {
+                RecusaDaRestauracao::ImagemDeComputadorDesconhecido { nome }
+            }
+            OutraOrigem::SemDono => RecusaDaRestauracao::ImagemSemDono { nome },
+        }
+    }
+
+    /// Como a lista do `arca restore` diz de onde a imagem e.
+    fn titulo(&self) -> String {
+        match self {
+            OutraOrigem::Computador(computador) => computador.to_string(),
+            OutraOrigem::ComputadorDesconhecido => {
+                "Computador que este dispositivo nao conhece".to_string()
+            }
+            OutraOrigem::SemDono => format!("Sem `{INFO_DMI}` que diga de qual computador e"),
+        }
+    }
+
+    /// Os outros computadores em ordem de nome, como no `arca list`; depois o
+    /// desconhecido e, por ultimo, a imagem sem dono.
+    fn ordem(&self) -> (u8, String) {
+        match self {
+            OutraOrigem::Computador(computador) => {
+                (0, computador.como_texto().to_ascii_lowercase())
+            }
+            OutraOrigem::ComputadorDesconhecido => (1, String::new()),
+            OutraOrigem::SemDono => (2, String::new()),
+        }
+    }
 }
 
 impl<'a> Oferta<'a> {
-    pub fn de(pastas: &'a [Pasta]) -> Oferta<'a> {
+    pub fn de(pastas: &'a [Pasta], donos: &Donos) -> Oferta<'a> {
         let mut oferta = Oferta {
+            este: donos.nome_deste().cloned(),
             imagens: Vec::new(),
             residuos: Vec::new(),
             sem_nome_valido: Vec::new(),
+            de_outra_origem: Vec::new(),
         };
 
         for pasta in pastas {
             if !pasta.e_imagem() {
                 oferta.residuos.push(pasta);
+                continue;
+            }
+
+            // O dono antes do nome: a imagem de outro computador nao restaura
+            // aqui com nome nenhum, e dizer que ela precisa ser renomeada
+            // mandaria renomear a toa.
+            let origem = match donos.de(pasta.placa.as_ref()) {
+                Dono::Este(_) => None,
+                Dono::Outro(computador) => Some(OutraOrigem::Computador(computador)),
+                Dono::Desconhecido if pasta.placa.is_none() => Some(OutraOrigem::SemDono),
+                Dono::Desconhecido => Some(OutraOrigem::ComputadorDesconhecido),
+            };
+
+            if let Some(origem) = origem {
+                oferta.de_outra_origem.push((pasta, origem));
             } else if let Err(porque) = Nome::novo(&pasta.nome) {
                 oferta.sem_nome_valido.push((pasta, porque));
             } else {
@@ -347,8 +495,15 @@ impl<'a> Oferta<'a> {
 /// essa licao ao descobrir que a §5.4 do PRD escondia a `ARCA-TESTE-03`.
 pub fn montar_a_lista(oferta: &Oferta) -> String {
     // A linha em branco pertence a lista, e nao a quem a imprime: ela e o que
-    // separa o cabecalho — que conta o desarmar — da escolha.
-    let mut saida = format!("\nImagens em {}:\n", dispositivo::ARCAVAULT);
+    // separa o cabecalho — que conta o desarmar — da escolha. O titulo nomeia
+    // este computador porque so as imagens dele levam numero (WPC-667).
+    let mut saida = match &oferta.este {
+        Some(este) => format!(
+            "\nImagens do {este} (este computador) em {}:\n",
+            dispositivo::ARCAVAULT
+        ),
+        None => format!("\nImagens em {}:\n", dispositivo::ARCAVAULT),
+    };
 
     let coluna = oferta
         .imagens
@@ -393,6 +548,26 @@ pub fn montar_a_lista(oferta: &Oferta) -> String {
              \x20 linha so de shell (C-2). Renomeie a pasta e rode de novo.\n",
             pasta.nome
         ));
+    }
+
+    if !oferta.de_outra_origem.is_empty() {
+        saida.push_str(
+            "\n  Sem numero, e nao restauram aqui: uma imagem so restaura no computador\n  de onde saiu (R-9).\n",
+        );
+
+        // Uma linha por origem, com as imagens dela na ordem da enumeracao.
+        let mut origens: Vec<(&OutraOrigem, Vec<&str>)> = Vec::new();
+        for (pasta, origem) in &oferta.de_outra_origem {
+            match origens.iter_mut().find(|(ja, _)| *ja == origem) {
+                Some((_, nomes)) => nomes.push(&pasta.nome),
+                None => origens.push((origem, vec![&pasta.nome])),
+            }
+        }
+        origens.sort_by_key(|(origem, _)| origem.ordem());
+
+        for (origem, nomes) in origens {
+            saida.push_str(&format!("    {}: {}\n", origem.titulo(), nomes.join(", ")));
+        }
     }
 
     saida
@@ -1068,7 +1243,10 @@ pub fn executar(contexto: &Contexto, nome_pedido: Option<&str>) -> Resultado<()>
         &raiz_do_vault,
     )?;
 
-    let oferta = Oferta::de(&pastas);
+    // De quem e cada imagem, lido de dentro dela agora (L-1): so as deste
+    // computador se oferecem, e a de outro e recusada pelo nome (WPC-667).
+    let donos = Donos::ler(contexto.arquivos, &raiz_do_vault, &do_windows)?;
+    let oferta = Oferta::de(&pastas, &donos);
     let imagem = escolher_a_imagem(contexto, &oferta, nome_pedido)?;
 
     let retrato = conferir_a_imagem(contexto.arquivos, &raiz_do_vault.join(&imagem.nome))
@@ -1242,6 +1420,18 @@ fn escolher_a_imagem<'a>(
             ));
         }
 
+        // A imagem que nao e deste computador, e pelo mesmo motivo: a recusa
+        // diz de onde ela e, e nao manda procurar um erro de digitacao
+        // (WPC-667). Antes de R-7, entao vale com o disco do mesmo modelo e
+        // do mesmo tamanho, e antes da confirmacao digitada.
+        if let Some((pasta, origem)) = oferta
+            .de_outra_origem
+            .iter()
+            .find(|(pasta, _)| pasta.nome.eq_ignore_ascii_case(pedido))
+        {
+            return Err(Erro::RestauracaoRecusada(origem.recusa(&pasta.nome)));
+        }
+
         // E a mesma regra para o nome que nao cabe numa receita: a mensagem
         // que diz **por que** vem antes da que manda procurar erro de
         // digitacao.
@@ -1275,6 +1465,7 @@ fn escolher_a_imagem<'a>(
             RecusaDaRestauracao::NadaAOferecer {
                 residuos: oferta.residuos.len(),
                 sem_nome_valido: oferta.sem_nome_valido.len(),
+                de_outra_origem: oferta.de_outra_origem.len(),
             },
         ));
     }
@@ -1353,14 +1544,14 @@ mod testes {
     use crate::portas::{Medida, TipoDeMidia};
 
     /// O `nvme0n1-gpt.sgdisk` de `E:\2026-08-22_Apps`, copiado do dispositivo.
-    const SGDISK: &str = "\
+    pub(super) const SGDISK: &str = "\
 Disk /dev/nvme0n1: 976773168 sectors, 465.8 GiB
 Model: KINGSTON SNV3S500G
 Sector size (logical/physical): 512/512 bytes
 ";
 
     /// O `blkdev.list` da mesma imagem, com as larguras de coluna do arquivo.
-    const BLKDEV: &str = concat!(
+    pub(super) const BLKDEV: &str = concat!(
         "KNAME     NAME          SIZE TYPE FSTYPE   MOUNTPOINT                           MODEL\n",
         "sda       sda         238.5G disk                                               KGSSE100256\n",
         "nvme0n1   nvme0n1     465.8G disk                                               KINGSTON SNV3S500G\n",
@@ -1368,16 +1559,41 @@ Sector size (logical/physical): 512/512 bytes
 
     const COMANDO: &str = "/usr/sbin/ocs-sr -q2 -j2 -z9p -i 4096 -gm -sfsck -senc -batch -p true savedisk 2026-08-22_Apps nvme0n1";
 
+    /// Uma imagem do `WPC`, que e este computador nos testes daqui: desde a
+    /// WPC-667 so a imagem deste computador e oferecida.
     fn imagem(nome: &str, veredito: Option<Veredito>) -> Pasta {
+        imagem_de(nome, veredito, Some(crate::duplos::PLACA_DO_WPC))
+    }
+
+    fn imagem_de(nome: &str, veredito: Option<Veredito>, placa: Option<&str>) -> Pasta {
         Pasta {
             nome: nome.to_string(),
             tamanho_bytes: 42_614_112_256,
             modificado_em: Some(momento("2026-08-22T09:14:02")),
             especie: Especie::Imagem { veredito },
             descricao: None,
-            placa: None,
+            placa: placa.map(|numero| crate::computador::NumeroDaPlaca::novo(numero).unwrap()),
         }
     }
+
+    /// O `WPC` e o `NOTE-TRABALHO` apresentados ao dispositivo, vistos do
+    /// `WPC`.
+    fn donos() -> Donos {
+        let computador = |numero: &str, nome: &str| crate::computador::Computador {
+            placa: crate::computador::NumeroDaPlaca::novo(numero).unwrap(),
+            nome: NomeDoComputador::novo(nome).unwrap(),
+        };
+        Donos::novo(
+            Some(crate::duplos::placa_do_wpc()),
+            vec![
+                computador(crate::duplos::PLACA_DO_WPC, "WPC"),
+                computador(crate::duplos::PLACA_DO_NOTE, "NOTE-TRABALHO"),
+            ],
+        )
+    }
+
+    /// Uma placa que nenhum computador apresentado tem.
+    const PLACA_DE_FORA: &str = "9A8B7C6D-1111-2222-3333-444455556666";
 
     fn residuo(nome: &str) -> Pasta {
         Pasta {
@@ -1969,7 +2185,7 @@ Sector size (logical/physical): 512/512 bytes
             imagem("2026-08-22_Apps", Some(Veredito::Aprovada)),
             residuo("2026-08-22_Interrompido"),
         ];
-        let saida = montar_a_lista(&Oferta::de(&pastas));
+        let saida = montar_a_lista(&Oferta::de(&pastas, &donos()));
 
         assert!(saida.contains("[1] 2026-08-21_WindowsCompleto"), "{saida}");
         assert!(saida.contains("[2] 2026-08-22_Apps"), "{saida}");
@@ -1989,7 +2205,7 @@ Sector size (logical/physical): 512/512 bytes
         // primeira pasta. Se o residuo ocupasse um lugar, quem digitasse `1`
         // olhando a lista escolheria a imagem errada.
         let pastas = vec![residuo("AAA_residuo"), imagem("ZZZ_imagem", None)];
-        let oferta = Oferta::de(&pastas);
+        let oferta = Oferta::de(&pastas, &donos());
 
         assert_eq!(oferta.imagens.len(), 1);
         assert_eq!(oferta.imagens[0].nome, "ZZZ_imagem");
@@ -1999,7 +2215,7 @@ Sector size (logical/physical): 512/512 bytes
     #[test]
     fn a_lista_marca_reprovada_em_maiuscula() {
         let pastas = vec![imagem("2026-08-22_Apps", Some(Veredito::Reprovada))];
-        assert!(montar_a_lista(&Oferta::de(&pastas)).contains("· REPROVADA"));
+        assert!(montar_a_lista(&Oferta::de(&pastas, &donos())).contains("· REPROVADA"));
     }
 
     #[test]
@@ -2013,7 +2229,7 @@ Sector size (logical/physical): 512/512 bytes
             imagem("Backup Antigo", Some(Veredito::Aprovada)),
             imagem("2026-08-22_Apps", Some(Veredito::Aprovada)),
         ];
-        let oferta = Oferta::de(&pastas);
+        let oferta = Oferta::de(&pastas, &donos());
 
         assert_eq!(oferta.imagens.len(), 1);
         assert_eq!(oferta.imagens[0].nome, "2026-08-22_Apps");
@@ -2028,6 +2244,138 @@ Sector size (logical/physical): 512/512 bytes
         );
     }
 
+    // ─────────── so a imagem deste computador e oferecida (WPC-667) ───────────
+
+    /// Uma de cada origem, vistas do `WPC`, em ordem de nome como a
+    /// enumeracao as entrega.
+    fn pastas_de_toda_origem() -> Vec<Pasta> {
+        vec![
+            imagem_de("2026-08-20_SemDmi", None, None),
+            imagem("2026-08-22_Apps", Some(Veredito::Aprovada)),
+            imagem_de(
+                "2026-09-03_Trabalho",
+                None,
+                Some(crate::duplos::PLACA_DO_NOTE),
+            ),
+            imagem_de("2026-09-10_Emprestado", None, Some(PLACA_DE_FORA)),
+            imagem_de(
+                "2026-09-17_Trabalho",
+                None,
+                Some(crate::duplos::PLACA_DO_NOTE),
+            ),
+        ]
+    }
+
+    #[test]
+    fn so_a_imagem_deste_computador_ganha_numero() {
+        let pastas = pastas_de_toda_origem();
+        let oferta = Oferta::de(&pastas, &donos());
+
+        assert_eq!(
+            oferta
+                .imagens
+                .iter()
+                .map(|pasta| pasta.nome.as_str())
+                .collect::<Vec<_>>(),
+            vec!["2026-08-22_Apps"]
+        );
+
+        let saida = montar_a_lista(&oferta);
+        assert!(
+            saida.contains("Imagens do WPC (este computador) em ARCAVAULT:"),
+            "{saida}"
+        );
+        assert!(saida.contains("[1] 2026-08-22_Apps"), "{saida}");
+        assert!(
+            !saida.contains("[2]"),
+            "imagem de outra origem nao pode ganhar indice:\n{saida}"
+        );
+    }
+
+    #[test]
+    fn a_lista_diz_de_qual_computador_e_cada_imagem_sem_numero() {
+        // Mostradas e nao escondidas: o `arca list` as mostra, e quem
+        // procurasse a imagem do `NOTE-TRABALHO` aqui acharia que ela sumiu.
+        let pastas = pastas_de_toda_origem();
+        let saida = montar_a_lista(&Oferta::de(&pastas, &donos()));
+
+        assert!(
+            saida.contains("so restaura no computador\n  de onde saiu (R-9)"),
+            "{saida}"
+        );
+        let outro = saida
+            .find("    NOTE-TRABALHO: 2026-09-03_Trabalho, 2026-09-17_Trabalho\n")
+            .unwrap_or_else(|| panic!("{saida}"));
+        let desconhecido = saida
+            .find("    Computador que este dispositivo nao conhece: 2026-09-10_Emprestado\n")
+            .unwrap_or_else(|| panic!("{saida}"));
+        let sem_dono = saida
+            .find("    Sem `Info-dmi.txt` que diga de qual computador e: 2026-08-20_SemDmi\n")
+            .unwrap_or_else(|| panic!("{saida}"));
+        assert!(outro < desconhecido && desconhecido < sem_dono, "{saida}");
+    }
+
+    #[test]
+    fn a_imagem_de_outro_computador_nao_e_mandada_renomear() {
+        // O dono vem antes do nome: a imagem do `NOTE-TRABALHO` com espaco no
+        // nome nao restaura aqui com nome nenhum.
+        let pastas = vec![imagem_de(
+            "Backup Antigo",
+            None,
+            Some(crate::duplos::PLACA_DO_NOTE),
+        )];
+        let oferta = Oferta::de(&pastas, &donos());
+
+        assert!(oferta.sem_nome_valido.is_empty());
+        assert_eq!(oferta.de_outra_origem.len(), 1);
+    }
+
+    #[test]
+    fn cada_origem_recusa_dizendo_por_que() {
+        let nome = NomeDoComputador::novo("NOTE-TRABALHO").unwrap();
+
+        let outro = OutraOrigem::Computador(nome).recusa("2026-09-03_Trabalho");
+        assert_eq!(
+            outro,
+            RecusaDaRestauracao::ImagemDeOutroComputador {
+                nome: "2026-09-03_Trabalho".to_string(),
+                computador: "NOTE-TRABALHO".to_string(),
+            }
+        );
+        let texto = outro.to_string();
+        assert!(texto.contains("e do computador `NOTE-TRABALHO`"), "{texto}");
+        assert!(texto.contains("Nao ha opcao que libere"), "{texto}");
+
+        let sem_dono = OutraOrigem::SemDono.recusa("x").to_string();
+        assert!(sem_dono.contains("`Info-dmi.txt`"), "{sem_dono}");
+        assert!(
+            sem_dono.contains("nao diz de qual computador"),
+            "{sem_dono}"
+        );
+
+        let desconhecido = OutraOrigem::ComputadorDesconhecido.recusa("x").to_string();
+        assert!(
+            desconhecido.contains("que este dispositivo nao conhece"),
+            "{desconhecido}"
+        );
+    }
+
+    #[test]
+    fn sem_imagem_deste_computador_a_recusa_conta_as_de_outra_origem() {
+        let recusa = RecusaDaRestauracao::NadaAOferecer {
+            residuos: 0,
+            sem_nome_valido: 0,
+            de_outra_origem: 2,
+        }
+        .to_string();
+
+        assert!(
+            recusa.contains("2 imagem(ns) que nao sao deste computador"),
+            "{recusa}"
+        );
+        assert!(recusa.contains("arca list"), "{recusa}");
+    }
+
     #[test]
     fn o_indice_escolhe_de_um_ate_n_e_recusa_o_resto() {
         let pastas = vec![
@@ -2035,7 +2383,7 @@ Sector size (logical/physical): 512/512 bytes
             residuo("no_meio_do_alfabeto"),
             imagem("segunda", None),
         ];
-        let oferta = Oferta::de(&pastas);
+        let oferta = Oferta::de(&pastas, &donos());
 
         assert_eq!(
             escolher_pelo_indice(&oferta, "1").map(|p| p.nome.as_str()),
@@ -2347,13 +2695,13 @@ Sector size (logical/physical): 512/512 bytes
 
 /// O comando inteiro, com os duplos: so o que vem antes da primeira pergunta.
 #[cfg(test)]
-mod o_computador_nao_apresentado {
+mod antes_da_primeira_pergunta {
     use super::*;
     use crate::adaptadores::RelogioDoSistema;
     use crate::duplos::{
         ArquivosEmMemoria, ConsoleDeMentira, DiscosDeMentira, EntropiaDeMentira, FirmwareDeMentira,
-        NOME_DO_WPC_NO_DISPOSITIVO, PLACA_DO_NOTE, ParticionadorDeMentira, RelogioParado,
-        SistemaDeMentira, firmware_sem_a_entrada,
+        NOME_DO_WPC_NO_DISPOSITIVO, PLACA_DO_NOTE, PLACA_DO_WPC, ParticionadorDeMentira,
+        RelogioParado, SistemaDeMentira, firmware_sem_a_entrada, info_dmi,
     };
     use crate::prevoo::RecusaDoPreVoo;
     use crate::registro::Registro;
@@ -2383,6 +2731,15 @@ mod o_computador_nao_apresentado {
                 arquivos: ArquivosEmMemoria::novo()
                     .com(NOME_DO_WPC_NO_DISPOSITIVO, "WPC\n")
                     .com(r"E:\2026-08-22_Apps\MD5SUMS", "abc")
+                    // A imagem e do `WPC`, e o disco que ela retratou e o desta
+                    // mesa: o mesmo modelo e os mesmos setores (WPC-667).
+                    .com(r"E:\2026-08-22_Apps\Info-dmi.txt", &info_dmi(PLACA_DO_WPC))
+                    .com(r"E:\2026-08-22_Apps\disk", "nvme0n1\n")
+                    .com(
+                        r"E:\2026-08-22_Apps\nvme0n1-gpt.sgdisk",
+                        super::testes::SGDISK,
+                    )
+                    .com(r"E:\2026-08-22_Apps\blkdev.list", super::testes::BLKDEV)
                     .com(r"R:\boot\grub\grub.cfg", GRUB_INERTE),
                 discos: DiscosDeMentira::com_dispositivo()
                     .com_discos(crate::duplos::discos_desta_mesa()),
@@ -2411,6 +2768,25 @@ mod o_computador_nao_apresentado {
             bancada.sistema =
                 SistemaDeMentira::novo().no_computador(PLACA_DO_NOTE, "NOTE-TRABALHO");
             bancada
+        }
+
+        /// O caso da WPC-667: o `NOTE-TRABALHO` apresentado ao dispositivo, ao
+        /// lado do `WPC`, e a imagem do `WPC` no `ARCAVAULT`. O disco do
+        /// `NOTE-TRABALHO` e o desta mesa: o mesmo modelo e os mesmos setores
+        /// do disco de onde a imagem saiu.
+        fn no_note_apresentado() -> Bancada {
+            let mut bancada = Bancada::no_note();
+            bancada.com(
+                format!(r"E:\ARCA-LOGS\sondagem-{PLACA_DO_NOTE}\computador.txt"),
+                "NOTE-TRABALHO\n",
+            );
+            bancada
+        }
+
+        /// Mais um arquivo no dispositivo.
+        fn com(&mut self, caminho: impl Into<std::path::PathBuf>, conteudo: &str) {
+            let arquivos = std::mem::replace(&mut self.arquivos, ArquivosEmMemoria::novo());
+            self.arquivos = arquivos.com(caminho, conteudo);
         }
 
         fn contexto(&self, dry_run: bool) -> Contexto<'_> {
@@ -2534,5 +2910,104 @@ mod o_computador_nao_apresentado {
             "veio {erro}"
         );
         assert_eq!(bancada.console.lidas.get(), 1);
+    }
+
+    // ──────────────── o computador de origem (WPC-667) ────────────────
+
+    #[test]
+    fn no_note_a_imagem_do_wpc_e_recusada_nomeando_o_wpc() {
+        // O caso do issue: no `NOTE-TRABALHO`, `arca restore` de uma imagem do
+        // `WPC`, com o SSD daqui do mesmo modelo e do mesmo tamanho do de la.
+        // A recusa nomeia o `WPC`, vem antes de qualquer pergunta, e nao ha
+        // opcao que libere.
+        let bancada = Bancada::no_note_apresentado();
+
+        let erro = executar(&bancada.contexto(false), Some("2026-08-22_Apps")).unwrap_err();
+
+        assert_eq!(
+            erro.to_string(),
+            Erro::RestauracaoRecusada(RecusaDaRestauracao::ImagemDeOutroComputador {
+                nome: "2026-08-22_Apps".to_string(),
+                computador: "WPC".to_string(),
+            })
+            .to_string()
+        );
+        assert!(erro.to_string().contains("`WPC`"), "{erro}");
+        bancada.recusou_antes_de_perguntar();
+    }
+
+    #[test]
+    fn com_o_mesmo_disco_a_mesma_imagem_passa_por_r7_no_wpc() {
+        // O controle do teste acima: a mesma imagem e os mesmos discos, no
+        // `WPC`, chegam ate a receita. Entao o modelo e os setores batem, e o
+        // que recusou no `NOTE-TRABALHO` foi o computador, e nao R-7.
+        let bancada = Bancada::no_wpc();
+
+        executar(&bancada.contexto(true), Some("2026-08-22_Apps"))
+            .expect("no WPC a imagem do WPC chega ao ensaio");
+    }
+
+    #[test]
+    fn o_ensaio_tambem_recusa_a_imagem_de_outro_computador() {
+        let bancada = Bancada::no_note_apresentado();
+
+        assert!(matches!(
+            executar(&bancada.contexto(true), Some("2026-08-22_Apps")).unwrap_err(),
+            Erro::RestauracaoRecusada(RecusaDaRestauracao::ImagemDeOutroComputador { .. })
+        ));
+        assert!(
+            bancada.firmware.executados().is_empty(),
+            "o ensaio desarmou"
+        );
+    }
+
+    #[test]
+    fn sem_imagem_deste_computador_nao_ha_pergunta() {
+        // Sem nome pedido, o `NOTE-TRABALHO` nao tem imagem a escolher: a do
+        // `WPC` nao ganha numero, e a recusa diz que ha uma de outra origem.
+        let bancada = Bancada::no_note_apresentado();
+
+        let erro = executar(&bancada.contexto(false), None).unwrap_err();
+
+        assert!(
+            matches!(
+                erro,
+                Erro::RestauracaoRecusada(RecusaDaRestauracao::NadaAOferecer {
+                    residuos: 0,
+                    sem_nome_valido: 0,
+                    de_outra_origem: 1,
+                })
+            ),
+            "veio {erro}"
+        );
+        bancada.recusou_antes_de_perguntar();
+    }
+
+    #[test]
+    fn a_imagem_sem_info_dmi_e_recusada_dizendo_por_que() {
+        // Decidido em 06/12/2026: sem prova de que a imagem saiu daqui, ela
+        // nao restaura aqui. A imagem tem tudo que R-2 e R-7 pedem, menos o
+        // `Info-dmi.txt`.
+        let mut bancada = Bancada::no_wpc();
+        for (arquivo, conteudo) in [
+            ("MD5SUMS", "abc"),
+            ("disk", "nvme0n1\n"),
+            ("nvme0n1-gpt.sgdisk", super::testes::SGDISK),
+        ] {
+            bancada.com(format!(r"E:\2026-08-23_SemDmi\{arquivo}"), conteudo);
+        }
+
+        let erro = executar(&bancada.contexto(false), Some("2026-08-23_SemDmi")).unwrap_err();
+
+        assert!(
+            matches!(
+                &erro,
+                Erro::RestauracaoRecusada(RecusaDaRestauracao::ImagemSemDono { nome })
+                    if nome == "2026-08-23_SemDmi"
+            ),
+            "veio {erro}"
+        );
+        assert!(erro.to_string().contains("`Info-dmi.txt`"), "{erro}");
+        bancada.recusou_antes_de_perguntar();
     }
 }

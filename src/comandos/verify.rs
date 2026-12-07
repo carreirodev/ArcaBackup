@@ -1100,6 +1100,54 @@ mod testes {
         bancada.nada_foi_armado();
     }
 
+    // ──────────── a imagem de outro computador (WPC-667) ────────────
+
+    impl Bancada {
+        /// A imagem passa a ser do `NOTE-TRABALHO`, que o dispositivo
+        /// conhece, e a bancada continua no `WPC`.
+        fn com_a_imagem_do_note(mut self) -> Bancada {
+            let arquivos = std::mem::replace(&mut self.arquivos, ArquivosEmMemoria::novo());
+            self.arquivos = arquivos
+                .com(
+                    format!(r"E:\{IMAGEM}\Info-dmi.txt"),
+                    &crate::duplos::info_dmi(PLACA_DO_NOTE),
+                )
+                .com(
+                    format!(r"E:\ARCA-LOGS\sondagem-{PLACA_DO_NOTE}\computador.txt"),
+                    "NOTE-TRABALHO\n",
+                );
+            self
+        }
+    }
+
+    #[test]
+    fn a_imagem_de_outro_computador_se_confere_aqui() {
+        // So a restauracao fica presa ao computador de origem (ADR-0030).
+        // Conferir os MD5SUMS nao nomeia disco, e vale no `WPC` para a imagem
+        // do `NOTE-TRABALHO`.
+        let bancada =
+            Bancada::com_discos(crate::duplos::discos_desta_mesa()).com_a_imagem_do_note();
+
+        executar(&bancada.contexto(), IMAGEM, false).expect("V-1 aprova");
+    }
+
+    #[test]
+    fn a_imagem_de_outro_computador_se_verifica_por_completo_aqui() {
+        // O `ocs-chkimg` tambem nao nomeia disco: a receita leva so o nome da
+        // imagem. O boot unico e o deste computador, que esta apresentado.
+        let bancada =
+            Bancada::com_discos(crate::duplos::discos_desta_mesa()).com_a_imagem_do_note();
+
+        executar(&bancada.contexto(), IMAGEM, true).expect("arma e reinicia");
+
+        let grub = bancada
+            .arquivos
+            .conteudo_de(r"R:\boot\grub\grub.cfg")
+            .expect("grub gravado");
+        assert!(grub.contains("ARCA_VERIFY"), "{grub}");
+        assert_eq!(bancada.sistema.reinicios(), 1);
+    }
+
     #[test]
     fn sem_completo_o_computador_nao_apresentado_confere_do_mesmo_jeito() {
         // V-1 nao arma, e conferir vale para a imagem de qualquer computador

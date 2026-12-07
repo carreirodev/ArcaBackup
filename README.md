@@ -743,10 +743,12 @@ Há duas fontes para esse arquivo:
 
 | Fonte | Descreve | Existe quando |
 |---|---|---|
-| O `blkdev.list` de dentro de cada imagem | a máquina de **quando o backup foi feito** | há pelo menos uma imagem no dispositivo |
-| O `blkdev.list` da sondagem | a máquina de **agora** | depois de um `arca sondar` |
+| O `blkdev.list` de dentro de cada imagem **deste computador** | a máquina de **quando o backup foi feito** | há pelo menos uma imagem deste computador no dispositivo |
+| O `blkdev.list` da sondagem **deste computador** | a máquina de **agora** | depois de um `arca sondar` neste computador |
 
 Havendo as duas, **a sondagem ganha**, e a divergência é dita na tela — nunca resolvida em silêncio.
+
+**O que outro computador deixou no dispositivo não é fonte.** A sondagem e as imagens de outro computador descrevem os discos de lá, mesmo quando o modelo é o mesmo. A imagem que não diz de qual computador saiu, sem `Info-dmi.txt` legível, também fica de fora: nada prova que ela descreve os discos daqui (WPC-667).
 
 Sem nenhuma das duas — que é exatamente o caso de um dispositivo recém-preparado — `arca backup` **recusa**:
 
@@ -1315,12 +1317,39 @@ Um script antigo que passe a flag recebe erro de uso, e não um argumento ignora
 | 2 | Recusa mídia removível como alvo de entrada de boot, mais de um dispositivo conectado e o dispositivo partido entre dois discos (C-6, C-10) | Armar num dispositivo errado, ou num partido entre dois |
 | 2a | Recusa o computador que não foi apresentado ao dispositivo, antes de mostrar a lista, e manda rodar `arca sondar` | Armar num computador cujos discos ninguém sondou, ou cujo firmware não tem a entrada `ARCA` |
 | 3 | Resíduo nunca ganha número na lista | Digitar um número que não se pode restaurar |
+| 3a | **R-9: só a imagem deste computador ganha número, e a de outro é recusada pelo nome**, nomeando o computador de onde ela saiu | Restaurar no `NOTE-TRABALHO` a imagem do `WPC` porque os dois têm o mesmo SSD — o que passaria por R-7 |
 | 4 | Confere a imagem contra o que há dentro dela — `disk`, `<disco>-gpt.sgdisk`, `blkdev.list` | Restaurar uma imagem incompleta |
 | 5 | **R-7: os setores têm de bater exatamente** com o que o `MSFT_Disk` responde para o disco na mesa | Restaurar no disco errado. A medição prova **identidade**, não capacidade: para mais **ou** para menos, recusa |
 | 6 | **R-8: recusa o próprio dispositivo ARCA como destino, sempre** | Apagar o Clonezilla que está executando a receita, e as imagens que ela lê — inclusive a que está sendo restaurada |
 | 7 | Confirmação: **o nome da imagem por extenso** | Um `2` apagar um disco |
 
 **São duas leituras do usuário, e elas não são redundantes.** O índice **escolhe** — apontar numa lista, e um número é a forma mais curta de apontar. O nome por extenso **confirma**, e existe justamente para custar o trabalho de ler e digitar.
+
+#### Só a imagem deste computador se restaura (R-9)
+
+O computador de onde cada imagem saiu é lido de dentro dela, no `Info-dmi.txt` que o Clonezilla grava, e comparado com a placa-mãe deste computador. Só as imagens deste computador ganham número. As outras aparecem embaixo, sem número, com o computador de cada uma — e não somem, porque o `arca list` as mostra e quem as procurasse aqui acharia que se perderam:
+
+```
+Imagens do WPC (este computador) em ARCAVAULT:
+  [1] 2026-08-22_Apps   22/08 · 39,7 GB · aprovada
+
+  Sem numero, e nao restauram aqui: uma imagem so restaura no computador
+  de onde saiu (R-9).
+    NOTE-TRABALHO: 2026-09-03_Trabalho, 2026-09-17_Trabalho
+    Computador que este dispositivo nao conhece: 2026-09-10_Emprestado
+    Sem `Info-dmi.txt` que diga de qual computador e: 2026-08-20_SemDmi
+```
+
+*(montada pelo código com as pastas de exemplo dos testes de `src/comandos/restore.rs`)*
+
+Pedida pelo nome, a imagem de outro computador é recusada antes de qualquer pergunta, e **não há opção que libere** — nem quando o SSD daqui tem o mesmo modelo e o mesmo número de setores do de lá:
+
+```
+> arca restore 2026-08-22_Apps          (no NOTE-TRABALHO)
+erro: a restauracao foi recusada: a imagem `2026-08-22_Apps` e do computador `WPC`, e uma imagem so restaura no computador de onde saiu (R-9). Nao ha opcao que libere: nem o disco daqui ter o mesmo modelo e o mesmo tamanho do disco de la faz deste computador o `WPC`. Para restaura-la, rode `arca restore` no `WPC`
+```
+
+A imagem sem `Info-dmi.txt` legível é recusada do mesmo jeito, dizendo que não se sabe de qual computador ela é. Verificar continua livre: `arca verify`, com ou sem `--completo`, não nomeia disco e vale para a imagem de qualquer computador.
 
 #### Exemplo real — 23/08/2026
 
@@ -2230,6 +2259,7 @@ Cada uma custou uma execução real para existir. Elas têm identificadores no c
 | **R-6** | Ler o desfecho na volta e **conferir o selo antes de acreditar nele** |
 | **R-7** | **O único destino válido é o disco de origem**, e a medição prova **identidade**: os setores têm de bater exatamente |
 | **R-8** | **Recusar o próprio dispositivo ARCA como destino, sempre**, e sem confirmação que libere |
+| **R-9** | **Uma imagem só restaura no computador de onde saiu**, lido do `Info-dmi.txt` de dentro dela, e sem opção que libere. A pergunta vem antes de R-7: vale mesmo com um disco do mesmo modelo e do mesmo tamanho |
 
 ### Segurança
 

@@ -38,7 +38,7 @@ pub enum Erro {
     PreVooRecusou(crate::prevoo::RecusaDoPreVoo),
 
     /// A restauracao foi recusada **antes** da confirmacao digitada, e portanto
-    /// antes de qualquer escrita (R-1, R-2, R-3, R-7, L-2).
+    /// antes de qualquer escrita (R-1, R-2, R-3, R-7, R-9, L-2).
     ///
     /// Toda recusa desta familia acontece antes de o usuario digitar o nome da
     /// imagem: ninguem digita o nome inteiro de uma imagem para ouvir um nao

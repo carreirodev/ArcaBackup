@@ -250,9 +250,10 @@ fn o_disco_desta_maquina_cabe_em_si_mesmo_pela_regua_certa() {
 }
 
 #[test]
-fn o_disco_do_dispositivo_e_menor_que_a_origem_desta_mesa() {
-    // Nao e detalhe de configuracao: e o que torna a recusa dura do
-    // dispositivo **verificavel de dois jeitos** nesta mesa. Se alguem
+fn a_mesa_diz_se_o_dispositivo_e_menor_que_a_origem() {
+    // Uma nota sobre a mesa, e nao uma afirmacao, desde 07/12/2026 — ver o
+    // fim do teste. Ate ali o dispositivo era menor que a origem, e isso
+    // tornava a recusa dura do dispositivo **verificavel de dois jeitos**. Se alguem
     // trocasse a ordem das recusas em `escolher_o_destino`, o SSD externo
     // continuaria recusado — mas pela mensagem errada, falando de tamanho, e
     // quem lesse acharia que um SSD maior resolveria.
@@ -283,11 +284,20 @@ fn o_disco_do_dispositivo_e_menor_que_a_origem_desta_mesa() {
         return;
     };
 
-    assert!(
-        medida.setores() < origem.setores,
-        "esta mesa deixou de ter o dispositivo menor que a origem, e o teste acima perdeu o \
-         segundo caminho que ele documentava"
-    );
+    // Uma nota, e nao uma falha, desde 07/12/2026: o dispositivo desta mesa
+    // passou a ser o SanDisk de 931,5 GB na WPC-658, maior que a origem, e a
+    // afirmacao sobre a mesa deixou de ser verdade sem que nada no ARCA
+    // mudasse. A ordem das recusas continua guardada sem hardware, por
+    // `a_recusa_do_dispositivo_vem_antes_de_qualquer_outra` em
+    // `src/comandos/restore.rs`, que tira a medida do dispositivo de proposito.
+    if medida.setores() >= origem.setores {
+        eprintln!(
+            "nota: o dispositivo desta mesa ({} setores) nao e menor que a origem ({}) — \
+             o segundo caminho da recusa do dispositivo nao e verificavel aqui",
+            medida.setores(),
+            origem.setores
+        );
+    }
 }
 
 #[test]

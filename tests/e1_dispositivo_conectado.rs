@@ -20,7 +20,7 @@ use arca::adaptadores::ArquivosDoSistema;
 use arca::adaptadores::windows::sistema::SistemaDoWindows;
 use arca::adaptadores::windows::volumes::VolumesDoWindows;
 use arca::comandos::list;
-use arca::computador::Donos;
+use arca::computador::{self, Donos};
 use arca::dispositivo::{self, Dispositivo};
 use arca::erro::Erro;
 use arca::imagens::{self, Especie};
@@ -238,4 +238,61 @@ fn a_leitura_do_dispositivo_nao_deixa_rastro() {
         entradas.iter().map(|entrada| entrada.nome()).collect()
     };
     assert_eq!(nomes(&antes), nomes(&depois));
+}
+
+#[test]
+fn todo_info_dmi_do_dispositivo_diz_de_qual_computador_a_imagem_e() {
+    // A restauracao recusa a imagem sem dono legivel (WPC-667), e por isso um
+    // `Info-dmi.txt` que o Clonezilla gravou e o parser nao lê seria uma
+    // imagem que nao restaura em lugar nenhum. E a imagem deste computador
+    // lida como de outro seria recusada no proprio computador de onde saiu.
+    //
+    // A captura do repositorio e anonimizada (07/12/2026): ela prova a forma
+    // do arquivo, e nao que o numero lido e o que o Windows responde. Essa
+    // metade e daqui, contra o dispositivo conectado, e o numero nao e
+    // impresso nem gravado em lugar nenhum.
+    let Some(dispositivo) = dispositivo_conectado() else {
+        return;
+    };
+    let raiz = dispositivo.raiz_do_vault().unwrap();
+    let do_windows = SistemaDoWindows.computador().expect("o WMI responde");
+    let desta_placa = do_windows.numero_da_placa.trim().to_ascii_lowercase();
+
+    for pasta in imagens::enumerar(&ArquivosDoSistema, &raiz).unwrap() {
+        let arquivo = raiz.join(&pasta.nome).join(computador::INFO_DMI);
+        if !ArquivosDoSistema.existe(&arquivo) {
+            eprintln!("{}: sem {}", pasta.nome, computador::INFO_DMI);
+            continue;
+        }
+
+        let placa = pasta.placa.as_ref().unwrap_or_else(|| {
+            panic!(
+                "`{}` tem {} e o parser nao achou o numero da placa nele",
+                pasta.nome,
+                computador::INFO_DMI
+            )
+        });
+
+        // O texto cru, e nao o parser, decide se o arquivo e deste
+        // computador: e o parser que esta sendo julgado.
+        let texto = ArquivosDoSistema.ler_texto_alheio(&arquivo).unwrap();
+        let traz_esta_placa =
+            !desta_placa.is_empty() && texto.to_ascii_lowercase().contains(&desta_placa);
+        if traz_esta_placa {
+            assert!(
+                placa.como_texto().eq_ignore_ascii_case(&desta_placa),
+                "`{}` traz o numero desta placa, e o parser leu outro",
+                pasta.nome
+            );
+        }
+        eprintln!(
+            "{}: lido{}",
+            pasta.nome,
+            if traz_esta_placa {
+                " (este computador)"
+            } else {
+                ""
+            }
+        );
+    }
 }

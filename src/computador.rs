@@ -426,6 +426,18 @@ impl Donos {
         ))
     }
 
+    /// O nome deste computador no dispositivo, quando ele foi apresentado.
+    ///
+    /// E o titulo da lista do `arca restore`, que so numera as imagens dele
+    /// (WPC-667).
+    pub fn nome_deste(&self) -> Option<&NomeDoComputador> {
+        let este = self.este.as_ref()?;
+        self.apresentados
+            .iter()
+            .find(|computador| computador.placa == *este)
+            .map(|computador| &computador.nome)
+    }
+
     /// De quem e a imagem que saiu da placa `placa`.
     ///
     /// Pela placa, e nunca pelo nome: o nome muda a cada `arca sondar` que o
@@ -485,7 +497,8 @@ pub const INFO_DMI: &str = "Info-dmi.txt";
 /// O computador de onde a imagem saiu, lido do [`INFO_DMI`] dela (WPC-666).
 ///
 /// E a linha `UUID` do bloco `System Information`, e so dela: o mesmo numero
-/// que o `Win32_ComputerSystemProduct` responde, medido em 05/12/2026. O
+/// que o `Win32_ComputerSystemProduct` responde, medido em 05/12/2026 e de
+/// novo em 07/12/2026, contra a captura que os testes abaixo leem. O
 /// arquivo medido tinha uma linha `UUID` so, e mesmo assim a leitura fica
 /// presa ao bloco — o `dmidecode` lista outros blocos com numero de serie, e
 /// um numero de outro bloco faria a imagem de um computador virar de outro.
@@ -625,47 +638,42 @@ mod testes {
 
     // ──────────────────────── o `Info-dmi.txt` ────────────────────────
 
-    /// Um `Info-dmi.txt` na forma da saida do `dmidecode`, que e o que o
-    /// Clonezilla grava. **Montado, e nao capturado**: o dispositivo desta mesa
-    /// foi preparado de novo depois da medicao de 05/12/2026 e nao tem imagem
-    /// de onde copiar um (WPC-666). O numero vem em minuscula, como o
-    /// `dmidecode` o escreve, e o bloco `Base Board Information` vem depois,
-    /// com o numero de serie da placa, para que um parser que pegasse qualquer
-    /// numero no arquivo errasse aqui.
-    const INFO_DMI_DO_WPC: &str = concat!(
-        "# dmidecode 3.6\n",
-        "Getting SMBIOS data from sysfs.\n",
-        "SMBIOS 3.3.0 present.\n",
-        "\n",
-        "Handle 0x0000, DMI type 0, 26 bytes\n",
-        "BIOS Information\n",
-        "\tVendor: American Megatrends Inc.\n",
-        "\tVersion: 2803\n",
-        "\n",
-        "Handle 0x0001, DMI type 1, 27 bytes\n",
-        "System Information\n",
-        "\tManufacturer: System manufacturer\n",
-        "\tProduct Name: System Product Name\n",
-        "\tVersion: System Version\n",
-        "\tSerial Number: System Serial Number\n",
-        "\tUUID: 4c4c4544-0042-3510-8052-b4c04f4d3732\n",
-        "\tWake-up Type: Power Switch\n",
-        "\tSKU Number: SKU\n",
-        "\tFamily: To be filled by O.E.M.\n",
-        "\n",
-        "Handle 0x0002, DMI type 2, 15 bytes\n",
-        "Base Board Information\n",
-        "\tManufacturer: ASUSTeK COMPUTER INC.\n",
-        "\tSerial Number: 210686890001234\n",
-    );
+    /// O `Info-dmi.txt` do backup inteiro desta mesa de 06/12/2026, copiado do
+    /// dispositivo e **anonimizado**: o `UUID` e os numeros de serie trocados
+    /// por outros do mesmo tamanho, e o resto byte a byte — ver
+    /// `recursos/capturas/PROVENIENCIA.md`. O repositorio e publico, e nada que
+    /// identifique o hardware desta mesa vai para ele (07/12/2026).
+    ///
+    /// Ate a WPC-667 este teste lia um texto montado no formato do
+    /// `dmidecode`, porque o dispositivo tinha sido preparado de novo e nao
+    /// havia imagem de onde copiar um. O arquivo real tem tres coisas que o
+    /// montado nao tinha: uma primeira linha do Clonezilla na coluna zero, o
+    /// bloco do BIOS chamado `Platform Firmware Information` (`dmidecode
+    /// 3.7`), e um numero de serie por pente de memoria.
+    const INFO_DMI_DESTA_MESA: &str =
+        include_str!("../recursos/capturas/info-dmi-05_2026-12-06__TOTAL-anonimizado.txt");
+
+    /// O numero que a copia anonimizada traz no lugar do desta mesa. Inventado,
+    /// como o [`PLACA_DO_WPC`] dos duplos. Que a leitura devolve o numero que
+    /// o Windows responde e conferido no hardware, sem gravar o numero em
+    /// lugar nenhum: `tests/e1_dispositivo_conectado.rs`.
+    const PLACA_DA_COPIA: &str = "5E1C0A2B-7D39-4F60-9A8E-3B2C1D0E4F57";
+
+    /// A linha `UUID` como o `dmidecode` a escreve, em minuscula.
+    const UUID_NO_ARQUIVO: &str = "\tUUID: 5e1c0a2b-7d39-4f60-9a8e-3b2c1d0e4f57\n";
 
     #[test]
-    fn a_placa_da_imagem_e_o_uuid_do_bloco_system_information() {
-        // Em minuscula no arquivo, e o mesmo computador que o Windows
-        // responde em maiuscula (ADR-0030).
+    fn a_placa_da_imagem_e_o_uuid_do_system_information() {
+        // A leitura de que a restauracao depende (WPC-667): errar aqui faria
+        // a imagem ser recusada no proprio computador de onde saiu. Em
+        // minuscula no arquivo, e o mesmo numero que o Windows responde em
+        // maiuscula (ADR-0030). O arquivo tem outros numeros de serie, e a
+        // leitura tem de passar por eles.
+        assert!(INFO_DMI_DESTA_MESA.contains(UUID_NO_ARQUIVO));
+        assert!(INFO_DMI_DESTA_MESA.contains("\tSerial Number: SERIAL-REMOVIDO\n"));
         assert_eq!(
-            placa_do_info_dmi(INFO_DMI_DO_WPC),
-            Some(placa(PLACA_DO_WPC))
+            placa_do_info_dmi(INFO_DMI_DESTA_MESA),
+            Some(placa(PLACA_DA_COPIA))
         );
     }
 
@@ -673,17 +681,19 @@ mod testes {
     fn o_uuid_de_outro_bloco_nao_e_o_da_placa() {
         // So o `System Information` diz quem o computador e. Um `UUID` que
         // aparecesse noutro bloco antes dele nao pode ganhar a vez.
-        let texto = INFO_DMI_DO_WPC.replace(
-            "BIOS Information\n",
-            &format!("BIOS Information\n\tUUID: {PLACA_DO_NOTE}\n"),
+        let texto = INFO_DMI_DESTA_MESA.replacen(
+            "Platform Firmware Information\n",
+            &format!("Platform Firmware Information\n\tUUID: {PLACA_DO_NOTE}\n"),
+            1,
         );
-        assert_eq!(placa_do_info_dmi(&texto), Some(placa(PLACA_DO_WPC)));
+        assert!(texto.contains(PLACA_DO_NOTE));
+        assert_eq!(placa_do_info_dmi(&texto), Some(placa(PLACA_DA_COPIA)));
     }
 
     #[test]
     fn o_info_dmi_com_crlf_e_lido_do_mesmo_jeito() {
-        let texto = INFO_DMI_DO_WPC.replace('\n', "\r\n");
-        assert_eq!(placa_do_info_dmi(&texto), Some(placa(PLACA_DO_WPC)));
+        let texto = INFO_DMI_DESTA_MESA.replace('\n', "\r\n");
+        assert_eq!(placa_do_info_dmi(&texto), Some(placa(PLACA_DA_COPIA)));
     }
 
     #[test]
@@ -691,14 +701,12 @@ mod testes {
         assert_eq!(placa_do_info_dmi(""), None);
         assert_eq!(
             placa_do_info_dmi(
-                &INFO_DMI_DO_WPC.replace("System Information", "Chassis Information")
+                &INFO_DMI_DESTA_MESA.replace("\nSystem Information\n", "\nOther Information\n")
             ),
             None
         );
         assert_eq!(
-            placa_do_info_dmi(
-                &INFO_DMI_DO_WPC.replace("\tUUID: 4c4c4544-0042-3510-8052-b4c04f4d3732\n", "")
-            ),
+            placa_do_info_dmi(&INFO_DMI_DESTA_MESA.replace(UUID_NO_ARQUIVO, "")),
             None
         );
     }
@@ -707,8 +715,8 @@ mod testes {
     fn o_uuid_de_enchimento_nao_diz_de_quem_e_a_imagem() {
         // Uma placa que responde o enchimento nunca foi apresentada (o `arca
         // sondar` a recusa), e nao pode virar dona de imagem nenhuma.
-        let texto = INFO_DMI_DO_WPC.replace(
-            "4c4c4544-0042-3510-8052-b4c04f4d3732",
+        let texto = INFO_DMI_DESTA_MESA.replace(
+            "5e1c0a2b-7d39-4f60-9a8e-3b2c1d0e4f57",
             "03000200-0400-0500-0006-000700080009",
         );
         assert_eq!(placa_do_info_dmi(&texto), None);

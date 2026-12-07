@@ -996,6 +996,21 @@ pub const PLACA_DO_WPC: &str = "4C4C4544-0042-3510-8052-B4C04F4D3732";
 /// exemplo da WPC-657.
 pub const PLACA_DO_NOTE: &str = "6F1D2A90-5B3E-11EC-8D3D-0242AC130003";
 
+/// O `Info-dmi.txt` de uma imagem gravada no computador de placa `numero`:
+/// so o bloco que a leitura usa, com o numero em minuscula, como o
+/// `dmidecode` o escreve. A forma inteira, com os outros blocos, e a captura
+/// que os testes de [`crate::computador`] leem.
+///
+/// Desde a WPC-667 a imagem sem dono legivel nao e fonte do oraculo nem se
+/// restaura, e toda imagem de bancada que precise ser deste computador leva
+/// este arquivo.
+pub fn info_dmi(numero: &str) -> String {
+    format!(
+        "Handle 0x0001, DMI type 1, 27 bytes\nSystem Information\n\tUUID: {}\n",
+        numero.to_lowercase()
+    )
+}
+
 /// [`PLACA_DO_WPC`] ja julgada, para os testes que precisam do tipo.
 pub fn placa_do_wpc() -> crate::computador::NumeroDaPlaca {
     crate::computador::NumeroDaPlaca::novo(PLACA_DO_WPC)
