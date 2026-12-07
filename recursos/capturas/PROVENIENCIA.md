@@ -1508,6 +1508,8 @@ como segunda forma de reprovar. Quem escreveu `ARCA_VEREDITO=REPROVADA` foi o
 ramo `else` da receita, pelo código de saída. Sem essa linha, o arquivo seria
 um log sem veredito. `tests/e8_colher_o_desfecho.rs` cobra isso.
 
-A sondagem é de 19 minutos antes de o backup ser armado. O aviso estava no
-arquivo de onde o ARCA tira o nome do disco, na coluna que ele não lê. O que
-fazer com isso está no WPC-673.
+A sondagem já estava colhida quando o backup foi armado, às 18:58 do relógio
+do Windows: a captura do `bcdedit` de depois dela é das 18:50. O `mtime` do
+`blkdev.list` diz 15:41, que é P-7 pelo lado de sempre, e por isso o intervalo
+não é contado em minutos aqui. O aviso estava no arquivo de onde o ARCA tira o
+nome do disco, na coluna que ele não lê. O que fazer com isso está no WPC-673.

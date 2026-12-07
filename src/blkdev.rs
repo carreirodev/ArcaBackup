@@ -1246,7 +1246,7 @@ mod testes {
         // tabela de particao, e a imagem saiu reprovada (WPC-673).
         //
         // Este teste nao defende comportamento do ARCA: ele guarda que o
-        // aviso estava neste arquivo, dezoito minutos antes de o backup ser
+        // aviso estava neste arquivo, ja colhido, antes de o backup ser
         // armado, na coluna que `ler` ainda nao olha.
         let do_disco = COM_MARCA_NO_DISCO
             .lines()
