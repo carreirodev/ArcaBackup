@@ -1,0 +1,35 @@
+Starting /usr/sbin/ocs-sr at 2026-12-07 19:00:06 UTC...
+*****************************************************.
+Clonezilla image dir: /home/partimag
+Shutting down the Logical Volume Manager
+Finished Shutting down the Logical Volume Manager
+The selected devices: nvme0n1
+The selected devices: nvme0n1
+WARNING: The support for ZFS in Clonezilla is still a testing feature! This feature is still under test.
+Searching for data/swap/extended partition(s)...
+Ensuring MDRAID arrays are assembled for detection...
+Setting up the Software RAID (MDRAID) devices
+The data partition to be saved: nvme0n1 nvme0n1p1 nvme0n1p2 nvme0n1p3 nvme0n1p4
+The selected devices: nvme0n1 nvme0n1p1 nvme0n1p2 nvme0n1p3 nvme0n1p4
+Auto-recovered intended target disk nvme0n1 into target_hd.
+Shutting down the Logical Volume Manager
+Finished Shutting down the Logical Volume Manager
+Starting saving /dev/nvme0n1 as /home/partimag/MARCO_SCI/nvme0n1.XXX...
+/dev/nvme0n1 filesystem: zfs.
+*****************************************************.
+*****************************************************.
+Use partclone with zstd to save the image.
+Image file will be split with size limit 4096 MB.
+*****************************************************.
+If this action fails or hangs, check:
+* Is the disk full ?
+*****************************************************.
+Running: partclone.zfs -a3 -z 10485760 -N   -L /var/log/clonezilla//partclone.log -c -s /dev/nvme0n1 --output - | zstd -c -T0 -3 | split -a 2 -b 4096MB - "/home/partimag/MARCO_SCI/nvme0n1.zfs-ptcl-img.zst." 2> /tmp/img_out_err.BiAnGN
+Opening User Interface mode.
+Partclone v0.3.54 http://partclone.org
+Starting to clone device (/dev/nvme0n1) to image (-)
+Reading Super Block
+zfsclone.c: /dev/nvme0n1: not a readable ZFS stripe pool (v2)
+Failed to use partclone program to save or restore an image!
+*****************************************************.
+Failed to save partition /dev/nvme0n1.

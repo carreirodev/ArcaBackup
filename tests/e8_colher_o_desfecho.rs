@@ -188,6 +188,51 @@ fn o_arca_check_log_do_marco_traz_as_duas_formas_do_adr_0003() {
 }
 
 #[test]
+fn a_primeira_reprovada_que_ninguem_forcou_so_o_marcador_a_diz() {
+    // **Medido em 07/12/2026, no marco com dois computadores (WPC-669).** O
+    // backup do segundo computador saiu sem a tabela de particao, porque o
+    // disco dele carrega uma marca de ZFS no disco inteiro (WPC-673). E a
+    // primeira reprovacao que o hardware produziu sem ninguem a provocar.
+    //
+    // O ADR-0003 contava com duas formas de reprovar: o marcador da receita
+    // e o `not restorable` do resumo do `ocs-chkimg`. **Este log so tem a
+    // primeira.** O `ocs-chkimg` nao chegou a escrever resumo nenhum: parou
+    // em `Program terminated`, e saiu com erro. Quem diz REPROVADA aqui e o
+    // ramo `else` da receita, lendo o codigo de saida. Sem aquela linha, este
+    // arquivo seria um log sem veredito.
+    const DO_SEGUNDO_COMPUTADOR: &str =
+        include_str!("../recursos/capturas/arca-check-2026-12-07-MARCO_SCI-reprovada.log");
+
+    assert_eq!(
+        imagens::interpretar_veredito(DO_SEGUNDO_COMPUTADOR),
+        Some(imagens::Veredito::Reprovada),
+        "o hardware disse `reprovada` na tela, e o arquivo e este"
+    );
+
+    let minusculo = DO_SEGUNDO_COMPUTADOR.to_lowercase();
+    assert!(
+        !minusculo.contains("not restorable"),
+        "o resumo cru apareceu, e este teste afirma que ele nao existe neste log"
+    );
+    assert!(
+        !minusculo.contains("were checked and are restorable"),
+        "ha sinal de aprovacao num log de imagem reprovada"
+    );
+    assert!(
+        DO_SEGUNDO_COMPUTADOR.contains("Program terminated"),
+        "a forma como o ocs-chkimg parou sumiu do log"
+    );
+
+    let sem_o_marcador = DO_SEGUNDO_COMPUTADOR.replace("ARCA_VEREDITO=REPROVADA", "");
+    assert_ne!(sem_o_marcador, DO_SEGUNDO_COMPUTADOR, "a troca nao pegou");
+    assert_eq!(
+        imagens::interpretar_veredito(&sem_o_marcador),
+        None,
+        "sem a linha da receita, nada neste log reprova nem aprova"
+    );
+}
+
+#[test]
 fn aquele_arca_fim_continua_inalcancavel_pelo_arca_de_hoje() {
     // A E3 decidiu que a pasta do log leva a **operacao** no nome, e por isso
     // o ARCA de hoje nunca vai olhar para `ARCA-LOGS\2026-08-21_WindowsCompleto\`.

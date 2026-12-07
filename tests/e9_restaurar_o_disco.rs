@@ -97,11 +97,20 @@ fn origens() -> Vec<(String, gpt::OrigemDaImagem)> {
 }
 
 #[test]
-fn toda_imagem_deste_dispositivo_traz_a_medida_da_origem() {
+fn toda_imagem_aprovada_deste_dispositivo_traz_a_medida_da_origem() {
     // R-7 so se responde se a imagem disser de que tamanho era o disco. Este
     // teste e o que garante que a fonte escolhida — o `<disco>-gpt.sgdisk` —
-    // esta em **todas** as imagens que este dispositivo carrega, e nao so
-    // naquela em que ela foi encontrada.
+    // esta em **todas** as imagens aprovadas que este dispositivo carrega, e
+    // nao so naquela em que ela foi encontrada.
+    //
+    // **Ate 07/12/2026 a afirmacao era sobre toda imagem, e o marco com dois
+    // computadores a desmentiu (WPC-669).** O disco do segundo computador
+    // carrega uma marca de ZFS no disco inteiro, o Clonezilla o tratou como
+    // particao e nao salvou a tabela de particao: a imagem dele tem `MD5SUMS`
+    // e `disk`, e nenhum `-gpt.sgdisk` (WPC-673). O `ocs-chkimg` a reprovou,
+    // e a restauracao a recusa por `SemMedidaDaOrigem`. As duas defesas
+    // funcionaram, e o que sobra para este teste garantir e o que importa a
+    // quem restaura: nenhuma imagem **aprovada** fica sem a medida.
     let Some(raiz) = raiz_do_vault() else {
         return;
     };
@@ -110,16 +119,31 @@ fn toda_imagem_deste_dispositivo_traz_a_medida_da_origem() {
         return;
     };
 
-    let quantas = pastas.iter().filter(|pasta| pasta.e_imagem()).count();
-    if quantas == 0 {
-        eprintln!("pulado: nao ha imagem no dispositivo");
+    let aprovadas: Vec<&str> = pastas
+        .iter()
+        .filter(|pasta| {
+            pasta.especie
+                == imagens::Especie::Imagem {
+                    veredito: Some(imagens::Veredito::Aprovada),
+                }
+        })
+        .map(|pasta| pasta.nome.as_str())
+        .collect();
+    if aprovadas.is_empty() {
+        eprintln!("pulado: nao ha imagem aprovada no dispositivo");
         return;
     }
 
-    assert_eq!(
-        origens().len(),
-        quantas,
-        "toda imagem tem de trazer `disk` e `<disco>-gpt.sgdisk` legiveis"
+    let com_medida = origens();
+    let sem_medida: Vec<&str> = aprovadas
+        .iter()
+        .copied()
+        .filter(|aprovada| com_medida.iter().all(|(nome, _)| nome != aprovada))
+        .collect();
+
+    assert!(
+        sem_medida.is_empty(),
+        "toda imagem aprovada tem de trazer `disk` e `<disco>-gpt.sgdisk` legiveis, e estas nao trazem: {sem_medida:?}"
     );
 }
 

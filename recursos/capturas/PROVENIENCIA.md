@@ -1425,3 +1425,89 @@ responde, em minúscula, conferido em 07/12/2026. Essa comparação mora agora e
 `tests/e1_dispositivo_conectado.rs`: com o dispositivo conectado, todo
 `Info-dmi.txt` que traga o número desta placa tem de ser lido como ela, e o
 número nunca sai deste computador.
+
+## O marco com dois computadores (WPC-669, 07/12/2026)
+
+Até este dia, toda captura desta pasta vinha de um computador só. O marco do
+ADR-0030 levou o mesmo dispositivo a um segundo, um notebook Lenovo com SSD
+SAMSUNG MZVLW256HEHP-000L2 e o Windows em inglês, que nunca tinha visto o ARCA
+e que já teve Linux instalado antes do Windows atual. Ele foi apresentado ao
+dispositivo com o nome `CARR`. As cinco capturas abaixo são dele.
+
+### O firmware de um computador novo, antes e depois do `arca sondar`
+
+`bcdedit /enum firmware` numa sessão elevada, redirecionado para arquivo pelo
+`cmd` (`cmd /c "bcdedit /enum firmware > ..."`), que grava os bytes como o
+`bcdedit` os escreve. O Windows é em inglês e a saída é ASCII puro: não houve
+conversão.
+
+**As duas são anonimizadas, pela decisão de 07/12/2026 (WPC-667).** Os
+identificadores que o Windows cria para as entradas do BCD terminam em doze
+dígitos que são os mesmos em todas as entradas de um computador, e que
+costumam ser o endereço da placa de rede dele (não conferido contra a placa).
+Esses doze dígitos foram trocados por `0123456789ab` em cada identificador, e
+o resto é o arquivo byte a byte. Os identificadores que o firmware cria
+terminam em `806e6f6e6963` em qualquer computador, e ficaram como estavam.
+
+| Arquivo | O que é | Bytes | Trocados | SHA256 | SHA256 do original |
+|---|---|---|---|---|---|
+| `bcdedit-enum-firmware-2026-12-07-computador-novo-antes-do-sondar.txt` | Antes de qualquer `arca sondar` nele: `{bootmgr}` e três entradas do firmware na ordem, nenhuma `ARCA` | 1365 | 84 | `4a694ef3…f881a5c1` | `f7f187ee…41a27a80` |
+| `bcdedit-enum-firmware-2026-12-07-computador-novo-depois-do-sondar.txt` | Quinze minutos depois: o `arca sondar` criou a entrada, o boot único rodou a sondagem, o computador foi religado e o `arca resultado` colheu | 2178 | 108 | `fa5bed0a…32254efe` | `4496461b…82e702fa` |
+
+Os originais ficam só no dispositivo, em `ARCAVAULT\ARCA-LOGS\marco-wpc-669\`.
+
+**O que a segunda prova, e era o que se queria:** a entrada `ARCA` existe,
+aponta para o `ARCABOOT` (`partition=E:`, `\EFI\boot\bootx64.efi`) e **não
+está na ordem permanente**, depois do ciclo de boot inteiro. É C-4 medido no
+firmware de outro fabricante, com a entrada criada pelo `arca sondar` e não
+pelo `arca prepare`.
+
+**O que ela mostra, e ninguém tinha pedido:** entre as duas, o firmware criou
+por conta própria uma entrada `Linpus lite`, apontando para o
+`\EFI\Boot\grubx64.efi` da mesma partição, e a pôs em **segundo lugar da ordem
+permanente**. Não houve F12 nem menu: bastou o boot único. É o caminho 2 do
+WPC-662 noutro fabricante. Nesta mesa a entrada equivalente se chama `UEFI OS`
+e apareceu depois de um F8. `src/firmware.rs` cobra as três coisas a cada
+execução da suíte.
+
+O firmware desta mesa também foi capturado, antes e depois do primeiro comando
+na volta do dispositivo. As duas saídas são iguais byte a byte, porque o
+`{bootmgr}` já estava no topo e não houve o que devolver. Elas têm a mesma
+forma das capturas de 06/12/2026 e não vieram para cá.
+
+### A sondagem e o backup de um disco com marca de outro sistema
+
+Cópias byte a byte do dispositivo, sem conversão e sem troca: nenhuma das três
+traz número de série, nem número de placa.
+
+| Arquivo | O que é | Bytes | SHA256 |
+|---|---|---|---|
+| `blkdev-list-da-sondagem-2026-12-07-disco-com-zfs-member.txt` | O `blkdev.list` que a sondagem do `CARR` gravou, na pasta `sondagem-<número da placa>` dele | 869 | `fc0d79bf…3af9024b` |
+| `arca-check-2026-12-07-MARCO_SCI-reprovada.log` | `ARCAVAULT\MARCO_SCI\arca-check.log`: o `ocs-chkimg` da receita de backup, e o marcador que ela acrescenta | 841 | `5f83c4df…f9f993fd` |
+| `saving-error-2026-12-07-MARCO_SCI.txt` | `ARCAVAULT\MARCO_SCI\saving-error-202612071904`, que o Clonezilla grava sozinho quando uma partição falha | 1920 | `91631504…4a9dc01d` |
+
+**A linha do disco inteiro diz `zfs_member`.** Em todo `blkdev.list` visto até
+aqui, a coluna `FSTYPE` da linha de um disco vinha vazia. Nesta, o
+`nvme0n1` traz a marca de um ZFS que sobrou do Linux e sobreviveu à instalação
+do Windows. A coluna ficou mais larga que o `squashfs` que a dimensionava, e o
+`MODEL` começa duas colunas adiante: o parser de `src/blkdev.rs` acha o modelo
+porque tira o deslocamento do cabeçalho de cada arquivo.
+
+**O Clonezilla tratou o disco como partição.** O `saving-error` mostra o
+`partclone.zfs` chamado sobre `/dev/nvme0n1`, a recusa (`not a readable ZFS
+stripe pool`) e `Failed to save partition /dev/nvme0n1`. Na tela isso parou
+duas vezes pedindo Enter, apesar do `-batch`. Depois ele salvou as quatro
+partições de verdade, **não salvou a tabela de partição** (a pasta tem o
+`nvme0n1-mbr` e nenhum `-pt.parted`, `-pt.sf` ou `-gpt.*`), e o `ocs-sr` saiu
+com êxito: o `arca-fim.txt` diz `ARCA_BACKUP=OK`.
+
+**É a primeira reprovação que ninguém forçou, e só o marcador a diz.** O
+`ocs-chkimg` não escreveu resumo nenhum: parou em `Unknown partition table
+format` e `Program terminated`, sem o `not restorable` que o ADR-0003 esperava
+como segunda forma de reprovar. Quem escreveu `ARCA_VEREDITO=REPROVADA` foi o
+ramo `else` da receita, pelo código de saída. Sem essa linha, o arquivo seria
+um log sem veredito. `tests/e8_colher_o_desfecho.rs` cobra isso.
+
+A sondagem é de 19 minutos antes de o backup ser armado. O aviso estava no
+arquivo de onde o ARCA tira o nome do disco, na coluna que ele não lê. O que
+fazer com isso está no WPC-673.

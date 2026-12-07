@@ -1,0 +1,16 @@
+Setting the TERM as linux
+[1;33mThe image to be checked:: MARCO_SCI
+[0;39m[1;33mThis is a whole disk image, saved from a hard drive.: nvme0n1
+The partition to be checked:: nvme0n1 nvme0n1p1 nvme0n1p2 nvme0n1p3 nvme0n1p4
+[0;39m[9;0]*****************************************************.
+Checking the partition table in the image "MARCO_SCI"...
+Checking nvme0n1...
+[1;33mFile /home/partimag/MARCO_SCI/nvme0n1-pt.parted not found!
+Assume it's for whole disk as a file system or RAID cases...
+[0;39m*****************************************************.
+*****************************************************.
+Checking the swap partition info in the image "MARCO_SCI"...
+Checking nvme0n1...
+[1;31mUnknown partition table format from the file /home/partimag/MARCO_SCI/nvme0n1-pt.parted!
+[0;39mProgram terminated.!
+ARCA_VEREDITO=REPROVADA

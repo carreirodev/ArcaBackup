@@ -1065,4 +1065,122 @@ mod testes {
             "a orfa tem de sair pelo identificador"
         );
     }
+
+    // ───── WPC-669: o firmware de um computador que nunca viu o dispositivo ─────
+
+    /// O `bcdedit /enum firmware` do segundo computador do marco de 07/12/2026,
+    /// um notebook Lenovo com o Windows em ingles, **antes** de qualquer
+    /// `arca sondar` nele. Ver `recursos/capturas/PROVENIENCIA.md`.
+    const NOVO_ANTES: &str = include_str!(
+        "../recursos/capturas/bcdedit-enum-firmware-2026-12-07-computador-novo-antes-do-sondar.txt"
+    );
+
+    /// O mesmo firmware quinze minutos depois: o `arca sondar` criou a
+    /// entrada, o boot unico rodou a sondagem e o computador foi religado.
+    const NOVO_DEPOIS: &str = include_str!(
+        "../recursos/capturas/bcdedit-enum-firmware-2026-12-07-computador-novo-depois-do-sondar.txt"
+    );
+
+    #[test]
+    fn o_computador_novo_nao_tem_entrada_do_arca() {
+        // E a premissa do passo 3 do marco: a recusa "ainda nao foi
+        // apresentado" so prova alguma coisa num computador cujo firmware
+        // nunca teve a entrada. Ate 07/12/2026 todas as capturas eram desta
+        // mesa, e "sem entrada" era sempre um texto montado a mao.
+        let leitura = ler(NOVO_ANTES);
+
+        assert!(leitura.viu_o_gerenciador);
+        assert_eq!(leitura.entrada_do_arca(), None);
+        assert_eq!(
+            leitura.ordem_permanente.first().map(String::as_str),
+            Some("{bootmgr}")
+        );
+        assert_eq!(
+            leitura.ordem_permanente.len(),
+            4,
+            "{:?}",
+            leitura.ordem_permanente
+        );
+
+        // As tres que vem depois do Windows sao do firmware da Lenovo, que as
+        // chama de `EFI ...` e nao de `UEFI:...` como o desta mesa. Nenhuma
+        // declara alvo, como as do ADR-0021.
+        assert_eq!(
+            leitura.primeira_sem_alvo(usize::MAX).as_deref(),
+            Some("EFI USB Device")
+        );
+    }
+
+    #[test]
+    fn a_entrada_que_o_sondar_criou_fica_fora_da_ordem_permanente() {
+        // C-4 medido no firmware de outro fabricante. O `arca sondar` criou a
+        // entrada pelo mesmo codigo do `arca prepare` (WPC-664), e a releitura
+        // dele ja tinha conferido isto na hora. Esta captura e de depois do
+        // ciclo de boot inteiro: a entrada continuou fora da ordem.
+        let leitura = ler(NOVO_DEPOIS);
+
+        let achada = leitura
+            .entrada_do_arca()
+            .expect("o sondar criou a entrada neste firmware");
+        assert_eq!(achada.procedencia, Procedencia::Propria);
+        assert_eq!(achada.entrada.alvo, Some(Alvo::ParticaoComLetra('E')));
+        assert_eq!(
+            achada.entrada.caminho.as_deref(),
+            Some(r"\EFI\boot\bootx64.efi")
+        );
+        assert!(
+            !leitura
+                .ordem_permanente
+                .contains(&achada.entrada.identificador),
+            "a entrada do ARCA entrou na ordem permanente: {:?}",
+            leitura.ordem_permanente
+        );
+        assert_eq!(
+            leitura.ordem_permanente.first().map(String::as_str),
+            Some("{bootmgr}"),
+            "o Windows continua o primeiro, e foi o que a tela disse"
+        );
+    }
+
+    #[test]
+    fn o_firmware_pos_na_ordem_uma_entrada_propria_para_o_dispositivo() {
+        // **O que ninguem tinha pedido para medir.** Depois de um unico boot
+        // pelo dispositivo, sem F12 nem menu, o firmware da Lenovo criou uma
+        // entrada dele, `Linpus lite`, apontando para o `grubx64.efi` da
+        // mesma particao, e a pos em **segundo lugar da ordem permanente**.
+        // Antes do boot ela nao existia.
+        //
+        // E o caminho 2 do WPC-662 noutro fabricante: nesta mesa a entrada
+        // do firmware se chama `UEFI OS` e apareceu depois de um F8. C-5
+        // tira da ordem a entrada que o ARCA cria, e esta nao foi o ARCA
+        // quem criou.
+        let antes = ler(NOVO_ANTES);
+        let depois = ler(NOVO_DEPOIS);
+
+        assert!(
+            antes
+                .entradas
+                .iter()
+                .all(|entrada| entrada.descricao.as_deref() != Some("Linpus lite")),
+            "a entrada do firmware ja existia antes do boot"
+        );
+
+        let (identificador, do_firmware) = depois
+            .ordem_resolvida()
+            .nth(1)
+            .expect("a ordem tem segundo lugar");
+        let do_firmware = do_firmware.expect("o segundo da ordem tem bloco na listagem");
+
+        assert_eq!(do_firmware.descricao.as_deref(), Some("Linpus lite"));
+        assert_eq!(do_firmware.identificador, identificador);
+        assert_eq!(
+            do_firmware.caminho.as_deref(),
+            Some(r"\EFI\Boot\grubx64.efi")
+        );
+
+        // Ela e a do ARCA apontam para a mesma particao, o `ARCABOOT`.
+        let do_arca = depois.entrada_do_arca().expect("a entrada do ARCA");
+        assert_eq!(do_firmware.alvo, do_arca.entrada.alvo);
+        assert!(!e_descricao_do_arca("Linpus lite"));
+    }
 }

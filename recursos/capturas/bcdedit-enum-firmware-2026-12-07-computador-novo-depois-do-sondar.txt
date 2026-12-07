@@ -1,0 +1,60 @@
+
+Firmware Boot Manager
+---------------------
+identifier              {fwbootmgr}
+displayorder            {bootmgr}
+                        {25df7ea6-f287-11f1-a3f5-806e6f6e6963}
+                        {502d48f9-b522-11ef-9af3-0123456789ab}
+                        {502d48fa-b522-11ef-9af3-0123456789ab}
+                        {502d48fb-b522-11ef-9af3-0123456789ab}
+timeout                 0
+
+Windows Boot Manager
+--------------------
+identifier              {502d4909-b522-11ef-9af3-0123456789ab}
+device                  partition=E:
+path                    \EFI\boot\bootx64.efi
+description             ARCA
+locale                  en-US
+inherit                 {globalsettings}
+default                 {current}
+resumeobject            {502d4902-b522-11ef-9af3-0123456789ab}
+displayorder            {current}
+toolsdisplayorder       {memdiag}
+timeout                 30
+
+Windows Boot Manager
+--------------------
+identifier              {bootmgr}
+device                  partition=\Device\HarddiskVolume1
+path                    \EFI\Microsoft\Boot\bootmgfw.efi
+description             Windows Boot Manager
+locale                  en-US
+inherit                 {globalsettings}
+default                 {current}
+resumeobject            {502d4902-b522-11ef-9af3-0123456789ab}
+displayorder            {current}
+toolsdisplayorder       {memdiag}
+timeout                 30
+
+Firmware Application (101fffff)
+-------------------------------
+identifier              {25df7ea6-f287-11f1-a3f5-806e6f6e6963}
+device                  partition=E:
+path                    \EFI\Boot\grubx64.efi
+description             Linpus lite
+
+Firmware Application (101fffff)
+-------------------------------
+identifier              {502d48f9-b522-11ef-9af3-0123456789ab}
+description             EFI USB Device
+
+Firmware Application (101fffff)
+-------------------------------
+identifier              {502d48fa-b522-11ef-9af3-0123456789ab}
+description             EFI DVD/CDROM
+
+Firmware Application (101fffff)
+-------------------------------
+identifier              {502d48fb-b522-11ef-9af3-0123456789ab}
+description             EFI Network

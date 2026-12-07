@@ -1200,4 +1200,62 @@ mod testes {
         assert_eq!(recusa, SemNome::SemOraculo);
         assert!(recusa.to_string().contains("arca sondar"), "{recusa}");
     }
+
+    // ───── WPC-669: a sondagem de um disco que ja teve outro sistema ─────
+
+    /// O `blkdev.list` que a sondagem gravou no segundo computador do marco
+    /// de 07/12/2026. Ver `recursos/capturas/PROVENIENCIA.md`.
+    const COM_MARCA_NO_DISCO: &str = include_str!(
+        "../recursos/capturas/blkdev-list-da-sondagem-2026-12-07-disco-com-zfs-member.txt"
+    );
+
+    #[test]
+    fn a_marca_no_disco_inteiro_nao_atrapalha_o_nome() {
+        // Ate este arquivo, toda linha de disco vista tinha o `FSTYPE` vazio.
+        // Nesta a coluna vem preenchida, e mais larga que o `squashfs` que a
+        // dimensionava: o `MODEL` comeca duas colunas adiante. O modelo sai
+        // inteiro porque o deslocamento vem do cabecalho deste arquivo, e nao
+        // de uma largura escrita aqui.
+        assert_eq!(
+            ler(COM_MARCA_NO_DISCO),
+            vec![
+                DiscoDaImagem {
+                    nome: "sda".to_string(),
+                    modelo: "SDSSDE10".to_string()
+                },
+                DiscoDaImagem {
+                    nome: "nvme0n1".to_string(),
+                    modelo: "SAMSUNG MZVLW256HEHP-000L2".to_string()
+                },
+            ]
+        );
+
+        let achado = nome_do_disco(
+            "SAMSUNG MZVLW256HEHP-000L2",
+            &[da_sondagem(COM_MARCA_NO_DISCO)],
+        )
+        .expect("o modelo casa, e foi o que o pre-voo disse no marco");
+        assert_eq!(achado.disco.to_string(), "nvme0n1");
+    }
+
+    #[test]
+    fn a_sondagem_ja_trazia_o_aviso_que_o_backup_nao_leu() {
+        // O disco inteiro, e nao uma particao, diz `zfs_member`: sobra de um
+        // Linux anterior ao Windows. O Clonezilla leu isso, tratou o disco
+        // como particao, falhou nela pedindo Enter duas vezes, nao salvou a
+        // tabela de particao, e a imagem saiu reprovada (WPC-673).
+        //
+        // Este teste nao defende comportamento do ARCA: ele guarda que o
+        // aviso estava neste arquivo, dezoito minutos antes de o backup ser
+        // armado, na coluna que `ler` ainda nao olha.
+        let do_disco = COM_MARCA_NO_DISCO
+            .lines()
+            .find(|linha| linha.starts_with("nvme0n1 "))
+            .expect("a linha do disco de origem");
+
+        assert_eq!(
+            do_disco.split_whitespace().collect::<Vec<_>>()[..5],
+            ["nvme0n1", "nvme0n1", "238.5G", "disk", "zfs_member"]
+        );
+    }
 }
