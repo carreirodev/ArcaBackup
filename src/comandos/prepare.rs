@@ -331,6 +331,10 @@ pub fn executar(
     )?;
     print!("{}", montar_a_entrada(&entrada));
 
+    contexto
+        .registro
+        .info(montar_o_fim_no_registro(indice, &feitas, &entrada));
+
     print!(
         "{}",
         montar_o_fim(&feitas, entrada.ordem_sem_alvo.as_deref())
@@ -1811,6 +1815,36 @@ pub fn montar_o_fim(feitas: &ParticoesFeitas, ordem_sem_alvo: Option<&str>) -> S
          \x20 nem restauracao. Depois dele, `arca resultado`. Sem isso, `arca backup`\n\
          \x20 recusa.\n",
         feitas.vault.letra, feitas.boot.letra
+    )
+}
+
+/// A linha do `arca.log` que diz que o dispositivo ficou pronto.
+///
+/// Até 08/12/2026 o `prepare` registrava só a linha do passo que apaga, e o
+/// `arca.log` não distinguia um dispositivo pronto de um preparo que morreu
+/// depois de apagar o disco: a resposta só existia na tela, que some quando a
+/// janela fecha. Visto no marco da WPC-658; o texto foi combinado com o
+/// usuário na WPC-660. Ela é escrita depois do passo 11, e por isso só existe
+/// quando todos os passos terminaram.
+///
+/// A versão do Clonezilla é a do pacote fixado, e não uma lida do disco: o
+/// passo 7 recusa qualquer pacote cujo SHA256 não seja o de [`pacote::VERSAO`].
+pub fn montar_o_fim_no_registro(
+    indice: u32,
+    feitas: &ParticoesFeitas,
+    entrada: &EntradaCriada,
+) -> String {
+    format!(
+        "preparado o disco {indice} · {ARCAVAULT} em {}: · {ARCABOOT} em {}: · Clonezilla {} · entrada {} {}",
+        feitas.vault.letra,
+        feitas.boot.letra,
+        pacote::VERSAO,
+        entrada.identificador,
+        if entrada.ja_existia {
+            "reusada"
+        } else {
+            "criada"
+        }
     )
 }
 
@@ -6242,5 +6276,99 @@ mod testes {
         let _ = executar(&bancada.contexto(false), Some(1), None);
 
         assert_eq!(bancada.console.lidas.get(), 2, "o menu foi perguntado");
+    }
+
+    // ─────────── o fim do preparo no `arca.log` (WPC-660) ───────────
+
+    /// A bancada que leva o `prepare` até o fim: o `grub.cfg` inerte no
+    /// `ARCABOOT` que o particionamento deixa (o `bsdtar` de mentira não
+    /// extrai nada), o executável do ARCA para o passo 10 copiar, e um
+    /// firmware sem entrada do ARCA, com o `/copy` ensinado a criar uma.
+    fn bancada_que_termina(etiqueta: &str) -> Bancada {
+        let mut bancada = Bancada::nova(
+            etiqueta,
+            ConsoleDeMentira::respondendo(&["s", "JMicron Generic"]),
+        );
+        let boot = o_que_o_particionamento_deixou().boot.letra;
+        let grub_no_boot =
+            PathBuf::from(format!("{boot}:\\")).join(crate::dispositivo::RECEITA_NO_GRUB);
+        let eu = std::env::current_exe().expect("o executavel do teste tem caminho");
+
+        bancada.arquivos = std::mem::take(&mut bancada.arquivos)
+            .com(
+                &grub_no_boot,
+                include_str!("../../recursos/capturas/grub-inerte-arcaboot.cfg"),
+            )
+            .com(&eu, "o arca, de mentira");
+        bancada.firmware = FirmwareDeMentira::novo()
+            .respondendo(
+                FIRMWARE,
+                &crate::duplos::bloco_de_entrada(
+                    BOOTMGR,
+                    "Windows Boot Manager",
+                    r"partition=\Device\HarddiskVolume1",
+                    r"\EFI\Microsoft\Boot\bootmgfw.efi",
+                ),
+            )
+            .modelando_o_fwbootmgr(&[BOOTMGR])
+            .copiando_o_bootmgr_para(GUID_DA_ENTRADA);
+        bancada
+    }
+
+    #[test]
+    fn o_preparo_que_termina_deixa_o_fim_no_arca_log() {
+        // Visto no marco da WPC-658, em 06/12/2026: o `arca.log` tinha a linha
+        // do passo que apaga e mais nada, e quem o abria não distinguia um
+        // dispositivo pronto de um preparo interrompido depois de apagar.
+        let bancada = bancada_que_termina("fim-no-log");
+
+        executar(&bancada.contexto(false), Some(1), None).expect("o preparo termina");
+
+        let registrado = bancada.registrado();
+        assert!(
+            registrado.contains(&format!(
+                "preparado o disco 1 · ARCAVAULT em D: · ARCABOOT em E: · Clonezilla {} · entrada {GUID_DA_ENTRADA} criada",
+                pacote::VERSAO
+            )),
+            "{registrado}"
+        );
+    }
+
+    #[test]
+    fn o_preparo_interrompido_depois_de_apagar_nao_deixa_o_fim_no_arca_log() {
+        // O par do teste acima: a linha só vale como prova de "pronto" se um
+        // preparo que morre no meio não a escreve. Aqui o `bsdtar` recusa no
+        // passo 8, com o disco já apagado.
+        let mut bancada = bancada_que_termina("interrompido-no-log");
+        bancada.sistema.extracao = Ok(crate::portas::SaidaDeFerramenta {
+            codigo: 1,
+            texto: "bsdtar: Error opening archive".to_string(),
+        });
+
+        executar(&bancada.contexto(false), Some(1), None).unwrap_err();
+
+        let registrado = bancada.registrado();
+        assert!(bancada.particionador.particionou(), "nao chegou a apagar");
+        assert!(registrado.contains("prepare do disco 1"), "{registrado}");
+        assert!(!registrado.contains("preparado o disco"), "{registrado}");
+    }
+
+    #[test]
+    fn a_entrada_reusada_sai_reusada_no_fim_do_arca_log() {
+        let reusada = EntradaCriada {
+            identificador: GUID_DA_ENTRADA.to_string(),
+            ja_existia: true,
+            alvo: Alvo::ParticaoComLetra('E'),
+            saiu_da_ordem: false,
+            ordem_sem_alvo: None,
+        };
+
+        assert_eq!(
+            montar_o_fim_no_registro(2, &o_que_o_particionamento_deixou(), &reusada),
+            format!(
+                "preparado o disco 2 · ARCAVAULT em D: · ARCABOOT em E: · Clonezilla {} · entrada {GUID_DA_ENTRADA} reusada",
+                pacote::VERSAO
+            )
+        );
     }
 }
