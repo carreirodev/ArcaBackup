@@ -3,8 +3,9 @@
 //!
 //! # O caso
 //!
-//! Toda receita termina em `poweroff`. O `WPC` faz o backup da noite e
-//! desliga, e de manha o dispositivo vai para o `NOTE-TRABALHO` sem ninguem
+//! A receita de backup termina em `poweroff` (as outras tres voltam ao
+//! Windows desde a WPC-671). O `WPC` faz o backup da noite e desliga, e de
+//! manha o dispositivo vai para o `NOTE-TRABALHO` sem ninguem
 //! ter rodado `arca resultado`. Ate aqui o job do `WPC` ficava armado, e o
 //! proximo armar no `NOTE-TRABALHO` o sobrescrevia sem aviso.
 //!

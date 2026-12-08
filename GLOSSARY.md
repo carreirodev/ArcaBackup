@@ -67,7 +67,7 @@ A string que o Clonezilla executa sozinho no boot desatendido, gravada no `grub.
 _Evitar_: script, comando, configuração
 
 **Trava**:
-Uma das duas conferências que a receita faz antes de rodar a operação, do outro lado do reinício (S-7). A primeira não roda o job cujo selo já está no `arca-fim.txt`; a segunda não roda num computador que não seja o que armou. Recusando, a receita não lê nem grava disco nenhum: mostra uma linha na tela e desliga. A operação que as travas envolvem é o **miolo** da receita ([ADR-0031](docs/adr/0031-a-receita-se-recusa-a-rodar-de-novo-ou-noutro-computador.md)).
+Uma das duas conferências que a receita faz antes de rodar a operação, do outro lado do reinício (S-7). A primeira não roda o job cujo selo já está no `arca-fim.txt`; a segunda não roda num computador que não seja o que armou. Recusando, a receita não lê nem grava disco nenhum: mostra uma linha na tela e desliga — mesmo nas operações que, depois do miolo, reiniciam (ADR-0032). A operação que as travas envolvem é o **miolo** da receita ([ADR-0031](docs/adr/0031-a-receita-se-recusa-a-rodar-de-novo-ou-noutro-computador.md)).
 _Evitar_: guarda, bloqueio, proteção
 
 **Job**:
@@ -81,7 +81,7 @@ O que a receita executa, e o que dá nome à pasta do desfecho: **backup**, **re
 _Evitar_: comando, ação, tarefa
 
 **Sondagem**:
-A operação que descobre os discos deste computador: um boot único que roda `lsblk`, grava a saída no `ARCAVAULT` e desliga. **Cada computador tem a sua, e a de um não substitui a de outro**: é ela que **apresenta** o computador ao dispositivo (WPC-657). Mora em `ARCA-LOGS\sondagem-<número da placa>\`, ao lado do `computador.txt` com o nome que o usuário deu a ele, e a pasta é achada pelo número, nunca pelo nome (WPC-663). A sondagem de `ARCA-LOGS\sondagem\`, de antes disso, não tem dono e é ignorada. **Ela não chama programa nenhum do Clonezilla** — nem `ocs-sr`, nem `ocs-chkimg` — e nada escreve fora do `ARCAVAULT`, o que faz dela a operação mais barata do ARCA e a única cujo pior caso não envolve gravação.
+A operação que descobre os discos deste computador: um boot único que roda `lsblk`, grava a saída no `ARCAVAULT` e volta ao Windows (WPC-671). **Cada computador tem a sua, e a de um não substitui a de outro**: é ela que **apresenta** o computador ao dispositivo (WPC-657). Mora em `ARCA-LOGS\sondagem-<número da placa>\`, ao lado do `computador.txt` com o nome que o usuário deu a ele, e a pasta é achada pelo número, nunca pelo nome (WPC-663). A sondagem de `ARCA-LOGS\sondagem\`, de antes disso, não tem dono e é ignorada. **Ela não chama programa nenhum do Clonezilla** — nem `ocs-sr`, nem `ocs-chkimg` — e nada escreve fora do `ARCAVAULT`, o que faz dela a operação mais barata do ARCA e a única cujo pior caso não envolve gravação.
 
 Existe por uma consequência do §4.5: o nome que o Linux dá ao disco vem de um `blkdev.list`, e um dispositivo recém-preparado não tem imagem de onde lê-lo. A sondagem é a **segunda fonte** para aquele arquivo, e ela não depende de imagem nenhuma ([ADR-0019](docs/adr/0019-a-sondagem-e-a-quarta-operacao.md)).
 _Evitar_: scan, detecção, descoberta, inventário
@@ -97,7 +97,7 @@ _Evitar_: marca (que é a do boot único), assinatura, resto
 **Colher**:
 Ler o que há no lugar do desfecho, julgá-lo pelo selo e dizer o que era. Encerra o job — inclusive quando o que se encontra é nada, que é uma resposta. O que não encerra é não ter conseguido ler.
 
-**Qualquer computador colhe o job de outro, e uma parte fica para o dono.** Toda receita termina desligando, e o dispositivo sai dali para outro computador antes de alguém colher. Quem o recebe colhe e diz de quem era o job. Devolver o Windows ao topo da ordem permanente só o computador que armou pode fazer, e ele o faz no próximo comando que rodar (WPC-657).
+**Qualquer computador colhe o job de outro, e uma parte fica para o dono.** O backup da noite termina desligando, e o dispositivo sai dali para outro computador antes de alguém colher. As outras três operações voltam ao Windows desde a WPC-671 ([ADR-0032](docs/adr/0032-a-receita-volta-ao-windows-menos-no-backup.md)). Quem o recebe colhe e diz de quem era o job. Devolver o Windows ao topo da ordem permanente só o computador que armou pode fazer, e ele o faz no próximo comando que rodar (WPC-657).
 _Evitar_: verificar, conferir, finalizar
 
 **Armar**:

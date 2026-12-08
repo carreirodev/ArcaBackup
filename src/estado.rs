@@ -263,7 +263,7 @@ pub struct Estado {
     ///
     /// # E o que diz de quem e o job
     ///
-    /// Toda receita termina em `poweroff`, e o dispositivo sai dali para
+    /// O backup da noite termina em `poweroff`, e o dispositivo sai dali para
     /// outro computador antes de alguem colher. Quem o recebe colhe o job e
     /// diz de qual computador ele era, e devolver a ordem permanente fica
     /// para o dono (ADR-0030, decisao 8). Sem a placa aqui, nenhum dos dois

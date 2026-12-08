@@ -342,10 +342,8 @@ pub fn montar_o_armado(armado: &armar::Armado) -> String {
     // ver lá por que ele existe.
     saida.push_str(armar::montar_o_que_vem_pela_frente());
 
-    saida.push_str(concat!(
-        "\nAO TERMINAR: remova o SSD antes de religar.\n",
-        "\nReiniciando...\n"
-    ));
+    saida.push_str(armar::montar_o_fim(Operacao::Backup));
+    saida.push_str("\nReiniciando...\n");
 
     saida
 }

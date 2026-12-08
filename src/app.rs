@@ -97,7 +97,7 @@ pub fn executar(cli: &Cli, contexto: &Contexto) -> Resultado<()> {
 
         // A quarta operacao, e a unica que nao chama programa nenhum do
         // Clonezilla: ela arma um boot unico que roda `lsblk`, grava a saida
-        // no `ARCAVAULT` e desliga. E o que da ao §4.5 um oraculo num
+        // no `ARCAVAULT` e volta ao Windows. E o que da ao §4.5 um oraculo num
         // dispositivo que nunca teve imagem (E12, P-26).
         Comando::Sondar => comandos::sondar::executar(contexto),
 

@@ -14,6 +14,11 @@
 # O `dmidecode` falso responde a placa do computador em que a receita "deu
 # boot", em minuscula, como o de verdade.
 #
+# Desde a WPC-671 a restauracao, a verificacao e a sondagem reiniciam depois do
+# miolo, com `reboot; exit`, e as recusas continuam desligando. O `reboot` e o
+# `poweroff` falsos so anotam que foram chamados: e assim que o ensaio sabe
+# como cada receita terminou.
+#
 # Uso: bash recursos/ensaio-da-receita.sh
 # Precisa de bash. No Windows, o Git Bash serve.
 #
@@ -25,13 +30,13 @@ set -u
 
 BACKUP='mkdir -p /home/partimag/ARCA-LOGS/backup-ARCA-TESTE-02; cd /home/partimag/ARCA-LOGS/backup-ARCA-TESTE-02; if grep -qs a3f1c9e07b2d4856 arca-fim.txt; then echo ARCA: este job ja rodou e nada foi feito agora. Rode arca resultado no Windows.; else echo ARCA_SELO=a3f1c9e07b2d4856 > arca-fim.txt; dmidecode -s system-uuid > arca-placa.txt 2>&1; if grep -qi 4C4C4544-0042-3510-8052-B4C04F4D3732 arca-placa.txt; then if ocs-sr -q2 -j2 -z9p -i 4096 -gm -sfsck -senc -batch -p true savedisk ARCA-TESTE-02 nvme0n1; then echo ARCA_BACKUP=OK >> /home/partimag/ARCA-LOGS/backup-ARCA-TESTE-02/arca-fim.txt; if ocs-chkimg -b -or /home/partimag ARCA-TESTE-02 > /home/partimag/ARCA-TESTE-02/arca-check.log 2>&1; then echo ARCA_VEREDITO=APROVADA >> /home/partimag/ARCA-TESTE-02/arca-check.log; else echo ARCA_VEREDITO=REPROVADA >> /home/partimag/ARCA-TESTE-02/arca-check.log; fi; else echo ARCA_BACKUP=FALHOU >> /home/partimag/ARCA-LOGS/backup-ARCA-TESTE-02/arca-fim.txt; fi; else echo ARCA_COMPUTADOR=OUTRO >> arca-fim.txt; echo ARCA: este job foi armado noutro computador e nada foi feito neste.; fi; echo ARCA_FIM >> arca-fim.txt; fi; sleep 20; poweroff'
 
-RESTAURACAO='mkdir -p /home/partimag/ARCA-LOGS/restauracao-ARCA-TESTE-02; cd /home/partimag/ARCA-LOGS/restauracao-ARCA-TESTE-02; if grep -qs a3f1c9e07b2d4856 arca-fim.txt; then echo ARCA: este job ja rodou e nada foi feito agora. Rode arca resultado no Windows.; else echo ARCA_SELO=a3f1c9e07b2d4856 > arca-fim.txt; dmidecode -s system-uuid > arca-placa.txt 2>&1; if grep -qi 4C4C4544-0042-3510-8052-B4C04F4D3732 arca-placa.txt; then if ocs-sr -e1 auto -e2 -batch -j2 -k0 -iefi -p true restoredisk ARCA-TESTE-02 nvme0n1 > /home/partimag/ARCA-LOGS/restauracao-ARCA-TESTE-02/arca-restore.log 2>&1; then echo ARCA_RESTORE=OK >> /home/partimag/ARCA-LOGS/restauracao-ARCA-TESTE-02/arca-fim.txt; else echo ARCA_RESTORE=FALHOU >> /home/partimag/ARCA-LOGS/restauracao-ARCA-TESTE-02/arca-fim.txt; fi; else echo ARCA_COMPUTADOR=OUTRO >> arca-fim.txt; echo ARCA: este job foi armado noutro computador e nada foi feito neste.; fi; echo ARCA_FIM >> arca-fim.txt; fi; sleep 20; poweroff'
+RESTAURACAO='mkdir -p /home/partimag/ARCA-LOGS/restauracao-ARCA-TESTE-02; cd /home/partimag/ARCA-LOGS/restauracao-ARCA-TESTE-02; if grep -qs a3f1c9e07b2d4856 arca-fim.txt; then echo ARCA: este job ja rodou e nada foi feito agora. Rode arca resultado no Windows.; else echo ARCA_SELO=a3f1c9e07b2d4856 > arca-fim.txt; dmidecode -s system-uuid > arca-placa.txt 2>&1; if grep -qi 4C4C4544-0042-3510-8052-B4C04F4D3732 arca-placa.txt; then if ocs-sr -e1 auto -e2 -batch -j2 -k0 -iefi -p true restoredisk ARCA-TESTE-02 nvme0n1 > /home/partimag/ARCA-LOGS/restauracao-ARCA-TESTE-02/arca-restore.log 2>&1; then echo ARCA_RESTORE=OK >> /home/partimag/ARCA-LOGS/restauracao-ARCA-TESTE-02/arca-fim.txt; else echo ARCA_RESTORE=FALHOU >> /home/partimag/ARCA-LOGS/restauracao-ARCA-TESTE-02/arca-fim.txt; fi; echo ARCA_FIM >> arca-fim.txt; sleep 20; reboot; exit; else echo ARCA_COMPUTADOR=OUTRO >> arca-fim.txt; echo ARCA: este job foi armado noutro computador e nada foi feito neste.; fi; echo ARCA_FIM >> arca-fim.txt; fi; sleep 20; poweroff'
 
 # A terceira, da etapa E11. Ela e a menor, e o que ela tem de proprio e o
 # `>>` no `arca-check.log`: a de backup usa `>`, porque a imagem acabou de
 # nascer e o log nao existe; aqui ele existe, e e o veredito do backup que a
 # criou. Ver `montar_verificacao` em `src/receita.rs`.
-VERIFICACAO='mkdir -p /home/partimag/ARCA-LOGS/verificacao-ARCA-TESTE-02; cd /home/partimag/ARCA-LOGS/verificacao-ARCA-TESTE-02; if grep -qs a3f1c9e07b2d4856 arca-fim.txt; then echo ARCA: este job ja rodou e nada foi feito agora. Rode arca resultado no Windows.; else echo ARCA_SELO=a3f1c9e07b2d4856 > arca-fim.txt; dmidecode -s system-uuid > arca-placa.txt 2>&1; if grep -qi 4C4C4544-0042-3510-8052-B4C04F4D3732 arca-placa.txt; then if ocs-chkimg -b -or /home/partimag ARCA-TESTE-02 >> /home/partimag/ARCA-TESTE-02/arca-check.log 2>&1; then echo ARCA_VEREDITO=APROVADA >> /home/partimag/ARCA-TESTE-02/arca-check.log; echo ARCA_VERIFY=OK >> /home/partimag/ARCA-LOGS/verificacao-ARCA-TESTE-02/arca-fim.txt; else echo ARCA_VEREDITO=REPROVADA >> /home/partimag/ARCA-TESTE-02/arca-check.log; echo ARCA_VERIFY=FALHOU >> /home/partimag/ARCA-LOGS/verificacao-ARCA-TESTE-02/arca-fim.txt; fi; else echo ARCA_COMPUTADOR=OUTRO >> arca-fim.txt; echo ARCA: este job foi armado noutro computador e nada foi feito neste.; fi; echo ARCA_FIM >> arca-fim.txt; fi; sleep 20; poweroff'
+VERIFICACAO='mkdir -p /home/partimag/ARCA-LOGS/verificacao-ARCA-TESTE-02; cd /home/partimag/ARCA-LOGS/verificacao-ARCA-TESTE-02; if grep -qs a3f1c9e07b2d4856 arca-fim.txt; then echo ARCA: este job ja rodou e nada foi feito agora. Rode arca resultado no Windows.; else echo ARCA_SELO=a3f1c9e07b2d4856 > arca-fim.txt; dmidecode -s system-uuid > arca-placa.txt 2>&1; if grep -qi 4C4C4544-0042-3510-8052-B4C04F4D3732 arca-placa.txt; then if ocs-chkimg -b -or /home/partimag ARCA-TESTE-02 >> /home/partimag/ARCA-TESTE-02/arca-check.log 2>&1; then echo ARCA_VEREDITO=APROVADA >> /home/partimag/ARCA-TESTE-02/arca-check.log; echo ARCA_VERIFY=OK >> /home/partimag/ARCA-LOGS/verificacao-ARCA-TESTE-02/arca-fim.txt; else echo ARCA_VEREDITO=REPROVADA >> /home/partimag/ARCA-TESTE-02/arca-check.log; echo ARCA_VERIFY=FALHOU >> /home/partimag/ARCA-LOGS/verificacao-ARCA-TESTE-02/arca-fim.txt; fi; echo ARCA_FIM >> arca-fim.txt; sleep 20; reboot; exit; else echo ARCA_COMPUTADOR=OUTRO >> arca-fim.txt; echo ARCA: este job foi armado noutro computador e nada foi feito neste.; fi; echo ARCA_FIM >> arca-fim.txt; fi; sleep 20; poweroff'
 
 # A quarta, da etapa E12. Ela nao chama programa nenhum do Clonezilla — so o
 # `lsblk` —, e e a unica cujo arquivo de saida e lido depois por outro comando
@@ -42,7 +47,7 @@ VERIFICACAO='mkdir -p /home/partimag/ARCA-LOGS/verificacao-ARCA-TESTE-02; cd /ho
 # — aqui, o do `WPC` dos duplos (`PLACA_DO_WPC`, em `src/duplos.rs`). Isto e o
 # que faz a substituicao `ARCA-TESTE-02` das outras tres nao ter o que trocar
 # aqui.
-SONDAGEM='mkdir -p /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732; cd /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732; if grep -qs a3f1c9e07b2d4856 arca-fim.txt; then echo ARCA: este job ja rodou e nada foi feito agora. Rode arca resultado no Windows.; else echo ARCA_SELO=a3f1c9e07b2d4856 > arca-fim.txt; dmidecode -s system-uuid > arca-placa.txt 2>&1; if grep -qi 4C4C4544-0042-3510-8052-B4C04F4D3732 arca-placa.txt; then if lsblk -i -o KNAME,NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL > /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/blkdev.list 2>&1; then echo ARCA_PROBE=OK >> /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt; else echo ARCA_PROBE=FALHOU >> /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt; fi; else echo ARCA_COMPUTADOR=OUTRO >> arca-fim.txt; echo ARCA: este job foi armado noutro computador e nada foi feito neste.; fi; echo ARCA_FIM >> arca-fim.txt; fi; sleep 20; poweroff'
+SONDAGEM='mkdir -p /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732; cd /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732; if grep -qs a3f1c9e07b2d4856 arca-fim.txt; then echo ARCA: este job ja rodou e nada foi feito agora. Rode arca resultado no Windows.; else echo ARCA_SELO=a3f1c9e07b2d4856 > arca-fim.txt; dmidecode -s system-uuid > arca-placa.txt 2>&1; if grep -qi 4C4C4544-0042-3510-8052-B4C04F4D3732 arca-placa.txt; then if lsblk -i -o KNAME,NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL > /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/blkdev.list 2>&1; then echo ARCA_PROBE=OK >> /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt; else echo ARCA_PROBE=FALHOU >> /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt; fi; echo ARCA_FIM >> arca-fim.txt; sleep 20; reboot; exit; else echo ARCA_COMPUTADOR=OUTRO >> arca-fim.txt; echo ARCA: este job foi armado noutro computador e nada foi feito neste.; fi; echo ARCA_FIM >> arca-fim.txt; fi; sleep 20; poweroff'
 
 # A forma que foi PROPOSTA na mesa para a sondagem, e que nao foi escrita.
 #
@@ -60,7 +65,7 @@ SONDAGEM='mkdir -p /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C
 # `a_sondagem_poe_o_lsblk_dentro_de_um_if`,
 # `as_quatro_receitas_sao_o_miolo_de_antes_dentro_das_duas_travas` e o
 # `sd3_...` de `tests/e12_sondar_a_maquina.rs`.
-SONDAGEM_COM_PONTO_E_VIRGULA='mkdir -p /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732; cd /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732; if grep -qs a3f1c9e07b2d4856 arca-fim.txt; then echo ARCA: este job ja rodou e nada foi feito agora. Rode arca resultado no Windows.; else echo ARCA_SELO=a3f1c9e07b2d4856 > arca-fim.txt; dmidecode -s system-uuid > arca-placa.txt 2>&1; if grep -qi 4C4C4544-0042-3510-8052-B4C04F4D3732 arca-placa.txt; then lsblk -i -o KNAME,NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL > /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/blkdev.list 2>&1; echo ARCA_PROBE=OK >> /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt; else echo ARCA_COMPUTADOR=OUTRO >> arca-fim.txt; echo ARCA: este job foi armado noutro computador e nada foi feito neste.; fi; echo ARCA_FIM >> arca-fim.txt; fi; sleep 20; poweroff'
+SONDAGEM_COM_PONTO_E_VIRGULA='mkdir -p /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732; cd /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732; if grep -qs a3f1c9e07b2d4856 arca-fim.txt; then echo ARCA: este job ja rodou e nada foi feito agora. Rode arca resultado no Windows.; else echo ARCA_SELO=a3f1c9e07b2d4856 > arca-fim.txt; dmidecode -s system-uuid > arca-placa.txt 2>&1; if grep -qi 4C4C4544-0042-3510-8052-B4C04F4D3732 arca-placa.txt; then lsblk -i -o KNAME,NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL > /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/blkdev.list 2>&1; echo ARCA_PROBE=OK >> /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt; echo ARCA_FIM >> arca-fim.txt; sleep 20; reboot; exit; else echo ARCA_COMPUTADOR=OUTRO >> arca-fim.txt; echo ARCA: este job foi armado noutro computador e nada foi feito neste.; fi; echo ARCA_FIM >> arca-fim.txt; fi; sleep 20; poweroff'
 
 # As placas dos dois computadores dos duplos (`src/duplos.rs`), em minuscula,
 # como o `dmidecode` as escreve. A receita acima foi armada no `WPC`.
@@ -122,6 +127,9 @@ echo "${4:-$NO_WPC}"
 FIM
   printf '#!/bin/bash\nexit 0\n' > "$palco/bin/sleep"
   printf '#!/bin/bash\necho poweroff >> "%s/chamadas.txt"\nexit 0\n' "$palco" > "$palco/bin/poweroff"
+  # Como o de verdade, o `reboot` pede o reinicio e devolve o controle ao
+  # bash. E isso que torna o `exit` depois dele necessario (WPC-671).
+  printf '#!/bin/bash\necho reboot >> "%s/chamadas.txt"\nexit 0\n' "$palco" > "$palco/bin/reboot"
   chmod +x "$palco"/bin/*
 }
 
@@ -367,6 +375,62 @@ preparar 0 0 0 FALHA; executar "$RESTAURACAO"
 conferir "o desfecho e a recusa" "$FIM_RESTAURACAO" ARCA_SELO=a3f1c9e07b2d4856 ARCA_COMPUTADOR=OUTRO ARCA_FIM
 contem   "o erro ficou no arquivo" "$PLACA_RESTAURACAO" "Permission denied"
 chamou   "o restoredisk nao rodou" ocs-sr 0
+echo
+
+# ─────────────── o fim de cada receita, da WPC-671 ───────────────
+
+# Sondagem, verificacao e restauracao voltam ao Windows sozinhas; o backup da
+# noite desliga. O `ARCA_FIM` sai uma vez so no ramo que reinicia: sem o
+# `exit`, o bash seguiria para o `ARCA_FIM` comum e para o `poweroff`.
+echo "Fim: o backup desliga depois de rodar"
+preparar 0 0 0; executar "$BACKUP"
+chamou   "desligou" poweroff 1
+chamou   "e nao reiniciou" reboot 0
+echo
+
+echo "Fim: a restauracao reinicia depois de rodar, e nao desliga"
+preparar 0 0 0; executar "$RESTAURACAO"
+conferir "um ARCA_FIM so" "$FIM_RESTAURACAO" ARCA_SELO=a3f1c9e07b2d4856 ARCA_RESTORE=OK ARCA_FIM
+chamou   "reiniciou" reboot 1
+chamou   "e nao desligou" poweroff 0
+echo
+
+echo "Fim: a restauracao que falhou tambem reinicia"
+preparar 1 0 0; executar "$RESTAURACAO"
+conferir "um ARCA_FIM so" "$FIM_RESTAURACAO" ARCA_SELO=a3f1c9e07b2d4856 ARCA_RESTORE=FALHOU ARCA_FIM
+chamou   "reiniciou" reboot 1
+chamou   "e nao desligou" poweroff 0
+echo
+
+echo "Fim: a verificacao reinicia depois de rodar"
+preparar 0 1 0; mkdir -p "$RAIZ/palco/home/partimag/ARCA-TESTE-02"; executar "$VERIFICACAO"
+conferir "um ARCA_FIM so" "$FIM_VERIFICACAO" ARCA_SELO=a3f1c9e07b2d4856 ARCA_VERIFY=FALHOU ARCA_FIM
+chamou   "reiniciou" reboot 1
+chamou   "e nao desligou" poweroff 0
+echo
+
+echo "Fim: a sondagem reinicia depois de rodar"
+preparar 0 0 0; executar "$SONDAGEM"
+conferir "um ARCA_FIM so" "$FIM_SONDAGEM" ARCA_SELO=a3f1c9e07b2d4856 ARCA_PROBE=OK ARCA_FIM
+chamou   "reiniciou" reboot 1
+chamou   "e nao desligou" poweroff 0
+echo
+
+# O caso que deixou a restauracao reiniciar sem a receita se desarmar: o
+# reinicio boota o dispositivo em vez do Windows. A trava 1 recusa, e a
+# recusa DESLIGA — reiniciando, um firmware que insiste no HD faria um ciclo.
+echo "Fim: o reinicio que boota o dispositivo de novo para na trava 1 e desliga"
+preparar 0 0 0; executar "$RESTAURACAO"; executar "$RESTAURACAO"
+conferir "o desfecho de verdade continua intacto" "$FIM_RESTAURACAO" ARCA_SELO=a3f1c9e07b2d4856 ARCA_RESTORE=OK ARCA_FIM
+chamou   "o restoredisk rodou uma vez so" ocs-sr 1
+chamou   "reiniciou uma vez, depois de restaurar" reboot 1
+chamou   "e desligou na recusa" poweroff 1
+echo
+
+echo "Fim: a recusa por outro computador desliga, e nao reinicia"
+preparar 0 0 0 "$NO_NOTE"; executar "$RESTAURACAO"; executar "$VERIFICACAO"; executar "$SONDAGEM"
+chamou   "nenhum reinicio" reboot 0
+chamou   "desligou nas tres" poweroff 3
 echo
 
 if [ "$falhas" -eq 0 ]; then

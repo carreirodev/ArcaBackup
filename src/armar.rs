@@ -266,8 +266,10 @@ pub fn executar(
 /// que se vê na tela do outro lado do reinício é o mesmo nos quatro, e quatro
 /// cópias divergiriam.
 pub fn montar_o_que_vem_pela_frente() -> &'static str {
+    // O que acontece ao terminar saiu daqui na WPC-671: deixou de ser igual
+    // nos quatro, e mora em [`montar_o_fim`].
     concat!(
-        "\nA maquina vai reiniciar agora e desligar sozinha ao terminar.\n",
+        "\nO computador vai reiniciar agora.\n",
         "\n",
         "O QUE VOCE VAI VER, e nada disso e erro:\n",
         "  1. o menu do Clonezilla, com onze linhas, PARADO POR 30 SEGUNDOS.\n",
@@ -279,6 +281,37 @@ pub fn montar_o_que_vem_pela_frente() -> &'static str {
         "pendente sem desfecho nenhum, e o rastro disso e igual ao de uma\n",
         "receita que o Clonezilla recusou (C-12).\n",
     )
+}
+
+/// O aviso de C-9: o que acontece quando a operacao termina, e o que fazer.
+///
+/// # Dois textos, e quem escolhe e a receita
+///
+/// Ate a WPC-671 toda receita desligava, e o aviso era um so: remover o SSD
+/// antes de religar. Desde 08/12/2026 a sondagem, a verificacao e a
+/// restauracao reiniciam, e ninguem tem como tirar o SSD antes de um reinicio
+/// que o computador faz sozinho. O que se escolhe aqui e
+/// [`Operacao::reinicia_ao_terminar`], a mesma pergunta que a receita faz: a
+/// tela e a receita nao tem como discordar.
+///
+/// O texto de quem reinicia diz o que fazer se o firmware bootar o
+/// dispositivo em vez do Windows — o que aconteceu uma vez, em 22/08/2026,
+/// sem causa achada (§5.2). A trava 1 de S-7 recusa, e a recusa desliga: e
+/// dali que a pessoa sai removendo o SSD, como antes.
+///
+/// [`Operacao::reinicia_ao_terminar`]: crate::receita::Operacao::reinicia_ao_terminar
+pub fn montar_o_fim(operacao: Operacao) -> &'static str {
+    if operacao.reinicia_ao_terminar() {
+        concat!(
+            "\nAO TERMINAR o computador reinicia sozinho e volta ao Windows. Rode entao\n",
+            "`arca resultado`.\n",
+            "  Se em vez do Windows ele bootar de novo no Clonezilla, a receita ve que\n",
+            "  este job ja rodou, nao faz nada e desliga. Ai remova o SSD, religue, e so\n",
+            "  entao reconecte para `arca resultado`.\n",
+        )
+    } else {
+        "\nAO TERMINAR o computador desliga sozinho: remova o SSD antes de religar.\n"
+    }
 }
 
 /// As cinco linhas que contam o que armar fez, para a tela.
@@ -575,6 +608,48 @@ mod testes {
             "o aviso nao diz o timeout de verdade:\n{}",
             montar_o_que_vem_pela_frente()
         );
+    }
+
+    #[test]
+    fn o_aviso_do_fim_diz_o_que_a_receita_faz_ao_terminar() {
+        // C-9, na forma da WPC-671: a tela nao pode mandar tirar o SSD antes
+        // de religar um computador que vai reiniciar sozinho, nem prometer o
+        // Windows depois de um backup que desliga. A pergunta e a mesma que a
+        // receita faz.
+        let backup = montar_o_fim(Operacao::Backup);
+        assert!(backup.contains("desliga sozinho"), "{backup}");
+        assert!(backup.contains("remova o SSD antes de religar"), "{backup}");
+        assert!(!backup.contains("reinicia"), "{backup}");
+
+        for operacao in [
+            Operacao::Restauracao,
+            Operacao::Verificacao,
+            Operacao::Sondagem,
+        ] {
+            let aviso = montar_o_fim(operacao);
+            assert!(
+                aviso.contains("reinicia sozinho e volta ao Windows"),
+                "{aviso}"
+            );
+            assert!(aviso.contains("`arca resultado`"), "{aviso}");
+            // O caminho de quando o firmware escolhe o HD: a trava 1 de S-7
+            // recusa e desliga, e dali a pessoa sai removendo o SSD.
+            assert!(
+                aviso.contains("ja rodou, nao faz nada e desliga"),
+                "{aviso}"
+            );
+            assert!(aviso.contains("remova o SSD"), "{aviso}");
+            assert!(!aviso.contains("antes de religar"), "{aviso}");
+        }
+    }
+
+    #[test]
+    fn o_aviso_da_espera_nao_diz_como_a_operacao_termina() {
+        // Desde a WPC-671 o fim depende da operacao, e o aviso da espera e
+        // comum aos quatro comandos: dizer "desligar" ali mentiria para tres.
+        let aviso = montar_o_que_vem_pela_frente();
+        assert!(!aviso.contains("desligar sozinha"), "{aviso}");
+        assert!(!aviso.contains("AO TERMINAR"), "{aviso}");
     }
 
     #[test]

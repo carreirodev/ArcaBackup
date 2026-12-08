@@ -1811,9 +1811,9 @@ pub fn montar_o_fim(feitas: &ParticoesFeitas, ordem_sem_alvo: Option<&str>) -> S
          \x20 ARCA opera um por vez, e com dois `arca backup` e `arca restore` recusam\n\
          \x20 por rotulo repetido (C-10).\n\n\
          \x20 ANTES DO PRIMEIRO BACKUP, RODE:  arca sondar\n\n\
-         \x20 Ele reinicia a maquina, roda no Clonezilla e desliga — nao faz backup\n\
-         \x20 nem restauracao. Depois dele, `arca resultado`. Sem isso, `arca backup`\n\
-         \x20 recusa.\n",
+         \x20 Ele reinicia o computador, roda no Clonezilla e volta ao Windows — nao\n\
+         \x20 faz backup nem restauracao. Depois dele, `arca resultado`. Sem isso,\n\
+         \x20 `arca backup` recusa.\n",
         feitas.vault.letra, feitas.boot.letra
     )
 }
@@ -5796,7 +5796,7 @@ mod testes {
 
         assert!(saida.contains("arca sondar"), "o que fazer: {saida}");
         assert!(
-            saida.contains("reinicia a maquina"),
+            saida.contains("reinicia o computador"),
             "o que vai acontecer, que e o que muda o dia de quem le: {saida}"
         );
         assert!(

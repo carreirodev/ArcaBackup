@@ -435,15 +435,16 @@ pub fn montar_o_que_vai_acontecer() -> &'static str {
     concat!(
         "\nA SONDAGEM NAO FAZ BACKUP NEM RESTAURACAO. Ela reinicia a maquina, roda o\n",
         "`lsblk` no Linux do Clonezilla, grava a saida no ARCAVAULT, na pasta deste\n",
-        "computador, e desliga. A sondagem dos outros computadores fica como esta.\n",
+        "computador, e volta ao Windows. A sondagem dos outros computadores fica\n",
+        "como esta.\n",
         "Nenhum programa do Clonezilla e chamado, e nada e escrito fora do ARCAVAULT.\n",
         "\n",
         "O QUE VOCE GANHA: o nome que o LINUX da ao disco desta maquina (`nvme0n1`), que\n",
         "e o que a receita de backup e a de restauracao precisam nomear e que o Windows\n",
         "nao conhece (§4.5). Sem ele, `arca backup` recusa.\n",
         "\n",
-        "O QUE ISSO CUSTA: um reinicio, e o que estiver aberto se perde. A maquina\n",
-        "desliga sozinha ao terminar.\n"
+        "O QUE ISSO CUSTA: dois reinicios, e o que estiver aberto se perde. O\n",
+        "computador volta ao Windows sozinho ao terminar.\n"
     )
 }
 
@@ -457,10 +458,10 @@ pub fn montar_o_armado(armado: &armar::Armado) -> String {
     saida.push_str(&armar::montar_as_linhas(armado));
     saida.push_str(armar::montar_o_que_vem_pela_frente());
 
+    saida.push_str(armar::montar_o_fim(Operacao::Sondagem));
     saida.push_str(concat!(
-        "\nAO TERMINAR: remova o SSD antes de religar.\n",
-        "\nDepois de religar, `arca resultado` colhe o desfecho — e dali em diante\n",
-        "`arca backup <nome>` acha o disco de origem sozinho.\n",
+        "\n`arca resultado` colhe o desfecho — e dali em diante `arca backup <nome>`\n",
+        "acha o disco de origem sozinho.\n",
         "\nReiniciando...\n"
     ));
 
@@ -617,7 +618,10 @@ mod testes {
 
         assert!(saida.contains("NAO FAZ BACKUP NEM RESTAURACAO"));
         assert!(saida.contains("reinicio"), "o custo real esta dito");
-        assert!(saida.contains("desliga sozinha"));
+        // SD-1, na forma da WPC-671: a sondagem volta ao Windows, e nao
+        // desliga.
+        assert!(saida.contains("volta ao Windows sozinho"), "{saida}");
+        assert!(!saida.contains("desliga"), "{saida}");
     }
 
     #[test]
@@ -695,7 +699,11 @@ mod testes {
 
         assert!(saida.contains("arca resultado"), "{saida}");
         assert!(saida.contains("arca backup"), "{saida}");
-        assert!(saida.contains("remova o SSD"), "C-9: {saida}");
+        assert!(
+            saida.contains(armar::montar_o_fim(Operacao::Sondagem)),
+            "C-9: {saida}"
+        );
+        assert!(saida.contains("volta ao Windows"), "C-9: {saida}");
     }
 
     // ─────────────────────────── o comando inteiro ───────────────────────────

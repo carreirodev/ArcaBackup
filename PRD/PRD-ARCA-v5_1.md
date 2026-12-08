@@ -3,7 +3,8 @@
 **Automatizador de Clonezilla para backup e restauração de imagem de disco.**
 
 Versão 5.1 · 22/08/2026 · Substitui a v4
-Última revisão: 24/08/2026 à noite, **o ciclo de backup e restauração que fechou P-23 e refutou a hipótese de P-19**. O `arca-restore.log` não começa no meio: o Clonezilla reabre o próprio log com truncamento na última passagem e o descritor da receita retoma de um offset alto — o vão vira NULs, 53% do arquivo, e o corte cai **onde o `ocs-sr` chegou**, não sempre no mesmo lugar ([ADR-0022](../docs/adr/0022-o-arca-restore-log-e-truncado-por-baixo.md)). O mecanismo e as cinco consequências foram commitados **antes** da restauração que as mediu, e quatro bateram inteiras; a quinta cobrava demais, e a correção está registrada. **P-19 mudou de enunciado**: o `efi-nvram.dat` que vem de graça dentro de cada imagem — o segundo braço do experimento, que não custou nada — mostra a entrada intacta num boot por `bootsequence` idêntico ao de 22/08, que a reescreveu. Mesmo gatilho, mesmo dispositivo, resultados opostos: **não é o `bootsequence`**, e não fecha por reinício ([ADR-0023](../docs/adr/0023-o-bootsequence-nao-e-o-gatilho-da-reescrita.md)). §11 ganha o caso mais claro que tem da armadilha de medir o firmware depois do reinício: em 22/08 a leitura de dentro do boot e a de depois discordam sobre a existência da entrada do ARCA, e as duas estão certas
+Última revisão: 08/12/2026, **a receita volta ao Windows, menos no backup** (WPC-671, [ADR-0032](../docs/adr/0032-a-receita-volta-ao-windows-menos-no-backup.md)). Depois de `arca sondar`, `arca verify --completo` e `arca restore` a máquina desligava, e quem tinha digitado o comando ligava-a de novo à mão. Agora essas três, no ramo em que o miolo rodou, escrevem `ARCA_FIM`, esperam 20 s e **reiniciam de volta ao Windows** (`reboot; exit`); o **backup** continua desligando, byte a byte, porque quem arma o backup da noite vai embora (ADR-0030). As duas recusas de S-7 continuam desligando nas quatro receitas, para que uma recusa não vire laço num firmware que insiste no dispositivo. A receita **não desarma** o `grub.cfg` antes de reiniciar — foi proposto e descartado, porque a trava 1 (provada em hardware, WPC-676) já recusa e desliga um boot no dispositivo depois do job, e C-1 fica como está. C-9 passa a avisar o que acontece ao terminar, conforme a operação desligue ou reinicie: o aviso antigo, "remova o SSD antes de religar", ficou só no backup, e a restauração deixou de dizer que um reinício na janela restaura de novo. SD-1, V-2, S-7 e R-4 acompanham, e as receitas de §10.2, §10.2.4 e §10.2.5 são a saída de hoje do programa. **O `reboot` ainda não rodou em hardware**: espera a conferência final, num outro HD.
+Revisão anterior: 24/08/2026 à noite, **o ciclo de backup e restauração que fechou P-23 e refutou a hipótese de P-19**. O `arca-restore.log` não começa no meio: o Clonezilla reabre o próprio log com truncamento na última passagem e o descritor da receita retoma de um offset alto — o vão vira NULs, 53% do arquivo, e o corte cai **onde o `ocs-sr` chegou**, não sempre no mesmo lugar ([ADR-0022](../docs/adr/0022-o-arca-restore-log-e-truncado-por-baixo.md)). O mecanismo e as cinco consequências foram commitados **antes** da restauração que as mediu, e quatro bateram inteiras; a quinta cobrava demais, e a correção está registrada. **P-19 mudou de enunciado**: o `efi-nvram.dat` que vem de graça dentro de cada imagem — o segundo braço do experimento, que não custou nada — mostra a entrada intacta num boot por `bootsequence` idêntico ao de 22/08, que a reescreveu. Mesmo gatilho, mesmo dispositivo, resultados opostos: **não é o `bootsequence`**, e não fecha por reinício ([ADR-0023](../docs/adr/0023-o-bootsequence-nao-e-o-gatilho-da-reescrita.md)). §11 ganha o caso mais claro que tem da armadilha de medir o firmware depois do reinício: em 22/08 a leitura de dentro do boot e a de depois discordam sobre a existência da entrada do ARCA, e as duas estão certas
 Revisão anterior: 24/08/2026, **etapa E12, marco cumprido — e o primeiro `FALHOU` deste projeto**. Uma segunda sondagem foi armada com uma coluna inventada no `lsblk`, e o dispositivo voltou com `ARCA_PROBE=FALHOU` e `lsblk: unknown column: FLAGQUENAOEXISTE` dentro do próprio `blkdev.list`: **o `if/then/else` de R-5 tomou o ramo do erro em hardware pela primeira vez**, o `arca resultado` reportou com código 1, e a tela seguinte disse `POR DETERMINAR` — as duas concordando, que é o que o `;` teria tornado contraditório. §5.5 ganha a **segunda** linha com original. **P-6 continua aberta**, e a distinção é o ponto: ela pergunta pelo `ocs-sr`, e quem falhou aqui foi o `lsblk`. A falha também expôs um teste que aceitava mais do que devia — o das colunas passava com uma coluna a mais, e a mutação atravessou a suíte
 Revisão anterior: 24/08/2026, **etapa E12, marco cumprido** — `arca sondar` armou às 14:56:55, a máquina bootou **pela entrada de firmware que o `arca prepare` criou** num dispositivo sem imagem nenhuma, o `lsblk` rodou sozinho e ela desligou; a colheita saiu `concluida` com `ARCA_PROBE=OK`. **P-26 fecha inteira, as duas metades de uma vez** — a entrada estava fora da ordem permanente, então o boot único era o único caminho possível. §8 ganha o nono comando; §9.7 nasce com **SD-1 a SD-6**; §10.2.5 nasce com a quarta receita; §4.5 ganha a **segunda fonte** do oráculo, e o custo que ele cobrava — o primeiro backup pelo menu do Clonezilla — deixou de existir; §10.2.2 ganha uma **terceira procedência**, a *reconstrução*, para o que tem original do resultado e não da linha de comando ([ADR-0019](../docs/adr/0019-a-sondagem-e-a-quarta-operacao.md)). **E a medição que nenhuma etapa tinha**: o boot do Clonezilla isolado custa **1 min 40 s** nesta máquina, do reinício ao desligamento. §11 ganha três armadilhas, e duas delas o marco imprimiu na tela com a suíte verde — uma frase fixa afirmando a fonte errada do nome do disco, e a data da sondagem com o dono do relógio trocado na própria doc
 Revisão anterior: 23/08/2026, **etapa E10, marco cumprido** — o `arca prepare` particionou um SSD de 447 GB, instalou o Clonezilla, criou a entrada de boot e a tirou da ordem permanente, **sem um único reinício**: é o primeiro comando destrutivo do ARCA que não custa um. §7.1 ganha a tela real e §7.2 nasce com o pacote, a versão e o SHA256 de **duas fontes**; §8 perde o `--destino` e ganha o `--dispositivo` obrigatório; **C-4 ganha a outra metade** — criar entrada de firmware deixou de ser código sem original, e a entrada `ARCA` desta máquina era a cópia do `{bootmgr}` que a explicava desde sempre ([ADR-0017](../docs/adr/0017-a-entrada-de-firmware-nasce-de-uma-copia-do-bootmgr.md)); **C-5 ganha a segunda aplicação, e ela nasceu de um achado** — `bcdedit /copy` põe a entrada nova na ordem permanente **sozinho**; §11 ganha cinco armadilhas, entre elas duas ferramentas com o mesmo nome respondendo por perguntas diferentes; a **dívida do ADR-0015 foi paga**, e R-7 passou de `>=` para `==` no código. E o `grub.cfg` do zip respondeu de onde veio o dispositivo desta mesa: **seis segundos** de carimbo separam o ISO do zip da mesma build ([ADR-0018](../docs/adr/0018-o-pacote-e-o-zip-e-o-prepare-desarma-o-que-instala.md))
@@ -482,7 +483,7 @@ mostram `Desarmando ... ok` sem dizer o que é desarmar. Definido na etapa E4:
 > `{fwbootmgr}` **sem** `bootsequence`.
 
 Um dispositivo inerte boota no menu normal do Clonezilla e fica esperando
-alguém. Um dispositivo armado executa a receita e desliga sozinho.
+alguém. Um dispositivo armado executa a receita e, no fim, desliga sozinho (o backup) ou reinicia de volta ao Windows (a restauração, a verificação e a sondagem; [ADR-0032](../docs/adr/0032-a-receita-volta-ao-windows-menos-no-backup.md)).
 
 **Desarmar é levar o dispositivo a esse estado**, incondicionalmente e sem
 consultar estado nenhum (C-1). O estado inerte não é uma cópia guardada em
@@ -558,7 +559,7 @@ existe para não precisar.
 
 **A etapa E12 dá uma segunda fonte para o mesmo arquivo.** `arca sondar` (§9.7)
 arma um boot único que roda `lsblk`, grava a saída no `ARCAVAULT` no mesmo
-formato e desliga — um reinício, nenhuma tela do Clonezilla. **O parser não
+formato e volta ao Windows sozinha — dois reinícios, nenhuma tela do Clonezilla. **O parser não
 muda**: `crate::blkdev` continua sendo o único lugar que lê aquele formato, e o
 arquivo leva o mesmo nome.
 
@@ -629,6 +630,8 @@ AO TERMINAR: remova o SSD antes de religar.
 
 Reiniciando...
 ```
+
+> **Desde 08/12/2026 (WPC-671) a primeira linha do aviso e a linha de C-9 saem diferentes**, e esta tela fica como rodou em 22/08: `O computador vai reiniciar agora.` e, no backup, `AO TERMINAR o computador desliga sozinho: remova o SSD antes de religar.` O backup continua desligando e o aviso de C-9 continua mandando remover o SSD; o que mudou é que a primeira linha deixou de dizer como a máquina termina, porque nas outras três operações ela reinicia.
 
 > **A ordem das três últimas linhas mudou na etapa E7, e a mudança é o
 > requisito.** A versão anterior mostrava o aviso de C-9 **antes** da
@@ -871,22 +874,35 @@ Digite o nome da imagem para confirmar: 2026-08-22_Apps
   Selo do job ..................... <16 digitos hexadecimais>
   Desfecho esperado em ............ E:\ARCA-LOGS\restauracao-2026-08-22_Apps\arca-fim.txt
 
-A maquina vai reiniciar agora e desligar sozinha ao terminar.
-AO TERMINAR: remova o SSD antes de religar.
+O computador vai reiniciar agora.
 
-  E REMOVER O SSD NAO E ZELO NESTA OPERACAO. O dispositivo esta em
-  PRIMEIRO na ordem permanente de boot: enquanto ele estiver conectado,
-  todo reinicio boota nele — sem boot unico nenhum. Entre o fim da
-  restauracao e o `arca resultado` o `grub.cfg` continua armado, e um
-  reinicio nessa janela RESTAURA DE NOVO, por cima do Windows que acabou
-  de voltar. Foram oito minutos no backup de 22/08.
-  O ARCA nao mexe na ordem permanente (C-5, ADR-0009): ele lê e avisa.
-  Remova o SSD ao desligar, religue, e so entao reconecte para
-  `arca resultado`.
+O QUE VOCE VAI VER, e nada disso e erro:
+  1. o menu do Clonezilla, com onze linhas, PARADO POR 30 SEGUNDOS.
+     Ele aparece sempre, e a entrada do ARCA ja esta escolhida.
+  2. a tela enchendo de texto enquanto o sistema carrega para a memoria.
+  3. so entao a operacao comeca — e ate ai nao ha nada a colher.
+
+NAO DESLIGUE NESSA ESPERA. Desligar antes do passo 3 deixa o job
+pendente sem desfecho nenhum, e o rastro disso e igual ao de uma
+receita que o Clonezilla recusou (C-12).
+
+AO TERMINAR o computador reinicia sozinho e volta ao Windows. Rode entao
+`arca resultado`.
+  Se em vez do Windows ele bootar de novo no Clonezilla, a receita ve que
+  este job ja rodou, nao faz nada e desliga. Ai remova o SSD, religue, e so
+  entao reconecte para `arca resultado`.
+
+  MAS NESTE COMPUTADOR O REINICIO DO FIM VAI BOOTAR NO DISPOSITIVO, e nao no
+  Windows: ele esta em PRIMEIRO na ordem permanente de boot, e com ele
+  conectado todo reinicio boota nele. Isso NAO RESTAURA DE NOVO: a receita
+  ve que este job ja rodou e desliga (S-7). Conte com o caminho do
+  Clonezilla acima.
+  O ARCA so devolve o Windows ao topo da ordem ao colher (C-13).
 
 Reiniciando...
 ```
 
+> **Até 08/12/2026 (WPC-671) esta tela mandava remover o SSD antes de religar**, em caixa alta, e dizia que um reinício na janela entre o fim da restauração e o `arca resultado` restauraria de novo — foram oito minutos no backup de 22/08. Isso deixou de ser verdade com a trava 1 de S-7 (WPC-675): um boot no dispositivo depois do job vê o selo no `arca-fim.txt`, não restaura e desliga. A restauração agora reinicia sozinha de volta ao Windows, e ninguém tem como remover o SSD antes de um reinício que a máquina faz. O parágrafo em caixa alta é o da ordem de boot lida do firmware (C-14), e nos quatro casos que ele cobre diz o mesmo: se o reinício do fim bootar no dispositivo, **não restaura de novo**.
 A escolha acontece **no Windows**, com a lista à vista. O Clonezilla executa sem perguntar nada.
 
 > **O `498,7 GB` desta tela era a sexta vez do mesmo número.** A linha
@@ -1434,7 +1450,7 @@ arca list                 # imagens no dispositivo conectado
 arca restore [<nome>]     # lista, confirma e reinicia para restaurar
 arca verify <nome>        # confere os MD5SUMS, sem reiniciar (~3,5 min em 39,7 GB)
                           #   --completo  arma boot unico para o ocs-chkimg (V-2)
-arca sondar               # arma boot unico que so roda `lsblk` e desliga (SD-1)
+arca sondar               # arma boot unico que so roda `lsblk` e volta ao Windows (SD-1)
                           #   e o que da ao §4.5 um oraculo sem exigir imagem
 arca status               # diagnostico: dispositivo, firmware, job pendente
 arca desarmar             # devolve o dispositivo ao estado inerte (§4.4)
@@ -1477,8 +1493,8 @@ arca desarmar             # devolve o dispositivo ao estado inerte (§4.4)
 > **`arca verify --completo` é o terceiro comando que arma**, e entrou na etapa
 > E11. Ele desarma primeiro (C-1), pede a confirmação digitada e reinicia, como
 > os outros dois — e pede a confirmação **mesmo não destruindo nada**, pelo
-> mesmo motivo que o `arca backup` a pede: a máquina vai reiniciar e desligar
-> sozinha, e quem digitou `--completo` sem ler está a um Enter de perder o que
+> mesmo motivo que o `arca backup` a pede: a máquina vai reiniciar, duas
+> vezes, e quem digitou `--completo` sem ler está a um Enter de perder o que
 > estiver aberto. Sem `--completo`, o comando só lê: não escreve, não arma, não
 > reinicia e **não desarma** — C-1 fala dos comandos que armam, e este não arma
 > (o mesmo raciocínio que o `arca resultado` já usava).
@@ -1545,7 +1561,7 @@ Todos exigem privilégio administrativo.
 | C-6 | **Recusar mídia removível como alvo de entrada de boot; orientar F12.** A recusa não se lê numa etiqueta do `bcdedit` — essas palavras não saem dele (§3.1). Verifica-se de dois jeitos: o **`MediaType` do WMI** dá o sinal antecipado, e a releitura de C-3 revela a rejeição como um `device` que não mudou. *(Etapa E6: o sinal antecipado era o `GetDriveType`, que classifica o SSD externo desta mesa como disco **fixo** e não distingue nada. O `MediaType` responde literalmente `External hard disk media` e `Removable Media` — são as palavras da §3.1, e é de lá que elas saem.)* *(Etapa E7: a **segunda** metade passa a existir. Ao armar, o ARCA escreve o `device` da entrada apontando para o `ARCABOOT` que está na mesa e relê; um `device` que não mudou é a rejeição silenciosa, e o armar para ali. Escreve **sempre**, mesmo quando o valor já está certo — é a releitura que responde, e pular a escrita no caso normal deixaria justamente o caminho normal sem exercício, que é o mesmo raciocínio de `desarme` sobre o `deletevalue`.)* |
 | C-7 | Repassar os argumentos ao relançar com elevação por UAC |
 | C-8 | Escapar aspas com **barra invertida**, não crase — quem reparte a linha é o parser do Windows |
-| C-9 | Avisar, antes de reiniciar, para remover o SSD ao terminar. **Depois de armado e antes do reinício** — é a última coisa que alguém lê antes de a tela apagar, e não há tela do outro lado (§5.2) |
+| C-9 | Avisar, antes de reiniciar, **o que acontece ao terminar** — e o que fazer. **Depois de armado e antes do reinício** — é a última coisa que alguém lê antes de a tela apagar, e não há tela do outro lado (§5.2). O aviso depende de a operação desligar ou reiniciar, e quem escolhe é a mesma pergunta que a receita faz, para que tela e receita não discordem. **Backup, que desliga:** remover o SSD antes de religar. **Restauração, verificação e sondagem, que reiniciam de volta ao Windows:** dizer isso, mandar rodar `arca resultado`, e dizer o que fazer se em vez do Windows o Clonezilla voltar — a receita vê que o job já rodou, não faz nada e desliga, e aí se remove o SSD, religa e só então reconecta (WPC-671, [ADR-0032](../docs/adr/0032-a-receita-volta-ao-windows-menos-no-backup.md)). Nenhum aviso manda remover o SSD antes de um reinício que a máquina faz sozinha, porque ninguém consegue |
 | C-10 | *(Etapa E9: as duas recusas que falam do **dispositivo** — esta e C-6 — passam a valer também para o `arca restore`, e antes da confirmação digitada. O `armar` pegaria a rejeição silenciosa de C-6 na releitura, mas depois de a pessoa ter digitado o nome de uma imagem que vai apagar um disco; e o dispositivo partido levaria o `estado.json` para o `ARCABOOT` de um dispositivo com o desfecho indo para o `ARCAVAULT` do outro.)* **Recusar mais de um dispositivo ARCA conectado.** Dois `ARCAVAULT` tornam o destino ambíguo, e é por LABEL que a receita resolve (S-3). Dois volumes de boot também, com rótulos iguais ou diferentes (`ARCABOOT` ou `ARCA-<texto>`, C-16), porque a receita e o estado do job são gravados neles. *(27/09/2026, C-16: a contagem do boot passa a ser pela forma, e não por um rótulo só. Quando algum volume de boot tem nome, a recusa lista a letra e o rótulo de cada um, e deixa de dizer que o rótulo se repete. Ver [ADR-0027](../docs/adr/0027-o-arcaboot-pode-levar-um-nome.md).)* **E recusar também o dispositivo partido**: os dois rótulos em discos físicos diferentes são dois dispositivos meio prontos, e não um — cada rótulo aparece uma vez, a contagem passa, e a receita iria para um enquanto as imagens estão no outro. *(A brecha do rótulo órfão ficou aberta da E1 à E5, com a letra impressa na tela como única defesa; a enumeração de discos da E6 a fecha.)* |
 | C-11 | **Gerar um selo ao armar**, gravá-lo no `estado.json` e embuti-lo na receita; aceitar como desfecho apenas o `arca-fim.txt` cujo selo case (§4.3) |
 | C-12 | **Ausência de desfecho é falha, nunca silêncio.** Havendo job pendente e nenhum `arca-fim.txt`, reportar as três causas possíveis: o firmware ignorou o boot único e voltou direto ao Windows, o boot não ocorreu, ou o Clonezilla abriu menu (§5.5). *(06/12/2026, WPC-661: a primeira causa ganhou nome próprio depois de dois dispositivos armados voltarem ao Windows com a releitura de C-6 limpa. A saída é um boot à mão pelo menu do firmware, e a linha `Desfecho:` só resume, porque também sai no `arca status`.)* *(Etapa E8: ausência de desfecho **encerra** o job, porque é um veredito. O que não encerra é o `arca-fim.txt` que está lá e não se deixou ler — "não consegui olhar" não é veredito, e encerrar ali perderia o selo. Ver [ADR-0008](../docs/adr/0008-colher-marca-o-estado-em-vez-de-apaga-lo.md).)* |
@@ -1576,7 +1592,7 @@ Todos exigem privilégio administrativo.
 | R-1 | Listar as imagens **no Windows**; a escolha acontece antes do reinício |
 | R-2 | Conferir o destino contra `disk`/`blkdev.list` da imagem |
 | R-3 | Exigir o nome da imagem digitado por extenso |
-| R-4 | Sempre `-e1 auto -e2 -batch -j2 -k0 -iefi -p true`, **nesta ordem**, sempre **sem** `-g auto`. `-e1` e `-e2` acertam a geometria CHS da partição de boot NTFS: inócuos no mesmo disco, e é o que faz a restauração funcionar em outro (R-7). Estavam na restauração validada e o requisito não os listava. `-p true` em vez do `-p poweroff` que rodou, porque com a máquina desligando dentro do `ocs-sr` o desfecho de R-5 nunca seria escrito |
+| R-4 | Sempre `-e1 auto -e2 -batch -j2 -k0 -iefi -p true`, **nesta ordem**, sempre **sem** `-g auto`. `-e1` e `-e2` acertam a geometria CHS da partição de boot NTFS: inócuos no mesmo disco, e é o que faz a restauração funcionar em outro (R-7). Estavam na restauração validada e o requisito não os listava. `-p true` em vez do `-p poweroff` que rodou, porque com a máquina desligando dentro do `ocs-sr` o desfecho de R-5 nunca seria escrito. Quem decide o fim é a receita, depois do miolo: a restauração **reinicia de volta ao Windows** (`reboot; exit`, S-7) |
 | R-5 | Receita com `if/then/else`: escrever `ARCA_RESTORE=OK` ou `ARCA_RESTORE=FALHOU`. Era código novo — as três receitas preservadas encadeiam com `;`. **A forma rodou em 22/08/2026 no backup**, tomando o ramo do sucesso; para a restauração continua sem original, e o ramo de falha depende de P-6 |
 | R-6 | Ler esse arquivo na volta e **conferir o selo antes de acreditar nele** (C-11). O job fantasma que isto previne é **risco herdado**, e não corrente: §4.1 eliminou a causa ao tirar o ARCA do `C:`, e só imagens feitas antes disso carregam estado dentro de si. O selo cobre de qualquer forma, e é o mesmo mecanismo dos outros três casos (§4.3) |
 | R-7 | **O único destino válido é o disco de origem**, e a medição prova **identidade**, não capacidade: os setores que a GPT de dentro da imagem registra têm de bater **exatamente** com os que o `MSFT_Disk` responde para o disco na mesa. Não batendo — para mais ou para menos —, recusa. *(Revisado em 23/08/2026, [ADR-0015](../docs/adr/0015-a-restauracao-so-restaura-no-disco-de-origem.md): destino divergente deixou de existir por decisão de escopo, e com ele o `--destino <indice>`. Igualdade exata é mais difícil de satisfazer por acidente do que `≥`, então a defesa endureceu sem custar código. Havendo dois discos do mesmo modelo, o ARCA **recusa e para** em vez de pedir que alguém aponte: uma dúvida do ARCA não vira afirmação do usuário sobre a qual não há como conferir nada — é o mesmo raciocínio da E7 ao não pedir o nome do disco do Linux.)* **Texto anterior:** ~~destino diferente do disco de origem é permitido, e nomeado por `--destino <indice>` — o índice do Windows, que o ARCA traduz para o nome do Linux pelo `blkdev.list` (§4.5) e que nunca chega à receita. Recusar sempre que o destino for menor que a origem.~~ *(Etapa E9: ~~`-k0` copia a tabela inteira e, num disco menor, corrompe em vez de falhar~~ — **a premissa estava errada, e P-17 é isso**. O help do `ocs-sr` desta versão diz que o Clonezilla **confere o tamanho do destino por padrão e desiste** se for menor; `-icds` é quem desligaria a conferência, e a receita não o usa. A recusa do ARCA fica, e a razão passa a ser **onde** ela acontece: a do Clonezilla custa um reinício de uma operação destrutiva, e a do ARCA custa zero. A comparação sai em **setores**, com o destino medido pelo `MSFT_Disk` e a origem lida do `<disco>-gpt.sgdisk` de dentro da imagem — as duas na mesma régua. Setor lógico diferente entre origem e destino é recusa, e não conversão. Ver [ADR-0010](../docs/adr/0010-r7-recusa-por-medicao-e-a-regua-e-o-msft-disk.md).)* ~~Em disco novo, `-iefi` não encontra entrada correspondente e o `bcdboot` volta a ser necessário — ao contrário do que §3.4 mediu no disco original.~~ *(Etapa E10, 23/08/2026: **a dívida do ADR-0015 foi paga no código**, e esta última frase saiu junto com o caso que ela descrevia — em disco novo não há restauração. O `--destino` saiu do `cli.rs`, `escolher_o_destino` deixou de aceitar um índice, `DestinoAmbiguo` virou **recusa terminal** com mensagem que manda desconectar o disco a mais em vez de apontar um, a comparação passou de `>=` para `==`, e a tela do §6.1 trocou a linha `Cabe (R-7)` pela de identidade. **A recusa R-8 ficou, e ficou testável**: com o filtro por modelo excluindo o dispositivo, ela deixou de ser alcançável pelo caminho normal, e o julgamento do candidato saiu para função própria para que a segunda barreira continue exercitada — o ADR-0015 previa que ela viraria redundante e disse por que fica.)* |
@@ -1593,7 +1609,7 @@ Todos exigem privilégio administrativo.
 | S-4 | Veredito e desfecho sempre gravados em arquivo, nunca só em tela — o `arca-check.log` e o `arca-fim.txt`, ambos escritos pela receita. **Rodou em 22/08/2026**, e os dois originais estão em `recursos/capturas/`: o `arca-fim.txt` com selo, desfecho e `ARCA_FIM`, e o `arca-check.log` terminando em `ARCA_VEREDITO=APROVADA` |
 | S-5 | Falha parcial é tratada como falha total. *(Etapa E8: o desfecho e o veredito saem em **duas linhas** da §5.4, e nenhuma esconde a outra. Um `ARCA_BACKUP=OK` com imagem reprovada, sem veredito, resíduo, ou sem pasta nenhuma — os quatro são falha, e o comando sai com código diferente de zero depois de imprimir a tela inteira.)* |
 | S-6 | **Nunca comparar uma data escrita pelo Windows com outra escrita pelo Linux.** O que liga um job ao seu desfecho é o selo (C-11), nunca o tempo |
-| S-7 | **A receita só roda uma vez, e só no computador que a armou** (WPC-675). Antes do miolo, ela procura o próprio selo no `arca-fim.txt` e não roda se ele já está lá (trava 1); depois, lê o número da placa-mãe com o `dmidecode`, grava em `arca-placa.txt` e não roda se ele não é o do computador que armou (trava 2), escrevendo `ARCA_COMPUTADOR=OUTRO`. Recusando, não lê nem grava disco nenhum: mostra uma linha na tela e desliga. O desfecho recusado é colhido como os outros, e o job fica gasto. Ver o ADR-0031 |
+| S-7 | **A receita só roda uma vez, e só no computador que a armou** (WPC-675). Antes do miolo, ela procura o próprio selo no `arca-fim.txt` e não roda se ele já está lá (trava 1); depois, lê o número da placa-mãe com o `dmidecode`, grava em `arca-placa.txt` e não roda se ele não é o do computador que armou (trava 2), escrevendo `ARCA_COMPUTADOR=OUTRO`. Recusando, não lê nem grava disco nenhum: mostra uma linha na tela e **desliga**, nas quatro receitas — uma recusa que reiniciasse, num firmware que insiste no dispositivo, bootaria de novo, recusaria de novo e reiniciaria para sempre. O desfecho recusado é colhido como os outros, e o job fica gasto. **Depois do miolo** (WPC-671, 08/12/2026), a restauração, a verificação e a sondagem escrevem `ARCA_FIM`, esperam 20 s e **reiniciam de volta ao Windows**: o miolo é seguido de `; echo ARCA_FIM >> arca-fim.txt; sleep 20; reboot; exit`. O `exit` é necessário porque o `reboot`, como o `poweroff`, não interrompe o shell, e sem ele o `bash` cairia no `ARCA_FIM` comum e no `poweroff` do fim. O **backup** não muda um byte e continua desligando. A receita **não desarma** o `grub.cfg` antes de reiniciar — foi proposto e descartado: a trava 1, provada em hardware (WPC-676), já faz um boot no dispositivo depois do job recusar e desligar, e C-1 (só o Windows desarma) fica como está. O `reboot` ainda não rodou em hardware: espera a conferência final do projeto. Ver o ADR-0031 e o [ADR-0032](../docs/adr/0032-a-receita-volta-ao-windows-menos-no-backup.md) |
 
 ### 9.5 — Consulta e verificação
 
@@ -1603,7 +1619,7 @@ Todos exigem privilégio administrativo.
 | L-2 | Pasta sem `MD5SUMS` aparece como **resíduo**, não como imagem, e nunca é oferecida para restaurar |
 | L-3 | A descrição de uma pasta é um `arca-descricao.txt` **dentro dela**, escrito pelo usuário e nunca pelo ARCA. Ausência do arquivo é ausência de descrição, jamais erro; ela aparece só no `arca list`, e nada julga por ela. *(27/08/2026. Um arquivo por pasta, e não um índice: L-1 proíbe o catálogo porque um índice central afirma coisas sobre pastas que ninguém olhou e envelhece sozinho na primeira renomeada à mão — dentro da pasta, a descrição anda junto da imagem, como o `arca-check.log`. Não entra em receita nenhuma, então C-2 não a alcança e acento é livre; o nome da imagem continua sob B-2. O `MD5SUMS` não a lista, então ela entra na contagem de arquivos fora do `MD5SUMS`, que nunca é falha.)* |
 | V-1 | `arca verify <nome>` confere os `MD5SUMS` no Windows, **sem reiniciar**. Pega corrupção de mídia e cópia truncada. *(Etapa E11: o requisito dizia **"em segundos"**, e isso era uma afirmação sobre 39,7 GB que ninguém tinha medido. Medido em 23/08/2026: **202,6 s** — 3 min 23 s, a 200,5 MB/s —, e o comando confirmou com 199,4 s e 202,8 s. O que a tela diz agora não é outro número fixo: ela **estima pelo tamanho real**, com a taxa medida, e diz de onde o número veio. Ver [ADR-0016](../docs/adr/0016-a-verificacao-armada-e-a-terceira-operacao.md).)* |
-| V-2 | `arca verify <nome> --completo` arma boot único que só roda `ocs-chkimg`. É outra força de verificação: **não substitui B-9**, que continua obrigatória em todo backup. *(Etapa E11: as duas respondem perguntas **diferentes**, e é isso que faz as duas existirem — V-1 pergunta "os bytes são os que o Clonezilla gravou?" e V-2 pergunta "esta imagem é restaurável?". Um `.zst` intacto byte a byte que carregue dentro de si um NTFS inconsistente **passa em V-1 e reprova em V-2**. Medido: V-1 leva 3 min 23 s e zero reinícios; V-2 levou 5 min 12 s em 22/08 e custa um reinício — e o que separa as duas na prática é o reinício, não os dois minutos.)* |
+| V-2 | `arca verify <nome> --completo` arma boot único que só roda `ocs-chkimg` e **volta ao Windows** ao terminar (WPC-671; antes, desligava). É outra força de verificação: **não substitui B-9**, que continua obrigatória em todo backup. *(Etapa E11: as duas respondem perguntas **diferentes**, e é isso que faz as duas existirem — V-1 pergunta "os bytes são os que o Clonezilla gravou?" e V-2 pergunta "esta imagem é restaurável?". Um `.zst` intacto byte a byte que carregue dentro de si um NTFS inconsistente **passa em V-1 e reprova em V-2**. Medido: V-1 leva 3 min 23 s e zero reinícios; V-2 levou 5 min 12 s em 22/08 e custa um reinício, hoje dois, porque a máquina volta ao Windows sozinha — e o que separa as duas na prática é o reinício, não os dois minutos.)* |
 
 #### A tela de V-1, e ela é execução real
 
@@ -1697,7 +1713,7 @@ não tem imagem — logo `arca backup` recusa, e `arca restore` e `arca verify
 
 | ID | Requisito |
 |---|---|
-| SD-1 | **`arca sondar` arma um boot único que não faz backup nem restauração**: a receita roda `lsblk`, grava a saída no `ARCAVAULT` e desliga. Ela **não chama programa nenhum do Clonezilla** — sem `ocs-sr` não há `savedisk` nem `restoredisk`, e sem `ocs-chkimg` não há escrita dentro de pasta de imagem —, e **nada é escrito fora do `ARCAVAULT`**. É a única operação deste projeto cujo pior caso não envolve gravação: o pior é a máquina parar num menu (§3.2, §4.4) |
+| SD-1 | **`arca sondar` arma um boot único que não faz backup nem restauração**: a receita roda `lsblk`, grava a saída no `ARCAVAULT` e **volta ao Windows** (WPC-671; antes, desligava). Ela **não chama programa nenhum do Clonezilla** — sem `ocs-sr` não há `savedisk` nem `restoredisk`, e sem `ocs-chkimg` não há escrita dentro de pasta de imagem —, e **nada é escrito fora do `ARCAVAULT`**. É a única operação deste projeto cujo pior caso não envolve gravação: o pior é a máquina parar num menu (§3.2, §4.4) |
 | SD-2 | **A saída sai no formato que o §4.5 já sabe ler**, e pelo **mesmo parser**: `crate::blkdev` continua sendo o único lugar do ARCA que lê aquele formato, e o arquivo leva o mesmo nome — `blkdev.list`. As colunas são **reconstruídas** a partir do cabeçalho capturado (`KNAME NAME SIZE TYPE FSTYPE MOUNTPOINT MODEL`), e não transcritas de linha de comando nenhuma: a que produziu aqueles arquivos mora nos scripts do Clonezilla, dentro do `filesystem.squashfs`. O código diz que é reconstrução, e o `--dry-run` diz na tela |
 | SD-3 | **O `lsblk` roda dentro de um `if`** (R-5), escrevendo `ARCA_PROBE=OK` ou `ARCA_PROBE=FALHOU`. Encadear com `;` — a forma proposta na mesa — escreveria `OK` sobre um `lsblk` que falhou, e a contradição apareceria na mesma sessão: o `arca resultado` diria que a sondagem concluiu, e a tela seguinte diria `Disco de origem … POR DETERMINAR`. **E o `2>&1` aponta para o próprio `blkdev.list`**: uma flag recusada deixa a mensagem do `lsblk` no dispositivo em vez de sumir com o `poweroff`, o que é o que torna a reconstrução de SD-2 aceitável — o modo de falha custa um reinício e diz o que consertar |
 | SD-4 | **A sondagem grava na pasta do computador** — `ARCA-LOGS\sondagem-<número da placa-mãe>\`, com o `arca-fim.txt`, o `blkdev.list` e o nome do computador (`computador.txt`) juntos —, e a sondagem anterior **daquele computador** é **substituída**; a dos outros fica. Até a WPC-663 a pasta era fixa, e a sondagem de um computador apagava a de outro (ADR-0030). O oráculo só lê a sondagem do computador em que roda, e a placa sem número único é recusada antes da confirmação. Ela não nomeia imagem, então o `nome` do `Pedido` e do `estado.json` é ausente, com a **string vazia** como sentinela (o mesmo argumento do `disco` da E11: `Nome::novo("")` recusa desde a E1). Substituir é o certo aqui, e a diferença é o que se perde: entre backup e restauração perdia-se o desfecho de **outro job**; aqui perde-se a **medição anterior da mesma pergunta**, e a mais recente é a que vale |
@@ -1741,7 +1757,7 @@ não tem imagem — logo `arca backup` recusa, e `arca restore` e `arca verify
 ### 10.1 — Receita de backup
 
 Gerada por `src/receita.rs`, para `NOME=2026-08-22_Apps`, `DISCO=nvme0n1` e um
-selo de exemplo:
+selo de exemplo. **Este bloco é a forma de antes das travas de S-7** (WPC-675): a de hoje as tem em volta do miolo, e está em `cargo run --example receita_ao_lado_da_que_rodou`. O que o bloco diz do fim continua valendo: **o backup é a única receita que termina em `poweroff`** depois do miolo, e fica assim de propósito ([ADR-0030](../docs/adr/0030-um-dispositivo-serve-a-varios-computadores.md), [ADR-0032](../docs/adr/0032-a-receita-volta-ao-windows-menos-no-backup.md)): quem arma o backup da noite vai embora, e o SSD sai antes de religar.
 
 ```text
 mkdir -p /home/partimag/ARCA-LOGS/backup-2026-08-22_Apps;
@@ -1770,17 +1786,34 @@ e escrevê-lo tira o veredito da dependência de interpretar frases em inglês d
 
 ### 10.2 — Receita de restauração
 
+Gerada por `src/receita.rs` (`cargo run --example receita_ao_lado_da_que_rodou`), para `ARCA-TESTE-02`, `nvme0n1` e um selo de exemplo. É **uma linha só**, quebrada aqui a cada `;` para leitura, e **a forma de hoje**, com as duas travas de S-7 e o reinício de volta ao Windows depois do miolo (WPC-671, 08/12/2026, [ADR-0032](../docs/adr/0032-a-receita-volta-ao-windows-menos-no-backup.md)):
+
 ```text
-mkdir -p /home/partimag/ARCA-LOGS/restauracao-2026-08-22_Apps;
-echo ARCA_SELO=7e02b4d1af963c85 > /home/partimag/ARCA-LOGS/restauracao-2026-08-22_Apps/arca-fim.txt;
-if ocs-sr -e1 auto -e2 -batch -j2 -k0 -iefi -p true restoredisk 2026-08-22_Apps nvme0n1 > /home/partimag/ARCA-LOGS/restauracao-2026-08-22_Apps/arca-restore.log 2>&1;
-  then echo ARCA_RESTORE=OK >> /home/partimag/ARCA-LOGS/restauracao-2026-08-22_Apps/arca-fim.txt;
-  else echo ARCA_RESTORE=FALHOU >> /home/partimag/ARCA-LOGS/restauracao-2026-08-22_Apps/arca-fim.txt;
+mkdir -p /home/partimag/ARCA-LOGS/restauracao-ARCA-TESTE-02;
+cd /home/partimag/ARCA-LOGS/restauracao-ARCA-TESTE-02;
+if grep -qs a3f1c9e07b2d4856 arca-fim.txt;
+then echo ARCA: este job ja rodou e nada foi feito agora. Rode arca resultado no Windows.;
+else echo ARCA_SELO=a3f1c9e07b2d4856 > arca-fim.txt;
+dmidecode -s system-uuid > arca-placa.txt 2>&1;
+if grep -qi 4C4C4544-0042-3510-8052-B4C04F4D3732 arca-placa.txt;
+then if ocs-sr -e1 auto -e2 -batch -j2 -k0 -iefi -p true restoredisk ARCA-TESTE-02 nvme0n1 > /home/partimag/ARCA-LOGS/restauracao-ARCA-TESTE-02/arca-restore.log 2>&1;
+then echo ARCA_RESTORE=OK >> /home/partimag/ARCA-LOGS/restauracao-ARCA-TESTE-02/arca-fim.txt;
+else echo ARCA_RESTORE=FALHOU >> /home/partimag/ARCA-LOGS/restauracao-ARCA-TESTE-02/arca-fim.txt;
 fi;
-echo ARCA_FIM >> /home/partimag/ARCA-LOGS/restauracao-2026-08-22_Apps/arca-fim.txt;
+echo ARCA_FIM >> arca-fim.txt;
+sleep 20;
+reboot;
+exit;
+else echo ARCA_COMPUTADOR=OUTRO >> arca-fim.txt;
+echo ARCA: este job foi armado noutro computador e nada foi feito neste.;
+fi;
+echo ARCA_FIM >> arca-fim.txt;
+fi;
 sleep 20;
 poweroff
 ```
+
+**O fim da restauração mudou em 08/12/2026 (WPC-671):** depois do miolo vêm `echo ARCA_FIM >> arca-fim.txt; sleep 20; reboot; exit`, e a máquina volta ao Windows sozinha. O `exit` fica porque o `reboot` não interrompe o shell: sem ele o `bash` cairia no `ARCA_FIM` comum e no `poweroff`. As duas recusas de S-7 continuam caindo nesse `poweroff` final — uma recusa que reiniciasse, num firmware que insiste no dispositivo, entraria num laço. A receita continua escrevendo só no `ARCAVAULT` e **não desarma** o `grub.cfg` (C-1): a trava 1 já faz um boot no dispositivo depois do job recusar e desligar. O `reboot` **ainda não rodou em hardware**, e espera a conferência final do projeto num outro HD ([ADR-0032](../docs/adr/0032-a-receita-volta-ao-windows-menos-no-backup.md)). A verificação (§10.2.4) e a sondagem (§10.2.5) terminam do mesmo jeito.
 
 O `LOG` mora no `ARCAVAULT`, que a restauração não toca — a imagem substitui o `nvme0n1`, e o desfecho sobrevive num disco que não estava no caminho. Sem verificação: B-9 é do backup, e aqui não há imagem nova para conferir.
 
@@ -1789,18 +1822,32 @@ O `LOG` mora no `ARCAVAULT`, que a restauração não toca — a imagem substitu
 ### 10.2.4 — Receita de verificação
 
 Acrescentada na etapa E11, e é a menor das três. Gerada por `src/receita.rs`
-para `NOME=2026-08-22_Apps` e um selo de exemplo:
+para `ARCA-TESTE-02` e um selo de exemplo, na forma de hoje (S-7, e o reinício
+de volta ao Windows da WPC-671), quebrada a cada `;` para leitura:
 
 ```text
-mkdir -p /home/partimag/ARCA-LOGS/verificacao-2026-08-22_Apps;
-echo ARCA_SELO=a3f1c9e07b2d4856 > /home/partimag/ARCA-LOGS/verificacao-2026-08-22_Apps/arca-fim.txt;
-if ocs-chkimg -b -or /home/partimag 2026-08-22_Apps >> /home/partimag/2026-08-22_Apps/arca-check.log 2>&1;
-  then echo ARCA_VEREDITO=APROVADA >> /home/partimag/2026-08-22_Apps/arca-check.log;
-    echo ARCA_VERIFY=OK >> /home/partimag/ARCA-LOGS/verificacao-2026-08-22_Apps/arca-fim.txt;
-  else echo ARCA_VEREDITO=REPROVADA >> /home/partimag/2026-08-22_Apps/arca-check.log;
-    echo ARCA_VERIFY=FALHOU >> /home/partimag/ARCA-LOGS/verificacao-2026-08-22_Apps/arca-fim.txt;
+mkdir -p /home/partimag/ARCA-LOGS/verificacao-ARCA-TESTE-02;
+cd /home/partimag/ARCA-LOGS/verificacao-ARCA-TESTE-02;
+if grep -qs a3f1c9e07b2d4856 arca-fim.txt;
+then echo ARCA: este job ja rodou e nada foi feito agora. Rode arca resultado no Windows.;
+else echo ARCA_SELO=a3f1c9e07b2d4856 > arca-fim.txt;
+dmidecode -s system-uuid > arca-placa.txt 2>&1;
+if grep -qi 4C4C4544-0042-3510-8052-B4C04F4D3732 arca-placa.txt;
+then if ocs-chkimg -b -or /home/partimag ARCA-TESTE-02 >> /home/partimag/ARCA-TESTE-02/arca-check.log 2>&1;
+then echo ARCA_VEREDITO=APROVADA >> /home/partimag/ARCA-TESTE-02/arca-check.log;
+echo ARCA_VERIFY=OK >> /home/partimag/ARCA-LOGS/verificacao-ARCA-TESTE-02/arca-fim.txt;
+else echo ARCA_VEREDITO=REPROVADA >> /home/partimag/ARCA-TESTE-02/arca-check.log;
+echo ARCA_VERIFY=FALHOU >> /home/partimag/ARCA-LOGS/verificacao-ARCA-TESTE-02/arca-fim.txt;
 fi;
-echo ARCA_FIM >> /home/partimag/ARCA-LOGS/verificacao-2026-08-22_Apps/arca-fim.txt;
+echo ARCA_FIM >> arca-fim.txt;
+sleep 20;
+reboot;
+exit;
+else echo ARCA_COMPUTADOR=OUTRO >> arca-fim.txt;
+echo ARCA: este job foi armado noutro computador e nada foi feito neste.;
+fi;
+echo ARCA_FIM >> arca-fim.txt;
+fi;
 sleep 20;
 poweroff
 ```
@@ -1846,16 +1893,31 @@ que escreve o `ARCA_VEREDITO=` rodou em 22/08/2026.
 ### 10.2.5 — Receita de sondagem
 
 Acrescentada na etapa E12, e é a menor das quatro. Gerada por `src/receita.rs`
-com um selo de exemplo:
+com um selo de exemplo, na forma de hoje: a pasta do log leva o número da placa
+(SD-4), há as duas travas de S-7, e depois do miolo a máquina volta ao Windows.
+Quebrada a cada `;` para leitura:
 
 ```text
-mkdir -p /home/partimag/ARCA-LOGS/sondagem;
-echo ARCA_SELO=a3f1c9e07b2d4856 > /home/partimag/ARCA-LOGS/sondagem/arca-fim.txt;
-if lsblk -i -o KNAME,NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL > /home/partimag/ARCA-LOGS/sondagem/blkdev.list 2>&1;
-  then echo ARCA_PROBE=OK >> /home/partimag/ARCA-LOGS/sondagem/arca-fim.txt;
-  else echo ARCA_PROBE=FALHOU >> /home/partimag/ARCA-LOGS/sondagem/arca-fim.txt;
+mkdir -p /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732;
+cd /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732;
+if grep -qs a3f1c9e07b2d4856 arca-fim.txt;
+then echo ARCA: este job ja rodou e nada foi feito agora. Rode arca resultado no Windows.;
+else echo ARCA_SELO=a3f1c9e07b2d4856 > arca-fim.txt;
+dmidecode -s system-uuid > arca-placa.txt 2>&1;
+if grep -qi 4C4C4544-0042-3510-8052-B4C04F4D3732 arca-placa.txt;
+then if lsblk -i -o KNAME,NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL > /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/blkdev.list 2>&1;
+then echo ARCA_PROBE=OK >> /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt;
+else echo ARCA_PROBE=FALHOU >> /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt;
 fi;
-echo ARCA_FIM >> /home/partimag/ARCA-LOGS/sondagem/arca-fim.txt;
+echo ARCA_FIM >> arca-fim.txt;
+sleep 20;
+reboot;
+exit;
+else echo ARCA_COMPUTADOR=OUTRO >> arca-fim.txt;
+echo ARCA: este job foi armado noutro computador e nada foi feito neste.;
+fi;
+echo ARCA_FIM >> arca-fim.txt;
+fi;
 sleep 20;
 poweroff
 ```
@@ -1935,7 +1997,7 @@ O nome da imagem aparece dez vezes na receita de backup, e cada caractere a mais
 
 A recusa acontece nos dois pontos: B-2 limita o nome a 48 caracteres, e a montagem da receita confere os cinco parâmetros que gera contra os 1536 — porque o limite do nome é uma estimativa e o tamanho da linha é o fato.
 
-**Em 08/12/2026 as travas de S-7 mudaram esta conta** (WPC-675, ADR-0031). Na forma proposta, com o caminho inteiro do `arca-fim.txt` em cada trava, a receita de backup com o nome de 48 passava de 1271 para 1993 caracteres. A receita passou a entrar na pasta do log com `cd` e a citar os arquivos das travas pelo nome, o que a trouxe para 1582, ainda acima do orçamento. O usuário escolheu baixar o limite de B-2 para **40** em vez de encurtar as frases que a receita mostra na tela; com 40, os cinco parâmetros do backup ocupam 1510. O nome aparece nove vezes na receita de hoje, e não mais dez.
+**Em 08/12/2026 as travas de S-7 mudaram esta conta** (WPC-675, ADR-0031). Na forma proposta, com o caminho inteiro do `arca-fim.txt` em cada trava, a receita de backup com o nome de 48 passava de 1271 para 1993 caracteres. A receita passou a entrar na pasta do log com `cd` e a citar os arquivos das travas pelo nome, o que a trouxe para 1582, ainda acima do orçamento. O usuário escolheu baixar o limite de B-2 para **40** em vez de encurtar as frases que a receita mostra na tela; com 40, os cinco parâmetros do backup ocupam 1510. O nome aparece nove vezes na receita de hoje, e não mais dez. **O pior caso de B-2 (nome de 40) nas três receitas que levam nome**, medido por `cargo run --example orcamento_da_linha_do_kernel` depois do `reboot; exit` da WPC-671: backup 1510, restauração 1304 e verificação 1450 dos 1536 — a restauração e a verificação ganharam o `reboot; exit` e continuam dentro.
 
 #### O orçamento medido contra a linha que rodou
 
@@ -2083,10 +2145,10 @@ Cada uma custou uma execução real para aparecer.
 | Job fantasma | Imagem feita quando o ARCA ainda morava no `C:` carrega dentro de si um `estado.json` pendente apontando para si mesma. §4.1 elimina a causa daqui para frente; imagens antigas continuam trazendo o problema de volta | C-11 |
 | ARCA dentro da imagem | Restaurar devolve versões antigas com defeitos já corrigidos | §4.1 |
 | Pasta sem `MD5SUMS` | Resíduo de backup interrompido; recusar só imagem válida empurra o usuário a regravar por cima dos fragmentos | B-3 |
-| Boot no removível após `poweroff` | Não reproduzido, causa não determinada | C-9 |
+| Boot no removível após `poweroff` | Não reproduzido, causa não determinada. Hoje só o **backup** termina em `poweroff`; nas outras três a máquina reinicia, e se o firmware bootar o dispositivo a trava 1 de S-7 recusa e desliga | C-9 |
 | `set default="0"` no `grub.cfg` | Aponta por **posição**, e o `menuentry` do ARCA entra antes do `live-default`: inserir o bloco arma sozinho, sem ninguém tocar no `set default`. Um dispositivo assim não está inerte, está parecendo inerte | Desarmar devolve o `set default` para `live-default` qualquer que seja o valor que encontrou (§4.4, ADR-0005) |
 | `bcdedit /deletevalue` chamando de erro não ter o que apagar | Apagar um `bootsequence` que não existe sai com código 1 sem mudar nada. Um desarmar que propagasse isso falharia justamente no caso normal, e a idempotência de C-1 nunca passaria | Descartar o que o `bcdedit` responde e conferir com `/enum` (C-3) |
-| **A ordem permanente com o dispositivo à frente** | A máquina boota no dispositivo **sem** boot único nenhum. Com o dispositivo inerte isso para no menu do Clonezilla; **com uma receita armada, ela roda** — e a janela em que o `grub.cfg` fica armado vai do fim da receita ao `arca resultado`, oito minutos em 22/08. E não é preciso ninguém para chegar nesse estado: o ciclo de boot põe a entrada de volta na ordem (ADR-0009) | **C-13**, desde 23/08/2026: ao colher, o `{bootmgr}` volta ao topo, e a partir dali toda religada sobe o Windows. `arca status` continua **avisando** e não consertando — é diagnóstico, e um comando de consulta que escreve na NVRAM seria outra coisa. `tests/e7_armar_o_dispositivo.rs` cobra a invariante que sobra: em primeiro na ordem, o dispositivo tem de estar inerte. E a defesa da **janela** continua sendo C-9 — remover o SSD antes de religar —, porque o conserto só acontece na colheita, que vem depois ([ADR-0013](../docs/adr/0013-colher-devolve-o-bootmgr-ao-topo-da-ordem.md)) |
+| **A ordem permanente com o dispositivo à frente** | A máquina boota no dispositivo **sem** boot único nenhum. Com o dispositivo inerte isso para no menu do Clonezilla; **com uma receita armada, ela roda** — e a janela em que o `grub.cfg` fica armado vai do fim da receita ao `arca resultado`, oito minutos em 22/08. *(Desde a WPC-675 a janela deixou de ser destrutiva: um boot nela vê o selo, não roda e desliga — trava 1 de S-7.)* E não é preciso ninguém para chegar nesse estado: o ciclo de boot põe a entrada de volta na ordem (ADR-0009) | **C-13**, desde 23/08/2026: ao colher, o `{bootmgr}` volta ao topo, e a partir dali toda religada sobe o Windows. `arca status` continua **avisando** e não consertando — é diagnóstico, e um comando de consulta que escreve na NVRAM seria outra coisa. `tests/e7_armar_o_dispositivo.rs` cobra a invariante que sobra: em primeiro na ordem, o dispositivo tem de estar inerte. E a defesa da **janela** continua sendo C-9, porque o conserto só acontece na colheita, que vem depois: no backup, que desliga, ele manda remover o SSD antes de religar; na restauração, na verificação e na sondagem, que reiniciam sozinhas, não há SSD a remover antes, e o que protege é a trava 1 de S-7 — o Clonezilla que voltar não faz nada e desliga ([ADR-0013](../docs/adr/0013-colher-devolve-o-bootmgr-ao-topo-da-ordem.md)) |
 | Ler duas ferramentas em momentos diferentes e chamar a diferença de discordância | O `bcdedit` de 22/08 e o `efibootmgr` de 20/08 dizem coisas diferentes sobre a ordem de boot, e as duas estão certas: a ordem mudou no meio. Datar cada captura desfaz a contradição inteira. **Em 22/08 aconteceu com a mesma ferramenta**, duas leituras separadas por trinta e seis minutos | A tabela do §3.1 traz a data — e agora a hora — de cada leitura, e `recursos/capturas/PROVENIENCIA.md` diz de onde cada arquivo veio |
 | **Datar a captura e não saber de que operação ela é** | Duas leituras de NVRAM de 21/08 estavam na tabela do §3.1 como uma linha só, explicando o backup daquele dia. Uma é do backup e a outra é da **restauração**, uma hora e meia depois, com um boot no Windows no meio — e elas discordam sobre a ordem de boot justamente por isso. O que as juntou foi o nome da pasta, que a E3 escolheu por outro motivo inteiramente | Datar **e nomear a operação**. A tabela do §3.1 traz as duas separadas, e a `PROVENIENCIA.md` diz qual operação escreveu cada arquivo ([ADR-0011](../docs/adr/0011-as-capturas-de-21-08-sao-de-dois-boots.md)) |
 | **Duas medidas do mesmo disco, em réguas diferentes** | O `MSFT_Disk` e o `Win32_DiskDrive` respondem 500.107.862.016 e 500.105.249.280 para o **mesmo** disco. O segundo é `60801 × 255 × 63 × 512` — a geometria CHS legada truncada no último cilindro. Medir a origem pela GPT de dentro da imagem e o destino pelo `Win32_DiskDrive` faz R-7 recusar um disco por não caber **nele mesmo** | R-7 mede o destino pelo `MSFT_Disk` e compara em setores; `DiscoFisico::medida` existe ao lado do `tamanho_bytes` com doc dizendo por quê, e há teste que afirma o número errado para que trocar a fonte de volta não seja silencioso ([ADR-0010](../docs/adr/0010-r7-recusa-por-medicao-e-a-regua-e-o-msft-disk.md)) |

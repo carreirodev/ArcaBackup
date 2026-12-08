@@ -706,6 +706,7 @@ mod testes {
         // Por `if` aberto: se o ramo de fora roda, e o valor da condicao.
         let mut pilha: Vec<(bool, bool)> = Vec::new();
         let mut roda = true;
+        let mut encerrado = false;
         let mut linhas: Vec<String> = Vec::new();
 
         for passo in receita.split("; ") {
@@ -733,7 +734,14 @@ mod testes {
                 roda = fora;
                 continue;
             }
-            if !roda {
+            if encerrado || !roda {
+                continue;
+            }
+            // O `exit` depois do `reboot` (WPC-671): dali em diante o bash nao
+            // roda mais nada, e o `ARCA_FIM` comum das recusas nao se repete.
+            // A leitura segue so para conferir que todo `if` fecha.
+            if passo == "exit" {
+                encerrado = true;
                 continue;
             }
 

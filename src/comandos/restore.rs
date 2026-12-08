@@ -1106,23 +1106,29 @@ fn avisos_da_imagem(plano: &Plano) -> String {
 ///
 /// # Sao dois avisos, e o segundo e da restauracao
 ///
-/// O de C-9 — remover o SSD antes de religar — e o mesmo do backup, e continua
-/// sendo a ultima coisa que alguem lê. O segundo e novo, e ele existe porque o
-/// [ADR-0009] mediu uma janela que na restauracao muda de gravidade.
+/// O de C-9 — o que acontece ao terminar — vem de
+/// [`armar::montar_o_fim`], e continua sendo a ultima coisa que alguem lê. O
+/// segundo e da restauracao, e ele existe porque o [ADR-0009] mediu que a
+/// ordem permanente muda no ciclo de boot.
 ///
 /// Depois de um boot pelo dispositivo, esta maquina fica com ele **a frente**
 /// da ordem permanente — o firmware reescreve a entrada, o Windows a recria, e
-/// ela entra no `displayorder`. A janela em que o `grub.cfg` fica armado vai do
-/// fim da receita ao `arca resultado`: oito minutos em 22/08. **No backup isso
-/// roda um backup de novo; aqui isso apaga o disco de novo**, e desta vez com
-/// o Windows recem-restaurado dentro.
+/// ela entra no `displayorder`. Ate a WPC-675, um boot nele entre o fim da
+/// receita e o `arca resultado` apagava o disco de novo; ate a WPC-671, este
+/// aviso mandava remover o SSD antes de religar.
 ///
-/// O ARCA **avisa e nao conserta**, porque consertar e escrever na ordem
-/// permanente, que e o que C-5 proibe e o que o ADR-0009 decidiu nao fazer.
-/// Devolver o `{bootmgr}` a frente e P-20, e a E10 e quem decide — a E9 nao
-/// supersede aquela decisao por conta propria. O que ela faz e dizer o perigo
-/// com o tamanho que ele tem aqui, e dize-lo **pelo que leu do firmware**, e
-/// nao por suposicao.
+/// # O que mudou com a WPC-671
+///
+/// A restauracao reinicia sozinha ao terminar, e ninguem remove o SSD antes
+/// de um reinicio que o computador faz. O que deixou isso ser seguro e a trava 1
+/// de S-7: um boot pelo dispositivo depois do job ve o selo no `arca-fim.txt`,
+/// nao restaura de novo e desliga. O perigo deixou de ser destrutivo, e o
+/// aviso passou a dizer **onde o reinicio do fim tende a bootar**, pelo que o
+/// ARCA leu do firmware, para que a pessoa nao se assuste com o Clonezilla
+/// voltando.
+///
+/// O ARCA **avisa e nao conserta** antes de colher: devolver o `{bootmgr}` ao
+/// topo e C-13, e acontece no `arca resultado`.
 ///
 /// [ADR-0009]: ../../docs/adr/0009-a-ordem-permanente-muda-no-ciclo-de-boot.md
 pub fn montar_o_armado(armado: &armar::Armado, ordem: OrdemDeBoot) -> String {
@@ -1139,27 +1145,22 @@ pub fn montar_o_armado(armado: &armar::Armado, ordem: OrdemDeBoot) -> String {
     // começar, e a máquina fica com o disco intacto e o job pendente.
     saida.push_str(armar::montar_o_que_vem_pela_frente());
 
-    saida.push_str("\nAO TERMINAR: remova o SSD antes de religar.\n");
+    saida.push_str(armar::montar_o_fim(Operacao::Restauracao));
 
     saida.push_str(match ordem {
         OrdemDeBoot::DispositivoEmPrimeiro => concat!(
-            "\n  E REMOVER O SSD NAO E ZELO NESTA OPERACAO. O dispositivo esta em\n",
-            "  PRIMEIRO na ordem permanente de boot: enquanto ele estiver conectado,\n",
-            "  todo reinicio boota nele — sem boot unico nenhum. Entre o fim da\n",
-            "  restauracao e o `arca resultado` o `grub.cfg` continua armado, e um\n",
-            "  reinicio nessa janela RESTAURA DE NOVO, por cima do Windows que acabou\n",
-            "  de voltar. Foram oito minutos no backup de 22/08.\n",
-            "  O ARCA nao mexe na ordem permanente (C-5, ADR-0009): ele lê e avisa.\n",
-            "  Remova o SSD ao desligar, religue, e so entao reconecte para\n",
-            "  `arca resultado`.\n"
+            "\n  MAS NESTE COMPUTADOR O REINICIO DO FIM VAI BOOTAR NO DISPOSITIVO, e nao no\n",
+            "  Windows: ele esta em PRIMEIRO na ordem permanente de boot, e com ele\n",
+            "  conectado todo reinicio boota nele. Isso NAO RESTAURA DE NOVO: a receita\n",
+            "  ve que este job ja rodou e desliga (S-7). Conte com o caminho do\n",
+            "  Clonezilla acima.\n",
+            "  O ARCA so devolve o Windows ao topo da ordem ao colher (C-13).\n"
         ),
         OrdemDeBoot::OutraCoisaAntes => concat!(
-            "\n  A ordem permanente hoje nao leva ao dispositivo em primeiro, e ela muda\n",
-            "  sozinha no ciclo de boot (ADR-0009): depois desta operacao ele tende a\n",
-            "  ficar la. Enquanto o `grub.cfg` estiver armado — do fim da restauracao\n",
-            "  ate o `arca resultado` — religar com o SSD conectado RESTAURARIA DE\n",
-            "  NOVO, por cima do Windows que acabou de voltar. Remover o SSD elimina o\n",
-            "  cenario.\n"
+            "\n  A ordem permanente hoje nao leva ao dispositivo em primeiro, mas ela muda\n",
+            "  sozinha no ciclo de boot (ADR-0009), e o reinicio do fim pode bootar\n",
+            "  nele. Se bootar, isso NAO RESTAURA DE NOVO: e o caminho do Clonezilla\n",
+            "  acima.\n"
         ),
         // C-14, e pelo mesmo motivo do ramo abaixo: a ordem foi lida, e o que
         // ela tem a frente do dispositivo e uma entrada que nao declara alvo.
@@ -1168,20 +1169,17 @@ pub fn montar_o_armado(armado: &armar::Armado, ordem: OrdemDeBoot) -> String {
             "\n  UMA ENTRADA A FRENTE DO DISPOSITIVO NAO DIZ PARA ONDE APONTA, e o ARCA\n",
             "  nao supoe que isso queira dizer que ela nao leva a ele (P-28): quem a\n",
             "  resolve e o firmware, no POST, pelo que estiver conectado. Trate como se\n",
-            "  levasse: enquanto o `grub.cfg` estiver armado — do fim da restauracao ate\n",
-            "  o `arca resultado` — um reinicio com o SSD conectado RESTAURARIA DE NOVO,\n",
-            "  por cima do Windows que acabou de voltar. Remova o SSD ao desligar.\n"
+            "  levasse: o reinicio do fim pode bootar no dispositivo. Se bootar, isso\n",
+            "  NAO RESTAURA DE NOVO: e o caminho do Clonezilla acima.\n"
         ),
-        // "Nao entendi a resposta" nao vira uma afirmacao de seguranca. Sem
-        // saber a ordem, o aviso e o **duro** — que e o unico dos dois que nao
-        // custa nada estar errado.
+        // "Nao entendi a resposta" nao vira uma afirmacao sobre a ordem. Sem
+        // saber, o aviso trata o dispositivo como se pudesse estar a frente —
+        // que e o unico dos dois que nao custa nada estar errado.
         OrdemDeBoot::NaoDeuParaLer => concat!(
             "\n  NAO FOI POSSIVEL LÊ A ORDEM PERMANENTE DE BOOT, e o ARCA nao supoe que\n",
             "  isso queira dizer que ela nao leva ao dispositivo. Trate como se\n",
-            "  levasse: enquanto o `grub.cfg` estiver armado — do fim da restauracao\n",
-            "  ate o `arca resultado` — um reinicio com o SSD conectado RESTAURARIA DE\n",
-            "  NOVO, por cima do Windows que acabou de voltar. Remova o SSD ao\n",
-            "  desligar.\n"
+            "  levasse: o reinicio do fim pode bootar no dispositivo. Se bootar, isso\n",
+            "  NAO RESTAURA DE NOVO: e o caminho do Clonezilla acima.\n"
         ),
     });
 
@@ -2592,30 +2590,54 @@ Sector size (logical/physical): 512/512 bytes
     }
 
     #[test]
-    fn com_o_dispositivo_a_frente_o_aviso_diz_que_religar_restaura_de_novo() {
+    fn com_o_dispositivo_a_frente_o_aviso_diz_que_o_reinicio_do_fim_boota_nele() {
+        // WPC-671: a restauracao reinicia sozinha, e com o dispositivo em
+        // primeiro o reinicio boota nele. A trava 1 de S-7 e o que torna isso
+        // um susto, e nao um disco apagado de novo — e a tela diz as duas
+        // coisas.
         let saida = montar_o_armado(&armado_de_teste(), OrdemDeBoot::DispositivoEmPrimeiro);
 
         assert!(
-            saida.contains("AO TERMINAR: remova o SSD antes de religar."),
+            saida.contains(armar::montar_o_fim(Operacao::Restauracao)),
             "{saida}"
         );
-        assert!(saida.contains("RESTAURA DE NOVO"), "{saida}");
+        assert!(saida.contains("VAI BOOTAR NO DISPOSITIVO"), "{saida}");
         assert!(saida.contains("PRIMEIRO na ordem permanente"), "{saida}");
+        assert!(saida.contains("NAO RESTAURA DE NOVO"), "{saida}");
     }
 
     #[test]
-    fn sem_o_dispositivo_a_frente_o_aviso_continua_falando_da_janela() {
+    fn sem_o_dispositivo_a_frente_o_aviso_diz_que_o_reinicio_pode_bootar_nele() {
         // A ordem permanente muda **sozinha** no ciclo de boot (ADR-0009): nao
         // estar a frente agora nao quer dizer nao estar a frente depois desta
-        // operacao, que e justamente quando a janela abre.
+        // operacao, que e justamente quando o computador reinicia sozinho.
         let saida = montar_o_armado(&armado_de_teste(), OrdemDeBoot::OutraCoisaAntes);
 
         assert!(
-            saida.contains("AO TERMINAR: remova o SSD antes de religar."),
+            saida.contains(armar::montar_o_fim(Operacao::Restauracao)),
             "{saida}"
         );
         assert!(saida.contains("muda\n  sozinha"), "{saida}");
-        assert!(saida.contains("RESTAURARIA DE\n  NOVO"), "{saida}");
+        assert!(saida.contains("pode bootar"), "{saida}");
+        assert!(saida.contains("NAO RESTAURA DE NOVO"), "{saida}");
+    }
+
+    #[test]
+    fn nenhum_aviso_manda_tirar_o_ssd_antes_de_um_reinicio_que_o_computador_faz() {
+        // O aviso de antes da WPC-671 dizia "remova o SSD antes de religar" e
+        // "RESTAURA DE NOVO". O primeiro nao tem como ser seguido, e o segundo
+        // deixou de ser verdade com a trava 1 de S-7.
+        for ordem in [
+            OrdemDeBoot::DispositivoEmPrimeiro,
+            OrdemDeBoot::OutraCoisaAntes,
+            OrdemDeBoot::SemAlvoAntes,
+            OrdemDeBoot::NaoDeuParaLer,
+        ] {
+            let saida = montar_o_armado(&armado_de_teste(), ordem);
+            assert!(!saida.contains("antes de religar"), "{ordem:?}:\n{saida}");
+            assert!(!saida.contains("RESTAURARIA"), "{ordem:?}:\n{saida}");
+            assert!(!saida.contains("NOVO, por cima"), "{ordem:?}:\n{saida}");
+        }
     }
 
     #[test]
@@ -2671,7 +2693,7 @@ Sector size (logical/physical): 512/512 bytes
     }
 
     #[test]
-    fn os_quatro_avisos_falam_da_janela_e_vem_antes_do_reiniciando() {
+    fn os_quatro_avisos_dizem_onde_o_reinicio_boota_e_vem_antes_do_reiniciando() {
         for ordem in [
             OrdemDeBoot::DispositivoEmPrimeiro,
             OrdemDeBoot::OutraCoisaAntes,
@@ -2680,19 +2702,20 @@ Sector size (logical/physical): 512/512 bytes
         ] {
             let saida = montar_o_armado(&armado_de_teste(), ordem);
 
-            let aviso = saida.find("remova o SSD").expect("o aviso de C-9");
+            let aviso = saida.find("AO TERMINAR").expect("o aviso de C-9");
             let reinicio = saida.find("Reiniciando...").expect("a ultima linha");
             assert!(
                 aviso < reinicio,
                 "C-9 e a ultima coisa que alguem lê: {ordem:?}"
             );
 
-            // Nenhum dos tres pode deixar a pessoa sem saber do perigo. O que
-            // muda entre eles e a dureza da frase — e ela e o que a leitura
-            // sustenta, nunca mais do que isso.
+            // Nenhum dos quatro pode deixar a pessoa sem saber que o Clonezilla
+            // pode voltar, nem achar que isso apaga o disco. O que muda entre
+            // eles e a certeza da frase — e ela e o que a leitura sustenta,
+            // nunca mais do que isso.
             assert!(
-                saida.to_uppercase().contains("RESTAURA"),
-                "o aviso de {ordem:?} nao fala da janela:\n{saida}"
+                saida.contains("NAO RESTAURA DE NOVO"),
+                "o aviso de {ordem:?} nao diz o que acontece se o reinicio bootar no dispositivo:\n{saida}"
             );
         }
     }

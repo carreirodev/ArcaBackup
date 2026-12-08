@@ -19,7 +19,7 @@
 //!
 //! S-2 fala de operacao destrutiva, e verificar nao destroi. O `arca backup`
 //! tambem nao destroi — B-10 — e pede assim mesmo, e a razao vale igual aqui:
-//! **a maquina vai reiniciar e desligar sozinha.** Quem digitou
+//! **o computador vai reiniciar, duas vezes, sozinho.** Quem digitou
 //! `arca verify X --completo` sem ler o `--completo` esta a um Enter de perder
 //! o que estiver aberto, e a confirmacao e o que separa as duas coisas.
 //!
@@ -378,7 +378,7 @@ pub fn montar_o_veredito(conferencia: &Conferencia) -> String {
     saida
 }
 
-/// V-2: arma o boot unico que so roda o `ocs-chkimg` e desliga.
+/// V-2: arma o boot unico que so roda o `ocs-chkimg` e volta ao Windows.
 fn armada(
     contexto: &Contexto,
     dispositivo: &Dispositivo,
@@ -477,9 +477,9 @@ fn armada(
 
     println!(
         concat!(
-            "\nA verificacao completa reinicia a maquina, roda o `ocs-chkimg` e desliga.\n",
-            "Ela NAO substitui a verificacao de todo backup (B-9), e nao destroi nada —\n",
-            "mas a maquina desliga, e o que estiver aberto se perde.\n",
+            "\nA verificacao completa reinicia o computador, roda o `ocs-chkimg` e volta\n",
+            "ao Windows. Ela NAO substitui a verificacao de todo backup (B-9), e nao\n",
+            "destroi nada — mas o computador reinicia, e o que estiver aberto se perde.\n",
             "Na imagem de 39,7 GB desta mesa o `ocs-chkimg` levou 5 min 12 s.\n",
             "\n",
             "Sem reiniciar, `arca verify {}` confere os MD5SUMS em 3 min 23 s."
@@ -488,7 +488,7 @@ fn armada(
     );
 
     // S-2: texto digitado, nunca `s`. Nao porque destrua — nao destroi —, mas
-    // porque a maquina vai desligar. Ver o cabecalho deste modulo.
+    // porque o computador vai reiniciar. Ver o cabecalho deste modulo.
     crate::confirmacao::pedir(contexto, "Digite o nome da imagem para confirmar", nome)?;
 
     let armado = armar::executar(
@@ -538,9 +538,9 @@ pub fn montar_o_armado(armado: &armar::Armado) -> String {
     // ver lá por que ele existe, e foi **esta** operação que o produziu.
     saida.push_str(armar::montar_o_que_vem_pela_frente());
 
+    saida.push_str(armar::montar_o_fim(Operacao::Verificacao));
     saida.push_str(concat!(
-        "\nAO TERMINAR: remova o SSD antes de religar.\n",
-        "\nDepois de religar, `arca resultado` colhe o veredito.\n",
+        "\n`arca resultado` colhe o veredito.\n",
         "\nReiniciando...\n"
     ));
 

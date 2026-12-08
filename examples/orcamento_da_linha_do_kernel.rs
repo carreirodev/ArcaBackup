@@ -129,29 +129,42 @@ fn main() {
         armada.len() as f64 * 100.0 / TETO as f64
     );
 
-    println!("\n═══ O PIOR CASO QUE B-2 AINDA DEIXA PASSAR ═══\n");
+    println!("\n═══ O PIOR CASO QUE B-2 AINDA DEIXA PASSAR ═══");
+    // As tres que nomeiam imagem, e nao so o backup: desde a WPC-671 a
+    // restauracao e a verificacao levam o `reboot` depois do miolo, e a mais
+    // longa podia deixar de ser a de backup. Medido em 08/12/2026, continua
+    // sendo: 1510 parametros, contra 1450 da verificacao e 1304 da restauracao.
     let nome_maximo = "A".repeat(arca::nome::LIMITE);
-    let pior = Receita::montar(&Pedido {
-        nome: Some(Nome::novo(&nome_maximo).expect("o teto de B-2")),
-        ..pedido_do_marco()
-    })
-    .expect("cabe, e e o que o §10.2.3 preve");
-    let bloco_pior = menuentry::derivar(INERTE, pior.parametros()).expect("deriva");
-    let linha_pior = linha_do_kernel(&bloco_pior);
-    println!(
-        "  {:<46} {:>6}",
-        format!("Os 5 parametros, com o nome de {}", arca::nome::LIMITE),
-        pior.parametros_do_grub().len()
-    );
-    println!(
-        "  {:<46} {:>6}",
-        format!("Receita sozinha, com o nome de {}", arca::nome::LIMITE),
-        pior.comando().len()
-    );
-    println!("  {:<46} {:>6}", "Linha armada, inteira", linha_pior.len());
-    println!(
-        "  {:<46} {:>6}",
-        "Folga da linha pronta contra o teto",
-        TETO.saturating_sub(linha_pior.len())
-    );
+    for (operacao, disco) in [
+        (Operacao::Backup, Some("nvme0n1")),
+        (Operacao::Restauracao, Some("nvme0n1")),
+        (Operacao::Verificacao, None),
+    ] {
+        let pior = Receita::montar(&Pedido {
+            operacao,
+            nome: Some(Nome::novo(&nome_maximo).expect("o teto de B-2")),
+            disco: disco.map(|nome| Disco::novo(nome).expect("disco valido")),
+            ..pedido_do_marco()
+        })
+        .expect("cabe, e e o que o §10.2.3 preve");
+        let bloco_pior = menuentry::derivar(INERTE, pior.parametros()).expect("deriva");
+        let linha_pior = linha_do_kernel(&bloco_pior);
+        println!("\n  {}", operacao.nome());
+        println!(
+            "  {:<46} {:>6}",
+            format!("Os 5 parametros, com o nome de {}", arca::nome::LIMITE),
+            pior.parametros_do_grub().len()
+        );
+        println!(
+            "  {:<46} {:>6}",
+            format!("Receita sozinha, com o nome de {}", arca::nome::LIMITE),
+            pior.comando().len()
+        );
+        println!("  {:<46} {:>6}", "Linha armada, inteira", linha_pior.len());
+        println!(
+            "  {:<46} {:>6}",
+            "Folga da linha pronta contra o teto",
+            TETO.saturating_sub(linha_pior.len())
+        );
+    }
 }

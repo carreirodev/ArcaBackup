@@ -841,10 +841,12 @@ fn conselho(colheita: &Colheita) -> String {
 /// aconteceu — a linha acima diz isso —, e a partir de agora um reinicio com o
 /// SSD conectado para no menu do Clonezilla em vez de restaurar de novo. Esta
 /// e a unica das tres razoes que sobreviveu **como frase** na tela, e o motivo
-/// e a hora: o SSD esta conectado neste instante porque o `arca restore`
-/// mandou reconecta-lo para colher, depois de avisar em caixa alta que religar
-/// com ele plugado RESTAURARIA DE NOVO. Fechar esse medo e o unico dos tres
-/// porques que muda o que a pessoa faz nos proximos minutos.
+/// e a hora: o SSD esta conectado neste instante, e ate a WPC-671 o
+/// `arca restore` tinha avisado em caixa alta que religar com ele plugado
+/// RESTAURARIA DE NOVO. Desde a WPC-675 a trava 1 de S-7 ja impedia isso, e
+/// desde a WPC-671 o aviso diz que o reinicio do fim pode voltar ao Clonezilla
+/// sem restaurar; a frase continua porque o medo e o mesmo, e fecha-lo e o
+/// unico dos tres porques que muda o que a pessoa faz nos proximos minutos.
 ///
 /// **E so isso.** O resto — a comparacao com os dois sinais do backup, o
 /// caminho do `%LOCALAPPDATA%`, o `estado.json` que sobreviveu, o numero do

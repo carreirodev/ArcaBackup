@@ -36,6 +36,7 @@
 //! | O `lsblk` da sondagem, e o `ARCA_PROBE=` | **Codigo novo** — ver `montar_sondagem` |
 //! | As flags do `lsblk` | **Reconstrucao**, e ha uma terceira coluna para isso — ver `FLAGS_DE_SONDAGEM` |
 //! | As duas travas de S-7, o `cd`, o `dmidecode`, o `arca-placa.txt` | **Codigo novo** (WPC-675) — rodou em hardware no WPC-676, em 08/12/2026; ver `envolver_nas_travas` |
+//! | O `reboot; exit` depois do miolo, menos no backup | **Codigo novo** (WPC-671) — nao rodou em hardware; ver `envolver_nas_travas` |
 //!
 //! A terceira procedencia nasceu na etapa E12, e ela nao e nenhuma das duas
 //! anteriores: das outras receitas se tem a **linha de comando** que rodou; da
@@ -210,7 +211,7 @@ const FLAGS_DE_VERIFICACAO: &str = "-b -or";
 /// codigo diferente de zero, e o `if` de [`montar_sondagem`] escreve
 /// `ARCA_PROBE=FALHOU`. O `2>&1` manda a mensagem de erro para dentro do
 /// proprio `blkdev.list`, entao **qual** flag foi recusada fica escrito no
-/// dispositivo em vez de sumir com o `poweroff`. Custa um reinicio, e diz o
+/// dispositivo em vez de sumir no fim da receita. Custa uma sondagem, e diz o
 /// que consertar.
 const FLAGS_DE_SONDAGEM: &str = "-i -o KNAME,NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL";
 
@@ -242,7 +243,9 @@ const RESERVADO_PARA_O_MENUENTRY: usize = 512;
 /// Quanto sobra para o que esta receita gera.
 const TETO_DOS_PARAMETROS: usize = TETO_DA_LINHA_DE_COMANDO - RESERVADO_PARA_O_MENUENTRY;
 
-/// Quanto a receita espera antes de desligar.
+/// Quanto a receita espera antes de desligar ou reiniciar. Chamava-se
+/// `ESPERA_ANTES_DE_DESLIGAR` ate a WPC-671, quando passou a vir tambem antes
+/// do `reboot`.
 ///
 /// Vem de §10.1 do PRD; nenhuma captura o tem. Existe para o `echo ARCA_FIM`
 /// chegar ao disco antes de o `poweroff` cortar: sem `ARCA_FIM`, a colheita
@@ -251,7 +254,10 @@ const TETO_DOS_PARAMETROS: usize = TETO_DA_LINHA_DE_COMANDO - RESERVADO_PARA_O_M
 ///
 /// Desde a WPC-675 e tambem o tempo de quem esta na frente da tela ler a linha
 /// de uma trava de S-7, que e a unica coisa que a receita recusada mostra.
-const ESPERA_ANTES_DE_DESLIGAR: u32 = 20;
+///
+/// Desde a WPC-671 vem tambem antes do `reboot` das tres operacoes que voltam
+/// ao Windows, pela primeira razao: o `ARCA_FIM` chegar ao disco.
+const ESPERA_NO_FIM: u32 = 20;
 
 /// Qual das operacoes a receita executa.
 ///
@@ -280,7 +286,7 @@ const ESPERA_ANTES_DE_DESLIGAR: u32 = 20;
 ///
 /// As tres primeiras operam sobre uma imagem — duas a escrevem ou a leem, a
 /// terceira a confere. A **sondagem** nao: ela roda `lsblk`, grava a saida e
-/// desliga, e existe justamente para o dispositivo que **nao tem imagem
+/// termina (desligava ate a WPC-671), e existe justamente para o dispositivo que **nao tem imagem
 /// nenhuma** (§4.5, P-26). Por isso o `nome` do [`Pedido`] e do
 /// [`crate::estado::Estado`] passa a ser opcional, como o `disco` passou a ser
 /// na E11 — e pelo mesmo argumento, que esta em [`Operacao::nomeia_imagem`].
@@ -291,10 +297,10 @@ pub enum Operacao {
     Backup,
     Restauracao,
 
-    /// `arca verify --completo` (V-2): so o `ocs-chkimg`, e desliga.
+    /// `arca verify --completo` (V-2): so o `ocs-chkimg`, e volta ao Windows.
     Verificacao,
 
-    /// `arca sondar` (SD-1): so o `lsblk`, e desliga. Nao chama o `ocs-sr`
+    /// `arca sondar` (SD-1): so o `lsblk`, e volta ao Windows. Nao chama o `ocs-sr`
     /// nem o `ocs-chkimg`, e nao escreve fora do `ARCAVAULT`.
     Sondagem,
 }
@@ -374,6 +380,31 @@ impl Operacao {
         match self {
             Operacao::Sondagem => true,
             Operacao::Backup | Operacao::Restauracao | Operacao::Verificacao => false,
+        }
+    }
+
+    /// Se a receita, depois de rodar o miolo, reinicia o computador em vez de
+    /// desligar (WPC-671).
+    ///
+    /// # Todas menos o backup, e o porque de cada lado
+    ///
+    /// O pedido de 07/12/2026: depois de uma sondagem o computador desligava, e o
+    /// usuario tinha de liga-la so para voltar ao Windows e colher. O backup
+    /// fica de fora porque e o da noite, o caso comum do ADR-0030: quem o arma
+    /// vai embora, e o usuario decidiu em 08/12/2026 que o computador fica
+    /// desligado depois dele — entre isto, uma flag por comando e reiniciar
+    /// sempre.
+    ///
+    /// A restauracao entra, e o que deixou entrar foi a trava 1 de S-7, medida
+    /// no WPC-676: se o reinicio bootar o dispositivo em vez do Windows, a
+    /// receita ve o proprio selo, nao restaura de novo e desliga. O issue
+    /// propunha a receita desarmar o `grub.cfg` antes do `reboot`; com a trava
+    /// provada isso saiu do escopo, e a receita continua sem escrever no
+    /// `ARCABOOT`. Ver o ADR-0032.
+    pub fn reinicia_ao_terminar(self) -> bool {
+        match self {
+            Operacao::Backup => false,
+            Operacao::Restauracao | Operacao::Verificacao | Operacao::Sondagem => true,
         }
     }
 }
@@ -954,21 +985,56 @@ fn arquivo_do_desfecho(operacao: Operacao, sujeito: Sujeito<'_>) -> String {
 /// desmontado no fim do `ocs-sr` — os desfechos de 22/08 e de 23/08 foram
 /// escritos depois dele. O WPC-676 mediu o `cd` em 08/12/2026: um backup com
 /// ele concluiu e saiu aprovado pelo `ocs-chkimg`.
+///
+/// # O `reboot` no ramo do miolo, e as recusas que continuam desligando
+///
+/// Desde a WPC-671, nas operacoes de [`Operacao::reinicia_ao_terminar`], o
+/// ramo em que o miolo rodou fecha o proprio desfecho e reinicia:
+///
+/// ```text
+/// if grep -qi <placa> arca-placa.txt;
+/// then <miolo>; echo ARCA_FIM >> arca-fim.txt; sleep 20; reboot; exit;
+/// else ...
+/// ```
+///
+/// - **So o ramo do miolo.** As duas recusas continuam no `poweroff` do fim.
+///   Uma recusa que reiniciasse, num firmware que insiste no HD, viraria um
+///   ciclo sem fim: boot, "ja rodou", reboot, boot.
+/// - **O `exit` depois do `reboot`**, pelo mesmo motivo de o `if/else` existir:
+///   o `reboot` nao interrompe o shell. Sem o `exit` o bash seguiria para o
+///   `ARCA_FIM` comum e para o `poweroff` do fim, e um desligamento disputaria
+///   o reinicio.
+/// - **Nada de variavel guardando o comando do fim**, que evitaria repetir o
+///   `ARCA_FIM` e a espera: o `$` e recusado por [`validar`], e com razao — o
+///   GRUB expande `$` dentro da aspa dupla do `ocs_live_run` antes de o bash o
+///   ver. E nada de `||`, que o porteiro recusa pelo pipe.
+/// - **O backup fica byte a byte como rodou no WPC-676**: o fecho dele e vazio.
+///
+/// O `reboot` e **codigo novo**: nenhuma receita deste projeto reiniciou. O
+/// help do `ocs-sr` diz que reiniciar e a pos-acao padrao dele (ver
+/// [`FLAGS_DE_BACKUP`]), o que diz que o live reinicia, e nao que este
+/// `reboot` rodou. A primeira execucao fica para a conferencia final em
+/// hardware.
 fn envolver_nas_travas(pedido: &Pedido, sujeito: Sujeito<'_>, miolo: &str) -> String {
     let Pedido {
         selo, computador, ..
     } = pedido;
     let log = log_do_job(pedido.operacao, sujeito);
+    let fecho_do_miolo = if pedido.operacao.reinicia_ao_terminar() {
+        format!("; echo {MARCA_DO_FIM} >> {ARCA_FIM}; sleep {ESPERA_NO_FIM}; reboot; exit")
+    } else {
+        String::new()
+    };
 
     format!(
         "mkdir -p {log}; cd {log}; \
          if grep -qs {selo} {ARCA_FIM}; then echo {FRASE_JA_RODOU}; \
          else echo {MARCA_DO_SELO}{selo} > {ARCA_FIM}; \
          dmidecode -s system-uuid > {ARCA_PLACA} 2>&1; \
-         if grep -qi {computador} {ARCA_PLACA}; then {miolo}; \
+         if grep -qi {computador} {ARCA_PLACA}; then {miolo}{fecho_do_miolo}; \
          else echo {MARCA_DE_OUTRO_COMPUTADOR} >> {ARCA_FIM}; echo {FRASE_OUTRO_COMPUTADOR}; fi; \
          echo {MARCA_DO_FIM} >> {ARCA_FIM}; fi; \
-         sleep {ESPERA_ANTES_DE_DESLIGAR}; poweroff"
+         sleep {ESPERA_NO_FIM}; poweroff"
     )
 }
 
@@ -1658,13 +1724,14 @@ mod testes {
 
     #[test]
     fn a_receita_espera_antes_de_desligar() {
-        for receita in [backup(), restauracao()] {
+        // As quatro: o ramo das recusas cai no `poweroff` do fim em todas, e
+        // ele so vem depois da espera.
+        for receita in [backup(), restauracao(), verificacao(), sondagem()] {
             let comando = receita.comando();
             assert!(
-                comando.contains(&format!("sleep {ESPERA_ANTES_DE_DESLIGAR}")),
+                comando.ends_with(&format!("sleep {ESPERA_NO_FIM}; poweroff")),
                 "{comando}"
             );
-            assert!(comando.ends_with("poweroff"), "{comando}");
         }
     }
 
@@ -1733,26 +1800,35 @@ mod testes {
     const MIOLO_DA_VERIFICACAO: &str = "if ocs-chkimg -b -or /home/partimag 2026-08-22_Apps >> /home/partimag/2026-08-22_Apps/arca-check.log 2>&1; then echo ARCA_VEREDITO=APROVADA >> /home/partimag/2026-08-22_Apps/arca-check.log; echo ARCA_VERIFY=OK >> /home/partimag/ARCA-LOGS/verificacao-2026-08-22_Apps/arca-fim.txt; else echo ARCA_VEREDITO=REPROVADA >> /home/partimag/2026-08-22_Apps/arca-check.log; echo ARCA_VERIFY=FALHOU >> /home/partimag/ARCA-LOGS/verificacao-2026-08-22_Apps/arca-fim.txt; fi";
     const MIOLO_DA_SONDAGEM: &str = "if lsblk -i -o KNAME,NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL > /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/blkdev.list 2>&1; then echo ARCA_PROBE=OK >> /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt; else echo ARCA_PROBE=FALHOU >> /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt; fi";
 
+    /// O que vem depois do miolo nas tres receitas que reiniciam (WPC-671).
+    /// Literal pelo motivo dos miolos acima.
+    const FECHO_QUE_REINICIA: &str = "; echo ARCA_FIM >> arca-fim.txt; sleep 20; reboot; exit";
+
     #[test]
     fn as_quatro_receitas_sao_o_miolo_de_antes_dentro_das_duas_travas() {
         // S-7, na letra do criterio: as travas so envolvem o miolo, e o miolo
-        // fica byte a byte como estava antes da WPC-675.
-        for (receita, pasta, miolo) in [
-            (backup(), "backup-2026-08-22_Apps", MIOLO_DO_BACKUP),
+        // fica byte a byte como estava antes da WPC-675. Desde a WPC-671 tres
+        // delas fecham o ramo do miolo reiniciando; o backup, nao, e a receita
+        // dele e a mesma que rodou no marco do WPC-676.
+        for (receita, pasta, miolo, fecho) in [
+            (backup(), "backup-2026-08-22_Apps", MIOLO_DO_BACKUP, ""),
             (
                 restauracao(),
                 "restauracao-2026-08-22_Apps",
                 MIOLO_DA_RESTAURACAO,
+                FECHO_QUE_REINICIA,
             ),
             (
                 verificacao(),
                 "verificacao-2026-08-22_Apps",
                 MIOLO_DA_VERIFICACAO,
+                FECHO_QUE_REINICIA,
             ),
             (
                 sondagem(),
                 "sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732",
                 MIOLO_DA_SONDAGEM,
+                FECHO_QUE_REINICIA,
             ),
         ] {
             let esperado = format!(
@@ -1762,12 +1838,73 @@ mod testes {
                  else echo ARCA_SELO=a3f1c9e07b2d4856 > arca-fim.txt; \
                  dmidecode -s system-uuid > arca-placa.txt 2>&1; \
                  if grep -qi 4C4C4544-0042-3510-8052-B4C04F4D3732 arca-placa.txt; \
-                 then {miolo}; \
+                 then {miolo}{fecho}; \
                  else echo ARCA_COMPUTADOR=OUTRO >> arca-fim.txt; \
                  echo ARCA: este job foi armado noutro computador e nada foi feito neste.; fi; \
                  echo ARCA_FIM >> arca-fim.txt; fi; sleep 20; poweroff"
             );
             assert_eq!(receita.comando(), esperado, "{}", receita.operacao().nome());
+        }
+    }
+
+    #[test]
+    fn so_o_backup_desliga_depois_de_rodar_o_miolo() {
+        // SD-1, V-2 e R-4 na forma da WPC-671, a decisao de 08/12/2026:
+        // sondagem, verificacao e restauracao voltam ao Windows sozinhas; o
+        // backup da noite desliga, porque quem o arma vai embora (ADR-0032).
+        for (receita, reinicia) in [
+            (backup(), false),
+            (restauracao(), true),
+            (verificacao(), true),
+            (sondagem(), true),
+        ] {
+            let comando = receita.comando();
+            assert_eq!(
+                comando.contains("reboot"),
+                reinicia,
+                "{}: {comando}",
+                receita.operacao().nome()
+            );
+            assert_eq!(receita.operacao().reinicia_ao_terminar(), reinicia);
+        }
+    }
+
+    #[test]
+    fn o_reboot_mora_no_ramo_do_miolo_e_as_recusas_desligam() {
+        // S-7, e o cuidado do comentario de 07/12/2026 no WPC-671: uma recusa
+        // que reiniciasse poria um firmware que insiste no HD num ciclo sem fim —
+        // boot, "ja rodou", reboot, boot. As duas recusas continuam caindo no
+        // `poweroff` do fim, e o `reboot` fica entre o `then` da trava 2 e o
+        // `else` dela.
+        for receita in [restauracao(), verificacao(), sondagem()] {
+            let comando = receita.comando();
+            let trava_2 = comando
+                .find("arca-placa.txt; then ")
+                .expect("o then da trava 2");
+            let reinicio = comando.find("reboot").expect("o reboot");
+            let recusa = comando
+                .find("else echo ARCA_COMPUTADOR=OUTRO")
+                .expect("o else da trava 2");
+
+            assert!(trava_2 < reinicio && reinicio < recusa, "{comando}");
+            assert!(comando.ends_with("; sleep 20; poweroff"), "{comando}");
+        }
+    }
+
+    #[test]
+    fn o_reinicio_sai_do_shell_para_nao_cair_no_poweroff() {
+        // O `reboot`, como o `poweroff`, pede o reinicio e devolve o controle
+        // ao bash. Sem o `exit` o shell seguiria para o `ARCA_FIM` de novo e
+        // para o `sleep 20; poweroff` do fim, e um desligamento disputaria o
+        // reinicio. E o `ARCA_FIM` vem antes do `reboot`: sem ele o desfecho
+        // seria lido como truncado (§5.5).
+        for receita in [restauracao(), verificacao(), sondagem()] {
+            let comando = receita.comando();
+            assert!(
+                comando.contains("echo ARCA_FIM >> arca-fim.txt; sleep 20; reboot; exit;"),
+                "{comando}"
+            );
+            assert_eq!(comando.matches("reboot").count(), 1, "{comando}");
         }
     }
 
@@ -2173,13 +2310,15 @@ mod testes {
     }
 
     #[test]
-    fn a_sondagem_termina_como_as_outras_tres() {
+    fn a_sondagem_termina_como_a_verificacao_e_a_restauracao() {
         // O que ela **transcreve**: o `ARCA_FIM` que separa desfecho completo
         // de truncado (§5.5), a espera que deixa o `echo` chegar ao disco e o
-        // `poweroff`. Nada disto e novo, e por isso nada disto se reescreve.
+        // `poweroff` das recusas. O `reboot` depois do miolo e da WPC-671, e e
+        // o mesmo das outras duas que voltam ao Windows.
         let comando = sondagem().comando().to_string();
         assert!(comando.ends_with("; sleep 20; poweroff"), "{comando}");
         assert!(comando.contains("echo ARCA_FIM >>"), "{comando}");
+        assert!(comando.contains("; sleep 20; reboot; exit;"), "{comando}");
     }
 
     #[test]
