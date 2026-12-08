@@ -918,7 +918,7 @@ O nome é julgado **antes de tocar no dispositivo**: um nome recusado não preci
 4. **Imprime o cabeçalho** — inclusive a linha do desarmar, **antes** de qualquer recusa poder cortar a saída. (Uma versão antiga recusava antes de imprimir, e quem rodasse `arca backup <nome-que-já-existe>` num dispositivo armado via só o erro: a ação acontecia e a saída não contava.)
 5. **Julga o pré-voo**:
    - **B-3** — o nome já existe? Recusa mesmo se a pasta for resíduo. As imagens de todos os computadores ficam lado a lado na raiz do `ARCAVAULT`, e quando a pasta é de outro computador a recusa diz de qual: *"ja ha uma imagem chamada `2026-08-22_Apps` no dispositivo, e ela e do `WPC`"*.
-   - **B-4** — cabe? O mínimo é o maior entre *maior imagem × 1,3* e *em uso × 0,45*. Entre 1× e 1,5× disso: avisa e pede confirmação.
+   - **B-4** — cabe? O mínimo é o maior entre *maior imagem deste computador × 1,3* e *em uso × 0,45*. A imagem de outro computador não entra na conta: ela diz quanto ocupou o disco de lá (WPC-672). Entre 1× e 1,5× disso: avisa e pede confirmação.
    - **C-6** — o dispositivo é mídia removível que o `bcdedit` recusaria como alvo?
    - **C-10** — o `ARCAVAULT` e o volume de boot estão em discos físicos diferentes, como dois dispositivos meio prontos? (Mais de um dispositivo inteiro já foi recusado no passo 2.)
    - **O computador está apresentado?** O dispositivo tem de conhecê-lo, e o firmware dele tem de ter a entrada `ARCA`. Faltando uma das duas, recusa e manda rodar `arca sondar` ([ADR-0030](docs/adr/0030-um-dispositivo-serve-a-varios-computadores.md)). A placa-mãe sem número único também é recusada aqui: ela nunca pode ser apresentada.
@@ -2293,7 +2293,7 @@ Cada uma custou uma execução real para existir. Elas têm identificadores no c
 | **B-1** | Localizar o dispositivo pela partição `ARCAVAULT` |
 | **B-2** | Recusar nome inválido — por **lista de permissão** |
 | **B-3** | Recusar nome cuja pasta já exista, **mesmo sem `MD5SUMS`** |
-| **B-4** | Espaço mínimo: o maior entre *maior imagem × 1,3* e *em uso × 0,45* |
+| **B-4** | Espaço mínimo: o maior entre *maior imagem deste computador × 1,3* e *em uso × 0,45* |
 | **B-5** | Verificar a Inicialização Rápida **no registro**, nunca no `powercfg /a` — que responde traduzido |
 | **B-6** | Rodar `chkdsk /scan` no volume do sistema, julgado **pelo código de saída** |
 | **B-7** | Receita com nome e disco embutidos, **sem `ask_user`** |

@@ -155,7 +155,7 @@ impl fmt::Display for RecusaDoPreVoo {
             ),
             RecusaDoPreVoo::SemEspaco(estimativa) => write!(
                 f,
-                "nao ha espaco no ARCAVAULT (B-4): a imagem deve ocupar cerca de {}, e ha {} livres. A estimativa e o maior entre a maior imagem do dispositivo x1,3 ({}) e o disco em uso x0,45 ({})",
+                "nao ha espaco no ARCAVAULT (B-4): a imagem deve ocupar cerca de {}, e ha {} livres. A estimativa e o maior entre a maior imagem deste computador x1,3 ({}) e o disco em uso x0,45 ({})",
                 tamanho(estimativa.minimo),
                 tamanho(estimativa.livre),
                 tamanho(estimativa.pela_maior_imagem),
@@ -564,13 +564,22 @@ fn avisos(prevoo: &PreVoo) -> String {
 
 /// A estimativa de espaco a partir das pastas do dispositivo e do disco de
 /// origem.
-pub fn estimar(pastas: &[Pasta], origem: &DiscoFisico, livre: u64) -> Estimativa {
+pub fn estimar(pastas: &[Pasta], donos: &Donos, origem: &DiscoFisico, livre: u64) -> Estimativa {
     // So imagem conta como "maior imagem": um residuo e uma gravacao pela
     // metade, e o tamanho dele nao diz nada sobre o tamanho de uma imagem
     // inteira — contaria para menos, que e o lado caro.
+    //
+    // E so imagem **deste computador** (WPC-672). A conta `x1,3` vale porque a
+    // maior imagem e o que uma imagem desta maquina de fato ocupou; a de outro
+    // computador nao diz nada sobre esta. No marco da WPC-669, em 07/12/2026,
+    // o `CARR` estimou ~102,0 GB pela `MARCO_WPC` do outro computador, e a
+    // imagem dele saiu com 36,0 GB. O dono e decidido como na restauracao
+    // (WPC-667): pela placa do `Info-dmi.txt`, e a imagem sem dono conhecido
+    // tambem fica de fora.
     let maior_imagem = pastas
         .iter()
         .filter(|pasta| pasta.e_imagem())
+        .filter(|pasta| matches!(donos.de(pasta.placa.as_ref()), Dono::Este(_)))
         .map(|pasta| pasta.tamanho_bytes)
         .max()
         .unwrap_or(0);
@@ -664,19 +673,26 @@ mod testes {
         ]
     }
 
+    /// Nenhum computador apresentado: toda imagem fica sem dono conhecido, e
+    /// por isso nenhuma entra na estimativa de B-4 (WPC-672). Serve aos testes
+    /// que nao julgam dono nem espaco.
+    fn sem_donos() -> Donos {
+        Donos::novo(None, Vec::new())
+    }
+
     fn nome(bruto: &str) -> Nome {
         Nome::novo(bruto).expect("nome valido no teste")
     }
 
     fn julgar_com(bruto: &str, pastas: &[Pasta]) -> Result<(), RecusaDoPreVoo> {
-        let estimativa = estimar(pastas, &discos()[0], LIVRE);
+        let estimativa = estimar(pastas, &sem_donos(), &discos()[0], LIVRE);
         julgar(
             &nome(bruto),
             pastas,
             &estimativa,
             &dispositivo(),
             &discos(),
-            &Donos::novo(None, Vec::new()),
+            &sem_donos(),
         )
     }
 
@@ -751,7 +767,7 @@ mod testes {
         // No `NOTE-TRABALHO`, o nome de uma imagem do `WPC`: as imagens dos
         // dois ficam lado a lado na raiz do `ARCAVAULT` (ADR-0030).
         let pastas = vec![do_computador(imagem("2026-08-22_Apps", 100), PLACA_DO_WPC)];
-        let estimativa = estimar(&pastas, &discos()[0], LIVRE);
+        let estimativa = estimar(&pastas, &sem_donos(), &discos()[0], LIVRE);
 
         let recusa = julgar(
             &nome("2026-08-22_Apps"),
@@ -787,7 +803,7 @@ mod testes {
             residuo("2026-09-10_Interrompido"),
             PLACA_DO_WPC,
         )];
-        let estimativa = estimar(&pastas, &discos()[0], LIVRE);
+        let estimativa = estimar(&pastas, &sem_donos(), &discos()[0], LIVRE);
 
         let mensagem = julgar(
             &nome("2026-09-10_Interrompido"),
@@ -813,7 +829,7 @@ mod testes {
             imagem("2026-09-03_Trabalho", 100),
             PLACA_DO_NOTE,
         )];
-        let estimativa = estimar(&pastas, &discos()[0], LIVRE);
+        let estimativa = estimar(&pastas, &sem_donos(), &discos()[0], LIVRE);
 
         let mensagem = julgar(
             &nome("2026-09-03_Trabalho"),
@@ -842,21 +858,21 @@ mod testes {
 
     #[test]
     fn o_espaco_deste_dispositivo_basta() {
-        let estimativa = estimar(&pastas(), &discos()[0], LIVRE);
+        let estimativa = estimar(&pastas(), &sem_donos(), &discos()[0], LIVRE);
         assert_eq!(estimativa.veredito, Veredito::Suficiente);
         assert_eq!(estimativa.minimo, 50_838_103_065);
     }
 
     #[test]
     fn sem_espaco_o_pre_voo_recusa_e_a_mensagem_mostra_as_duas_parcelas() {
-        let apertado = estimar(&pastas(), &discos()[0], 1_000);
+        let apertado = estimar(&pastas(), &sem_donos(), &discos()[0], 1_000);
         let recusa = julgar(
             &nome("2026-08-22_Apps"),
             &pastas(),
             &apertado,
             &dispositivo(),
             &discos(),
-            &Donos::novo(None, Vec::new()),
+            &sem_donos(),
         )
         .unwrap_err();
 
@@ -871,11 +887,47 @@ mod testes {
         // Um residuo e uma gravacao pela metade; o tamanho dele nao diz nada
         // sobre o de uma imagem inteira, e contaria **para menos** — que e o
         // lado caro da regra.
-        let so_residuo = vec![residuo("2026-08-22_Interrompido")];
-        let estimativa = estimar(&so_residuo, &discos()[0], LIVRE);
+        // Deste computador, senao o teste passaria pelo filtro do dono e nao
+        // pelo do residuo.
+        let so_residuo = vec![do_computador(
+            residuo("2026-08-22_Interrompido"),
+            PLACA_DO_NOTE,
+        )];
+        let estimativa = estimar(&so_residuo, &vistos_do_note(), &discos()[0], LIVRE);
 
         assert_eq!(estimativa.pela_maior_imagem, 0);
         assert_eq!(estimativa.minimo, estimativa.pelo_em_uso);
+    }
+
+    #[test]
+    fn a_imagem_de_outro_computador_nao_entra_na_estimativa() {
+        // O marco da WPC-669, em 07/12/2026: o `CARR` estimou ~102,0 GB porque
+        // a maior imagem do dispositivo era a `MARCO_WPC`, de 78,4 GB, do
+        // outro computador. A imagem do `CARR` saiu com 36,0 GB. Aqui, visto
+        // do `NOTE-TRABALHO`, que nao tem imagem nenhuma no dispositivo.
+        let pastas = vec![
+            do_computador(imagem("MARCO_WPC", 78_400_000_000), PLACA_DO_WPC),
+            imagem("SEM_INFO_DMI", 90_000_000_000),
+        ];
+        let estimativa = estimar(&pastas, &vistos_do_note(), &discos()[0], LIVRE);
+
+        assert_eq!(estimativa.pela_maior_imagem, 0);
+        assert_eq!(estimativa.minimo, 50_838_103_065);
+    }
+
+    #[test]
+    fn a_imagem_deste_computador_conta_mesmo_com_outra_maior_no_dispositivo() {
+        let pastas = vec![
+            do_computador(imagem("MARCO_WPC", 200_000_000_000), PLACA_DO_WPC),
+            do_computador(
+                imagem("2026-09-03_Trabalho", 100_000_000_000),
+                PLACA_DO_NOTE,
+            ),
+        ];
+        let estimativa = estimar(&pastas, &vistos_do_note(), &discos()[0], LIVRE);
+
+        assert_eq!(estimativa.pela_maior_imagem, 130_000_000_000);
+        assert_eq!(estimativa.minimo, 130_000_000_000);
     }
 
     // ─────────── C-10: a pendencia que a E4 deixou para a E6 ───────────
@@ -897,14 +949,14 @@ mod testes {
             disco(2, "SEGUNDO", &['R'], TipoDeMidia::DiscoExterno),
         ];
 
-        let estimativa = estimar(&pastas(), &partidos[0], LIVRE);
+        let estimativa = estimar(&pastas(), &sem_donos(), &partidos[0], LIVRE);
         match julgar(
             &nome("2026-08-22_Apps"),
             &pastas(),
             &estimativa,
             &dispositivo(),
             &partidos,
-            &Donos::novo(None, Vec::new()),
+            &sem_donos(),
         )
         .unwrap_err()
         {
@@ -920,7 +972,7 @@ mod testes {
         // "Nao consegui olhar" nunca vira "sao dispositivos diferentes" — o
         // padrao que o ADR-0005 nomeou. Com a enumeracao vazia, o pre-voo
         // segue: a recusa exige ter visto os dois.
-        let estimativa = estimar(&pastas(), &discos()[0], LIVRE);
+        let estimativa = estimar(&pastas(), &sem_donos(), &discos()[0], LIVRE);
         assert!(
             julgar(
                 &nome("2026-08-22_Apps"),
@@ -928,7 +980,7 @@ mod testes {
                 &estimativa,
                 &dispositivo(),
                 &[],
-                &Donos::novo(None, Vec::new())
+                &sem_donos()
             )
             .is_ok()
         );
@@ -947,7 +999,7 @@ mod testes {
             disco(1, "PENDRIVE", &['E', 'R'], TipoDeMidia::Removivel),
         ];
 
-        let estimativa = estimar(&pastas(), &com_pendrive[0], LIVRE);
+        let estimativa = estimar(&pastas(), &sem_donos(), &com_pendrive[0], LIVRE);
         assert!(matches!(
             julgar(
                 &nome("2026-08-22_Apps"),
@@ -955,7 +1007,7 @@ mod testes {
                 &estimativa,
                 &dispositivo(),
                 &com_pendrive,
-                &Donos::novo(None, Vec::new())
+                &sem_donos()
             ),
             Err(RecusaDoPreVoo::MidiaRemovivel)
         ));
@@ -1015,7 +1067,7 @@ mod testes {
             dispositivo: &dispositivo,
             nome: &nome,
             origem: &discos[0],
-            espaco: estimar(&pastas, &discos[0], LIVRE),
+            espaco: estimar(&pastas, &sem_donos(), &discos[0], LIVRE),
             desarme: desarme.as_ref(),
             caminho_do_grub: r"R:\boot\grub\grub.cfg",
         });
@@ -1415,7 +1467,7 @@ mod testes {
                 e_residuo: true,
                 dono: Dono::Outro(NomeDoComputador::novo("WPC").unwrap()),
             },
-            RecusaDoPreVoo::SemEspaco(estimar(&pastas(), &discos()[0], 0)),
+            RecusaDoPreVoo::SemEspaco(estimar(&pastas(), &sem_donos(), &discos()[0], 0)),
             RecusaDoPreVoo::DispositivoPartido {
                 vault: 'E',
                 boot: 'R',

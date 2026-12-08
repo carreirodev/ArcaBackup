@@ -101,7 +101,8 @@ pub fn executar(contexto: &Contexto, nome_bruto: &str) -> Resultado<()> {
     // acima: um `computador.txt` ilegivel e erro, e nao pode cortar a linha
     // que conta o desarme.
     let donos = crate::computador::Donos::ler(contexto.arquivos, &raiz_do_vault, &do_windows)?;
-    let espaco = prevoo::estimar(&pastas, origem, dispositivo.vault.livre_bytes);
+    // E B-4 tambem, que so conta as imagens deste computador (WPC-672).
+    let espaco = prevoo::estimar(&pastas, &donos, origem, dispositivo.vault.livre_bytes);
 
     // C-1: desarmar acontece **incondicionalmente**, como primeiro passo, sem
     // consultar estado nenhum. Nao e um passo do pre-voo que se possa deixar

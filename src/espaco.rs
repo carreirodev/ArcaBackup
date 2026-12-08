@@ -1,6 +1,6 @@
 //! A regra de espaco de B-4.
 //!
-//! > Espaco minimo: o maior entre `maior imagem do dispositivo × 1,3` e
+//! > Espaco minimo: o maior entre `maior imagem deste computador × 1,3` e
 //! > `em uso × 0,45`. Entre 1× e 1,5× disso: avisar e pedir confirmacao
 //! > digitada.
 //!
@@ -10,9 +10,17 @@
 //!
 //! # As duas estimativas dizem coisas diferentes, e por isso ha as duas
 //!
-//! `maior imagem × 1,3` e um numero **medido neste dispositivo**: e o tamanho
-//! que uma imagem desta maquina de fato ocupou, com folga. Ele so existe
-//! depois do primeiro backup.
+//! `maior imagem × 1,3` e um numero **medido neste dispositivo, para este
+//! computador**: e o tamanho que uma imagem desta maquina de fato ocupou, com
+//! folga. Ele so existe depois do primeiro backup deste computador neste
+//! dispositivo.
+//!
+//! Ate 08/12/2026 a regra dizia "maior imagem do dispositivo", e era a mesma
+//! coisa enquanto um dispositivo servia a um computador so. Com dois
+//! (ADR-0030), deixou de ser: no marco da WPC-669 o `CARR` estimou ~102,0 GB
+//! pela imagem de 78,4 GB do `WPC`, e a dele saiu com 36,0 GB. Quem escolhe
+//! as imagens deste computador e [`crate::prevoo::estimar`] (WPC-672); aqui
+//! chega so o numero.
 //!
 //! `em uso × 0,45` e uma **estimativa de compressao**: o §3.3 do PRD registra
 //! que o `-z9p` levou a imagem a ~39% do volume em uso, e 0,45 e isso com
@@ -40,7 +48,7 @@
 use crate::formato::tamanho;
 use std::fmt;
 
-/// Quanto a maior imagem do dispositivo sugere, em milesimos.
+/// Quanto a maior imagem deste computador sugere, em milesimos.
 const FATOR_DA_MAIOR_IMAGEM: u64 = 1_300;
 
 /// Quanto o disco em uso sugere, em milesimos. O §3.3 mediu ~39% com `-z9p`.
@@ -69,7 +77,8 @@ pub enum Veredito {
 /// vir "espaco insuficiente" precisa poder conferir de onde o numero saiu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Estimativa {
-    /// `maior imagem × 1,3`, ou zero se nao ha imagem no dispositivo.
+    /// `maior imagem × 1,3`, ou zero se nao ha imagem deste computador no
+    /// dispositivo.
     pub pela_maior_imagem: u64,
     /// `em uso × 0,45`.
     pub pelo_em_uso: u64,
@@ -107,9 +116,9 @@ impl fmt::Display for Estimativa {
 
 /// A regra de B-4.
 ///
-/// `maior_imagem` e zero quando o dispositivo nao tem imagem nenhuma — e ai a
-/// estimativa por compressao e a unica que existe, que e exatamente o caso do
-/// primeiro backup de um dispositivo novo.
+/// `maior_imagem` e zero quando o dispositivo nao tem imagem nenhuma deste
+/// computador — e ai a estimativa por compressao e a unica que existe, que e o
+/// caso do primeiro backup de cada computador.
 pub fn avaliar(maior_imagem: u64, em_uso: u64, livre: u64) -> Estimativa {
     // Em milesimos, e nao em ponto flutuante: sao bytes, e o arredondamento de
     // um `f64` num numero de doze digitos nao e o que se quer numa regra que

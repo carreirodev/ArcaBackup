@@ -53,7 +53,7 @@ Aquilo de onde uma imagem sai e para onde ela volta. Cada imagem, cada sondagem 
 
 **O nome é o que o usuário deu ao apresentá-lo, e vale naquele dispositivo.** O nome do Windows é só a sugestão. Dois computadores não levam o mesmo nome no mesmo dispositivo.
 
-**Só a restauração fica presa a ele.** Uma imagem só restaura no computador de onde saiu. Listar, conferir e verificar valem para a imagem de qualquer um.
+**Só a restauração fica presa a ele.** Uma imagem só restaura no computador de onde saiu. Listar, conferir e verificar valem para a imagem de qualquer um. A estimativa de espaço do backup também só olha as imagens dele, porque a de outro computador diz quanto ocupou o disco de lá (WPC-672).
 _Evitar_: máquina, PC, host, estação
 
 **Apresentar**:
