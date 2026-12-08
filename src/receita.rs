@@ -593,56 +593,63 @@ pub enum RecusaDaReceita {
     },
 }
 
+// WPC-670, 08/12/2026: a tela diz só o que aconteceu e o que fazer; o porquê
+// mora aqui. Cada recusa abaixo protege a receita de um jeito que a tela não
+// explica mais:
+//
+// - o pipe faz o Clonezilla descartar a string inteira e abrir o menu
+//   interativo, sem executar nada e sem avisar (§3.2); valem so `>` e `>>`;
+// - a receita mora dentro de um `bash -c '...'` e de um
+//   `ocs_live_run="..."`, e uma aspa de qualquer tipo fecha um dos dois no
+//   meio;
+// - a substituicao de comando faz a string virar outra coisa entre a
+//   gravacao e a execucao, e o que se validou deixa de ser o que roda;
+// - a receita e uma linha so do `grub.cfg`, e nada nela pode quebrar linha;
+// - acima do teto o kernel trunca a linha em silencio, e uma receita truncada
+//   abre o menu interativo do Clonezilla;
+// - um disco ou um nome carregado ate uma receita que nao o usa e um valor
+//   que ninguem confere.
+//
+// Quase todas sao defeito do ARCA, e nao da pessoa: o nome ja passou por B-2
+// e o disco pelo validador de [`Disco`] antes de chegar aqui. So o tamanho da
+// linha tem saida do lado de quem digita, e e so ela que diz o que fazer.
 impl fmt::Display for RecusaDaReceita {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            RecusaDaReceita::Pipe => write!(
-                f,
-                "a receita tem um pipe (`|`): o Clonezilla descarta a string inteira e abre o menu interativo, sem executar nada e sem avisar. Na receita valem so `>` e `>>`"
-            ),
-            RecusaDaReceita::AspaSimples => write!(
-                f,
-                "a receita tem aspa simples: ela mora dentro de um `bash -c '...'`, e uma aspa simples o fecha no meio"
-            ),
-            RecusaDaReceita::AspaDupla => write!(
-                f,
-                "a receita tem aspa dupla: ela mora dentro de um `ocs_live_run=\"...\"`, e uma aspa dupla o fecha no meio"
-            ),
-            RecusaDaReceita::SubstituicaoDeComando { marca } => write!(
-                f,
-                "a receita tem `{marca}`: substituicao de comando faz a string virar outra coisa entre a gravacao e a execucao, e o que se validou deixa de ser o que roda"
-            ),
-            RecusaDaReceita::CaractereDeControle { codigo } => write!(
-                f,
-                "a receita tem um caractere de controle (U+{codigo:04X}): a receita e uma linha so do `grub.cfg`, e nada nela pode quebrar linha"
-            ),
-            RecusaDaReceita::NaoAscii { caractere } => write!(
-                f,
-                "a receita tem `{caractere}`, que nao e ASCII: o que atravessa o grub e o live system e ASCII"
-            ),
-            RecusaDaReceita::DiscoVazio => write!(f, "nenhum disco foi nomeado para a operacao"),
+            RecusaDaReceita::Pipe => write!(f, "a receita tem `|`"),
+            RecusaDaReceita::AspaSimples => write!(f, "a receita tem aspa simples"),
+            RecusaDaReceita::AspaDupla => write!(f, "a receita tem aspa dupla"),
+            RecusaDaReceita::SubstituicaoDeComando { marca } => {
+                write!(f, "a receita tem `{marca}`")
+            }
+            RecusaDaReceita::CaractereDeControle { codigo } => {
+                write!(f, "a receita tem um caractere de controle (U+{codigo:04X})")
+            }
+            RecusaDaReceita::NaoAscii { caractere } => {
+                write!(f, "a receita tem `{caractere}`, que nao e ASCII")
+            }
+            RecusaDaReceita::DiscoVazio => write!(f, "nenhum disco foi nomeado"),
             RecusaDaReceita::DiscoInvalido { caractere } => write!(
                 f,
-                "`{caractere}` nao e aceito em nome de disco: o Linux os nomeia com letras minusculas e digitos, como `nvme0n1` ou `sda`"
+                "`{caractere}` nao vale em nome de disco, como `nvme0n1` ou `sda`"
             ),
-            RecusaDaReceita::DiscoNaoComecaComLetra => write!(
-                f,
-                "nome de disco tem de comecar por letra, como `nvme0n1` ou `sda`"
-            ),
+            RecusaDaReceita::DiscoNaoComecaComLetra => {
+                write!(f, "nome de disco comeca por letra, como `nvme0n1` ou `sda`")
+            }
             RecusaDaReceita::SeloInvalido { tem } => write!(
                 f,
-                "`{tem}` nao e um selo: sao {DIGITOS_DO_SELO} digitos hexadecimais minusculos"
+                "`{tem}` nao e um selo de {DIGITOS_DO_SELO} digitos hexadecimais"
             ),
             RecusaDaReceita::LinhaLongaDemais { tem, teto } => write!(
                 f,
-                "a receita ocuparia {tem} caracteres na linha do grub.cfg, e o orcamento e {teto}: acima disso o kernel trunca a linha em silencio, e uma receita truncada faz o Clonezilla abrir o menu interativo. Use um nome de imagem mais curto"
+                "a receita passa do limite ({tem} de {teto} caracteres). Use um nome de imagem mais curto"
             ),
             RecusaDaReceita::DiscoIncoerente {
                 operacao,
                 tem_disco: true,
             } => write!(
                 f,
-                "a operacao `{}` nao nomeia disco nenhum na receita — quem o faz sao o `savedisk` e o `restoredisk` —, e veio um. Um disco carregado ate uma receita que nao o usa e um valor que ninguem confere",
+                "a operacao `{}` nao usa disco, e veio um",
                 operacao.nome()
             ),
             RecusaDaReceita::DiscoIncoerente {
@@ -650,7 +657,7 @@ impl fmt::Display for RecusaDaReceita {
                 tem_disco: false,
             } => write!(
                 f,
-                "a operacao `{}` nomeia um disco na receita e nenhum foi dado",
+                "a operacao `{}` precisa de um disco, e nenhum foi dado",
                 operacao.nome()
             ),
             RecusaDaReceita::NomeIncoerente {
@@ -658,7 +665,7 @@ impl fmt::Display for RecusaDaReceita {
                 tem_nome: true,
             } => write!(
                 f,
-                "a operacao `{}` nao opera sobre imagem nenhuma — ela lê os discos da maquina —, e veio um nome. Um nome carregado ate uma receita que nao o usa e um valor que ninguem confere",
+                "a operacao `{}` nao usa imagem, e veio um nome",
                 operacao.nome()
             ),
             RecusaDaReceita::NomeIncoerente {
@@ -666,7 +673,7 @@ impl fmt::Display for RecusaDaReceita {
                 tem_nome: false,
             } => write!(
                 f,
-                "a operacao `{}` opera sobre uma imagem e nenhuma foi nomeada",
+                "a operacao `{}` precisa de uma imagem, e nenhuma foi nomeada",
                 operacao.nome()
             ),
         }

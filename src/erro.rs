@@ -14,7 +14,7 @@ pub enum Erro {
     /// O comando existe na superficie da linha de comando, mas a etapa que o
     /// entrega ainda nao foi construida. Nomear a etapa evita que isto seja
     /// confundido com uma falha.
-    #[error("`arca {comando}` chega na etapa {etapa}; a fundacao ja esta de pe")]
+    #[error("`arca {comando}` ainda nao esta disponivel")]
     AindaNaoImplementado {
         comando: &'static str,
         etapa: &'static str,
@@ -23,18 +23,22 @@ pub enum Erro {
     /// B-2: o nome que o usuario digitou nao serve. A recusa carrega o motivo
     /// proprio — quem digitou um nome com acento precisa ouvir "acento", e
     /// nao "nome invalido".
-    #[error("nome de imagem recusado (B-2): {0}")]
+    #[error("nome de imagem recusado: {0}")]
     NomeRecusado(crate::nome::Recusa),
 
     /// C-2: o porteiro da receita recusou, **antes** de qualquer gravacao.
     /// Este erro nunca chega depois de o `grub.cfg` ter sido tocado.
-    #[error("receita recusada (C-2): {0}")]
+    #[error("receita recusada: {0}")]
     ReceitaRecusada(crate::receita::RecusaDaReceita),
 
     /// O pre-voo recusou a operacao **antes** de qualquer gravacao (B-3, B-4,
     /// C-6, C-10). Como o de C-2, este erro nunca chega depois de algo ter
     /// sido tocado.
-    #[error("o pre-voo recusou: {0}")]
+    ///
+    /// Sem prefixo desde a WPC-670 (08/12/2026): o pre-voo serve a quatro
+    /// comandos, e "o pre-voo recusou" nomeava uma peca interna. O motivo
+    /// sozinho ja diz o que houve.
+    #[error("{0}")]
     PreVooRecusou(crate::prevoo::RecusaDoPreVoo),
 
     /// A restauracao foi recusada **antes** da confirmacao digitada, e portanto
@@ -43,12 +47,12 @@ pub enum Erro {
     /// Toda recusa desta familia acontece antes de o usuario digitar o nome da
     /// imagem: ninguem digita o nome inteiro de uma imagem para ouvir um nao
     /// depois — a mesma regra que a E7 aplicou ao disco de origem.
-    #[error("a restauracao foi recusada: {0}")]
+    #[error("restauracao recusada: {0}")]
     RestauracaoRecusada(crate::comandos::restore::RecusaDaRestauracao),
 
     /// V-1 e V-2 recusam antes de conferir nada e antes de armar nada: a
     /// imagem nao existe, e residuo (L-2), ou o `MD5SUMS` dela nao serve.
-    #[error("a verificacao foi recusada: {0}")]
+    #[error("verificacao recusada: {0}")]
     VerificacaoRecusada(crate::comandos::verify::RecusaDaVerificacao),
 
     /// V-1 conferiu e a imagem nao passou (S-5).
@@ -60,7 +64,7 @@ pub enum Erro {
     /// inteira ja foi impressa quando isto sobe, com cada arquivo que nao
     /// bateu.
     #[error(
-        "a imagem `{nome}` NAO passou na conferencia: {quantos} arquivos nao bateram com o `MD5SUMS`. O detalhe de cada um esta na tela acima"
+        "a imagem `{nome}` foi reprovada: {quantos} arquivo(s) com erro, listados acima. Para ter uma imagem boa: arca backup <nome>"
     )]
     ImagemReprovada { nome: String, quantos: usize },
 
@@ -70,7 +74,7 @@ pub enum Erro {
     /// Como a de C-2 e a do pre-voo, esta recusa nunca chega depois de algo ter
     /// sido tocado — e aqui isso vale mais do que em qualquer outro comando,
     /// porque o que vem depois apaga um disco inteiro.
-    #[error("o `arca prepare` recusou o disco: {0}")]
+    #[error("preparacao recusada: {0}")]
     PreparacaoRecusada(crate::preparacao::RecusaDaPreparacao),
 
     /// O terceiro tempo de PR-4: o disco relido **não é** o do plano.
@@ -79,8 +83,12 @@ pub enum Erro {
     /// dispositivo desta mesa passou de disco 1 a disco 2 com um segundo SSD
     /// conectado. Entre imprimir o plano e escrever a tabela há uma pessoa
     /// lendo e digitando, e nesse intervalo cabe trocar um cabo.
+    ///
+    /// WPC-670, 08/12/2026: a tela diz so o que aconteceu e o que fazer; o
+    /// porque mora aqui. "Nada foi apagado" fica porque a pessoa acabou de ver
+    /// um plano que apaga um disco.
     #[error(
-        "o disco {indice} NAO e mais o que estava no plano (`{modelo}`), ou sumiu da enumeracao. Nada foi apagado. O indice do Windows muda quando se conecta ou desconecta um disco — rode `arca prepare --dispositivo <indice>` de novo e confira o modelo e o tamanho na tela antes de responder"
+        "o disco {indice} nao e mais o `{modelo}` do plano. Nada foi apagado. Rode de novo: arca prepare"
     )]
     DiscoMudouEntreOPlanoEOSim { indice: u32, modelo: String },
 
@@ -99,9 +107,10 @@ pub enum Erro {
     ///
     /// Zero é o `bcdedit` tendo recusado sem dizer; mais de um não diz qual
     /// vale, e escolher o errado apontaria o boot da máquina para outro lugar.
-    #[error(
-        "o `bcdedit /copy` respondeu com {quantos} identificadores, e o ARCA precisa de exatamente um para saber que entrada de boot acabou de criar. O ARCA acha o identificador pela FORMA — 36 caracteres entre chaves —, e nunca pelo texto, que vem traduzido. A resposta foi: {resposta}"
-    )]
+    ///
+    /// A resposta do `bcdedit` saiu da tela na WPC-670 (08/12/2026) e
+    /// continua no `arca.log`, que registra o erro inteiro.
+    #[error("a entrada de boot do ARCA nao foi criada. Rode o comando de novo")]
     EntradaNaoFoiCriada { quantos: usize, resposta: String },
 
     /// C-15 com C-4: o `bcdedit` listou o firmware mas saiu com codigo, e nao
@@ -110,14 +119,17 @@ pub enum Erro {
     /// segunda entrada e exatamente o que C-4 proibe. A recusa acontece
     /// **antes** do ponto sem volta do `arca prepare` e antes da pergunta do
     /// `arca sondar`, e por isso custa so rodar de novo.
+    ///
+    /// O `bcdedit` fica na tela porque e a pessoa quem tem de roda-lo para
+    /// ver o erro que ele da no fim da listagem.
     #[error(
-        "o `bcdedit /enum firmware` listou o firmware mas saiu com codigo {codigo}. Nao ha entrada `ARCA` nem `Clonezilla` nessa listagem para reusar, e o ARCA nao CRIA entrada de firmware a partir de uma leitura que o `bcdedit` recusou (C-15, C-4). Nada foi apagado. Rode `bcdedit /enum firmware` numa janela elevada, leia o que ele diz DEPOIS da listagem, conserte isso e rode o comando de novo"
+        "as entradas de boot deste computador nao se deixaram ler (codigo {codigo}). Nada foi apagado. Rode `bcdedit /enum firmware` como administrador, corrija o erro do fim da listagem e rode o comando de novo"
     )]
     EntradaNaoNasceDeLeituraRecusada { codigo: i32 },
 
     /// C-3 sobre o `path` da entrada nova.
     #[error(
-        "a entrada de firmware {identificador} devia carregar `{esperado}` e a releitura mostra `{tem}`. O dispositivo esta particionado e com o Clonezilla dentro; o que falta e a entrada de boot apontar para o `.efi` certo"
+        "a entrada de boot do ARCA nao ficou apontando para o Clonezilla. Rode o comando de novo"
     )]
     CaminhoDoEfiRecusado {
         identificador: String,
@@ -141,9 +153,7 @@ pub enum Erro {
     /// neste projeto** — `Leitura::entrada_do_arca` procura por ela, e não por
     /// um GUID guardado, porque o identificador nomeia o slot da NVRAM e o
     /// firmware o reescreve (ADR-0025).
-    #[error(
-        "a entrada de firmware {identificador} devia se chamar `{esperado}` e a releitura mostra `{tem}`. O bcdedit respondeu sem escrever, que e o C-6 medido. O dispositivo esta particionado e com o Clonezilla dentro — rode `arca prepare` de novo no mesmo disco, que daqui em diante ele e idempotente"
-    )]
+    #[error("a entrada de boot do ARCA nao foi renomeada. Rode o comando de novo")]
     DescricaoDoFirmwareRecusada {
         identificador: String,
         esperado: String,
@@ -153,9 +163,10 @@ pub enum Erro {
     /// A entrada continua na ordem permanente depois de mandada sair.
     ///
     /// `bcdedit /copy` a põe lá sozinho, e deixá-la é acrescentar um caminho
-    /// permanente para bootar no dispositivo — o perigo que C-5 nomeia.
+    /// permanente para bootar no dispositivo — o perigo que C-5 nomeia. Por
+    /// isso a tela pede para tirar o SSD antes de religar.
     #[error(
-        "a entrada {identificador} devia ter saido da ordem permanente de boot e a releitura mostra [{ordem}]. Deixa-la ali acrescenta um caminho permanente para a maquina bootar no dispositivo, que e o que C-5 existe para impedir — e ligar a maquina com ele conectado passaria a abrir o menu do Clonezilla"
+        "a entrada de boot do ARCA nao saiu da ordem de boot. Remova o SSD antes de religar e rode o comando de novo"
     )]
     EntradaContinuaNaOrdem {
         identificador: String,
@@ -168,9 +179,7 @@ pub enum Erro {
     /// Sem ele nao ha o que clonar, e nao ha como calcular o espaco de B-4.
     /// **Nao se supoe que e o disco 0**: numa maquina com dois discos isso
     /// daria a origem errada, e a origem errada e o que a receita nomeia.
-    #[error(
-        "a enumeracao de discos nao achou o disco onde o Windows esta, separado do dispositivo ARCA. Sem ele nao ha origem para o backup, e o ARCA nao supoe que seja o disco 0 — numa maquina com dois discos isso nomearia o disco errado na receita"
-    )]
+    #[error("o disco do Windows nao foi encontrado, e sem ele nao ha o que copiar")]
     OrigemDesconhecida,
 
     /// O `estado.json` do `ARCABOOT` nao pode ser lido nem escrito sem
@@ -188,7 +197,7 @@ pub enum Erro {
     /// nenhuma saida, e a saida existe: `arca desarmar` nao consulta estado
     /// nenhum (C-1) e por isso funciona justamente aqui.
     #[error(
-        "o estado do job nao pode ser lido: {0}. Isto NAO quer dizer que nao ha job: o dispositivo pode estar armado, e o que dizia qual job era este se perdeu. Rode `arca status` para ver se ha boot unico armado, e `arca desarmar` para devolver o dispositivo ao estado inerte — ele nao consulta estado nenhum, e por isso funciona mesmo com este arquivo ilegivel. O ARCA nao apaga o arquivo (B-10)"
+        "o job gravado no dispositivo nao se deixa ler: {0}. O dispositivo pode estar armado. Rode: arca desarmar"
     )]
     EstadoRecusado(crate::estado::RecusaDoEstado),
 
@@ -199,50 +208,48 @@ pub enum Erro {
     /// diz de qual computador cada sondagem e cada imagem sao, e um computador
     /// sem ele seria confundido com outro. Uma segunda forma de identifica-lo
     /// ficou para um issue proprio, se um computador assim aparecer.
-    #[error(
-        "este computador nao pode ser apresentado ao dispositivo: {0}. O ARCA reconhece cada computador pelo numero unico da placa-mae, e sem ele as sondagens e as imagens deste computador se confundiriam com as de outro. Nada foi armado"
-    )]
+    #[error("este computador nao pode usar o ARCA: {0}")]
     PlacaSemNumeroUnico(crate::computador::SemNumeroUnico),
 
     /// O `computador.txt` de um computador apresentado nao se deixa lê.
     ///
     /// Erro, e nao computador a menos: e ele que guarda o nome, e pular o
     /// arquivo deixaria aquele nome livre para outro computador.
+    ///
+    /// O caminho fica na tela porque e a pessoa quem vai abrir o arquivo.
     #[error(
-        "o nome de um computador gravado no dispositivo nao se lê ({motivo}): {caminho}. Corrija o arquivo a mao, com o nome numa linha so: letras e digitos sem acento, espaco, ponto, sublinhado e traco. O `arca sondar` nao o regrava, porque e ao lê-lo que ele para"
+        "o nome de um computador no dispositivo nao se deixa ler ({motivo}). Corrija {caminho}: o nome numa linha so, sem acento"
     )]
     ComputadorIlegivel { caminho: PathBuf, motivo: String },
 
     /// A lista dos computadores que devem devolver a ordem de boot nao se lê
     /// (WPC-668). So o ARCA a escreve, um numero de placa por linha.
     #[error(
-        "a lista dos computadores que devem devolver a ordem de boot nao se lê ({motivo}): {caminho}. O ARCA so escreve ali numeros de placa, um por linha"
+        "a lista de ordens de boot a devolver tem uma linha que nao se entende ({motivo}). Corrija {caminho}: um numero de placa por linha"
     )]
     OrdemADevolverIlegivel { caminho: PathBuf, motivo: String },
 
     /// O `arca sondar` perguntou o nome do computador, nao havia sugestao
     /// valida, e nada foi digitado.
-    #[error(
-        "nenhum nome foi dado a este computador, e sem nome ele nao e apresentado. Nada foi armado"
-    )]
+    #[error("nenhum nome foi dado a este computador. Rode de novo: arca sondar")]
     ComputadorSemNome,
 
     /// A fonte de entropia do Windows recusou. Sem selo nao se arma (C-11):
     /// um job sem selo e um job cujo desfecho ninguem consegue reclamar.
     #[error(
-        "o Windows nao entregou os bytes do selo (NTSTATUS {estado:#010x}). Sem selo nao ha como ligar o desfecho ao job, e o ARCA nao arma sem isso"
+        "o Windows nao gerou o selo do job (codigo {estado:#010x}). Nada foi armado. Rode o comando de novo"
     )]
     EntropiaIndisponivel { estado: i32 },
 
     /// O `grub.cfg` do dispositivo nao pode ser desarmado sem adivinhacao.
     /// Como o de C-2, este erro chega **antes** da gravacao: um `grub.cfg`
     /// armado ainda boota, e um pela metade nao.
-    #[error("o grub.cfg nao foi alterado: {0}")]
+    #[error("o menu de boot do dispositivo nao foi alterado: {0}")]
     GrubRecusado(crate::grub::RecusaDoGrub),
 
     /// Nao ha de onde derivar o `menuentry` do ARCA. Chega **antes** de
     /// qualquer gravacao, como o de C-2.
-    #[error("o bloco do ARCA nao pode ser montado: {0}")]
+    #[error("a receita nao pode ser montada: {0}")]
     MenuentryRecusado(crate::menuentry::RecusaDoMenuentry),
 
     /// C-4 sem nada a migrar: nao ha entrada `ARCA` nem a legada `Clonezilla`.
@@ -251,15 +258,18 @@ pub enum Erro {
     /// WPC-664, o `arca sondar` — e a recusa manda para o `sondar`, porque o
     /// caso comum dela e um dispositivo pronto conectado a um computador que
     /// nunca o viu, e o `prepare` comecaria apagando as imagens.
+    ///
+    /// "Sem apagar nada" fica na tela: quem conhece o `arca prepare` teme que
+    /// criar a entrada apague as imagens.
     #[error(
-        "nao ha entrada de firmware chamada `ARCA` nem a legada `Clonezilla` neste computador, e sem uma delas nao ha por onde ele bootar no dispositivo sem F12. Armar nao cria entrada de boot (C-4). Rode `arca sondar`: ele cria a entrada neste computador sem apagar nada do dispositivo"
+        "este computador nao tem a entrada de boot do ARCA. Rode: arca sondar (cria a entrada sem apagar nada)"
     )]
     SemEntradaDeFirmware,
 
     /// C-4 com C-3: mandou-se renomear a entrada legada e a releitura mostra
     /// que ela continua com o nome antigo.
     #[error(
-        "a entrada de firmware {identificador} devia ter sido migrada de `{de}` para `ARCA` e a releitura ainda mostra `{tem}`. O sucesso do bcdedit nunca e prova (C-3), e o ARCA nao arma sobre uma entrada que nao sabe se mexeu"
+        "a entrada de boot `{de}` nao foi renomeada para `ARCA`. Nada foi armado. Rode o comando de novo"
     )]
     EntradaNaoMigrou {
         identificador: String,
@@ -273,7 +283,7 @@ pub enum Erro {
     /// E assim que a rejeicao silenciosa do §3.1 se revela — nao por etiqueta,
     /// que essas palavras nao saem do `bcdedit`, mas pela releitura de C-3.
     #[error(
-        "a entrada de firmware {identificador} devia apontar para `{esperado}` e a releitura mostra `{tem}`. O bcdedit responde \"êxito\" e mantem o valor antigo quando o alvo e midia removivel (C-6, §3.1) — um dispositivo assim boota por F12, nunca por entrada de firmware"
+        "a entrada de boot nao aceitou apontar para o dispositivo, o que acontece com midia removivel. Este dispositivo so boota pelo menu do F12"
     )]
     AlvoDoFirmwareRecusado {
         identificador: String,
@@ -287,9 +297,7 @@ pub enum Erro {
     /// O dispositivo fica com receita gravada e a maquina reinicia no Windows.
     /// O que este erro impede e o reinicio: um ARCA que reiniciasse aqui
     /// dispararia o reinicio sem saber se armou.
-    #[error(
-        "a marca de boot unico devia apontar para {identificador} e a releitura mostra {tem}. O grub.cfg ficou com a receita gravada e a maquina NAO foi reiniciada: rode `arca desarmar` para devolver o dispositivo ao estado inerte"
-    )]
+    #[error("o boot unico nao foi armado, e o computador nao foi reiniciado. Rode: arca desarmar")]
     BootUnicoNaoArmou { identificador: String, tem: String },
 
     /// A marca de boot unico pegou, e o identificador **deixou de nomear a
@@ -320,7 +328,7 @@ pub enum Erro {
     /// porque custa uma comparacao de texto e o modo de falha e o pior que
     /// este comando tem.
     #[error(
-        "armei o boot unico em {identificador} e a releitura mostra que esse identificador e da entrada `{descricao}`, e nao do ARCA. O identificador do bcdedit nomeia o slot da NVRAM, e nao a entrada — o firmware pode te-los reescrito. O grub.cfg ficou com a receita gravada e a maquina NAO foi reiniciada: rode `arca desarmar` e confira o firmware com `arca status`"
+        "o boot unico ficou apontando para `{descricao}`, e nao para o ARCA. O computador nao foi reiniciado. Rode: arca desarmar"
     )]
     BootUnicoApontaParaOutra {
         identificador: String,
@@ -341,9 +349,7 @@ pub enum Erro {
     /// nenhuma. **O `porque` ja diz isso quando sondar resolve**, e por isso a
     /// frase fixa nao repete: cada recusa de [`crate::blkdev::SemNome`] diz a
     /// saida dela, e `ModeloAmbiguo` nao tem essa.
-    #[error(
-        "o nome que o Linux da ao disco de origem nao foi determinado, e a receita precisa dele: {porque}. O ARCA nao aceita esse nome digitado nem o deriva do indice do Windows — o indice do Windows nao e o do Linux, e um nome sem oraculo nomearia o disco errado numa receita (§4.5)"
-    )]
+    #[error("o disco de origem nao foi identificado: {porque}")]
     DiscoDeOrigemPorDeterminar { porque: String },
 
     /// A linha do disco de origem traz um sistema de arquivos no disco
@@ -357,13 +363,16 @@ pub enum Erro {
     /// tirar: ninguem mediu um jeito que nao toque no Windows (decisao do
     /// usuario, 07/12/2026).
     #[error(
-        "o disco {disco} tem uma sobra de outro sistema ({sobra}): a lista de discos deste computador a mostra no disco inteiro, e nao numa particao. Com ela o Clonezilla nao salva a tabela de particao, para pedindo Enter, e a imagem sai reprovada. A sobra precisa ser tirada do disco fora do ARCA; depois rode `arca sondar` de novo. Nada foi armado"
+        "o disco {disco} tem uma sobra de outro sistema ({sobra}), e com ela a imagem sairia reprovada. Tire a sobra fora do ARCA e rode: arca sondar"
     )]
     SobraNoDiscoDeOrigem { disco: String, sobra: String },
 
     /// S-2: a confirmacao digitada nao bate com o nome da imagem.
+    ///
+    /// Serve ao backup, a restauracao e ao preparo; a garantia cobre os dois
+    /// medos de quem acabou de ver um plano: o disco apagado e o job armado.
     #[error(
-        "a confirmacao nao bate: era para digitar `{esperado}` e veio `{digitado}`. Nada foi armado"
+        "a confirmacao nao bate: era `{esperado}` e veio `{digitado}`. Nada foi apagado nem armado"
     )]
     ConfirmacaoNaoBate { esperado: String, digitado: String },
 
@@ -379,7 +388,7 @@ pub enum Erro {
     /// mostra que ela continua la. O sucesso do `bcdedit` nunca foi prova; a
     /// releitura e, e ela reprovou.
     #[error(
-        "a marca de boot unico continua no firmware depois de mandada apagar, apontando para {entradas}. O bcdedit responde \"êxito\" sem ter feito nada em alguns casos, e e por isso que o ARCA confere com /enum. Rode `arca status` e confira o firmware antes de reiniciar"
+        "o boot unico continua armado. Remova o SSD antes de reiniciar e confira com: arca status"
     )]
     BootUnicoPersistente { entradas: String },
 
@@ -392,15 +401,13 @@ pub enum Erro {
     /// releitura de C-3, seria o ARCA concluindo que a marca de boot unico
     /// sumiu porque nao conseguiu ver marca nenhuma.
     #[error(
-        "o bcdedit respondeu ao /enum {alvo} sem trazer o gerenciador de firmware. Nao da para conferir se a marca de boot unico foi apagada, e o ARCA nao trata \"nao entendi a resposta\" como \"nao ha nada armado\". Rode `arca status` e confira o firmware antes de reiniciar"
+        "as entradas de boot deste computador nao se deixaram ler. Antes de reiniciar, rode: arca status"
     )]
     FirmwareIlegivel { alvo: &'static str },
 
     /// C-5: a ordem permanente de boot mudou durante o desarmar, que nao tem
     /// nada que ver com ela.
-    #[error(
-        "a ordem permanente de boot mudou durante o desarmar, de [{antes}] para [{depois}], e desarmar nunca deveria toca-la (C-5). Confira o firmware com `arca status`"
-    )]
+    #[error("a ordem de boot do computador mudou durante o desarmar. Confira com: arca status")]
     OrdemPermanenteAlterada { antes: String, depois: String },
 
     /// C-13: mandou-se pôr o `{bootmgr}` no topo da ordem permanente, e a
@@ -411,22 +418,20 @@ pub enum Erro {
     /// A consequencia de deixar passar e concreta: quem lesse a tela acharia
     /// que a maquina volta ao Windows, e ela continuaria bootando no
     /// dispositivo a cada reinicio.
-    #[error(
-        "mandei por o gerenciador do Windows no topo da ordem permanente de boot e a releitura mostra [{ordem}]. O bcdedit respondeu sem escrever, ou escreveu noutro lugar. Enquanto isso, ligar a maquina com o SSD conectado continua bootando nele (C-13)"
-    )]
+    #[error("o Windows nao voltou para o topo da ordem de boot. Remova o SSD antes de religar")]
     OrdemNaoDevolvida { ordem: String },
 
     /// O UAC foi recusado ou fechado. Nao e falha do ARCA, e uma decisao do
     /// usuario, e merece mensagem propria.
     #[error(
-        "elevacao recusada: o ARCA escreve no grub.cfg e fala com o bcdedit, e nenhuma das duas coisas roda sem privilegio administrativo"
+        "o ARCA precisa de permissao de administrador. Rode de novo e aceite o pedido do Windows"
     )]
     ElevacaoRecusada,
 
-    #[error("nao foi possivel relancar o ARCA com elevacao: {0}")]
+    #[error("nao foi possivel pedir permissao de administrador: {0}")]
     FalhaAoElevar(String),
 
-    #[error("nao foi possivel descobrir o caminho do proprio executavel: {0}")]
+    #[error("nao foi possivel achar o proprio arca.exe: {0}")]
     ExecutavelDesconhecido(std::io::Error),
 
     #[error("{operacao} falhou em {caminho}: {origem}")]
@@ -458,7 +463,7 @@ pub enum Erro {
         saida: String,
     },
 
-    #[error("nao foi possivel saber se este processo esta elevado: {0}")]
+    #[error("nao foi possivel saber se o ARCA roda como administrador: {0}")]
     ElevacaoIndeterminada(String),
 
     /// Nenhum volume respondeu com o rotulo `ARCAVAULT`, e ha duas razoes
@@ -468,7 +473,7 @@ pub enum Erro {
     /// jeito que um dispositivo desconectado, e dizer so "conecte o
     /// dispositivo" mandaria o usuario conectar o que ja esta na mesa.
     #[error(
-        "nenhum dispositivo ARCA conectado: nao ha volume que responda pelo rotulo ARCAVAULT. Ou o dispositivo nao esta conectado, ou o volume dele nao respondeu — um volume bloqueado pelo BitLocker ou ainda montando nao aparece"
+        "nenhum dispositivo ARCA encontrado. Conecte-o; se ja esta conectado, desbloqueie o BitLocker ou espere montar"
     )]
     DispositivoAusente,
 
@@ -482,9 +487,12 @@ pub enum Erro {
     /// bem-sucedido deixa dois conectados por definicao. A partir dai todo
     /// comando cai aqui — inclusive o `arca status`, que e o que alguem
     /// rodaria para entender o que esta acontecendo.
+    ///
+    /// `rotulo` continua no erro, e fora da tela, para os testes e o registro
+    /// saberem qual dos dois rotulos se repetiu.
     #[error(
         "{}",
-        mensagem_de_dispositivos_demais(.rotulo, .quantos, .onde, .volumes_de_boot)
+        mensagem_de_dispositivos_demais(.quantos, .onde, .volumes_de_boot)
     )]
     DispositivosDemais {
         rotulo: &'static str,
@@ -497,14 +505,11 @@ pub enum Erro {
 
         /// A letra e o rotulo de cada volume de boot conectado, como `R:
         /// ARCA-CASA, S: ARCABOOT` — so quando algum deles tem nome (C-16).
-        /// Sem nome, as letras de `onde` sao tudo o que ha para dizer, e a
-        /// mensagem sai como antes.
+        /// Sem nome, as letras de `onde` sao tudo o que ha para dizer.
         volumes_de_boot: Option<String>,
     },
 
-    #[error(
-        "o volume {rotulo} nao tem letra atribuida, e sem letra nao ha caminho por onde lê-lo. Atribua uma no Gerenciamento de Disco"
-    )]
+    #[error("o volume {rotulo} nao tem letra. Atribua uma no Gerenciamento de Disco")]
     VolumeSemLetra { rotulo: &'static str },
 
     #[error("o dispositivo conectado nao tem a particao {rotulo}")]
@@ -563,32 +568,26 @@ impl Erro {
 
 /// O texto de [`Erro::DispositivosDemais`], nos tres casos de C-10.
 ///
-/// Sem volume de boot nomeado, e o texto de antes de C-16, byte a byte. Com
-/// nome, a recusa por volumes de boot perde duas coisas que deixam de ser
-/// verdade — que eles tem o mesmo rotulo, e que e pelo rotulo deles que a
-/// receita resolve o destino, o que nunca foi: a receita so cita o
-/// `ARCAVAULT`. E a recusa por dois `ARCAVAULT` ganha os volumes de boot, porque
-/// e ela que aparece com dois dispositivos inteiros na mesa, e os dois
-/// `ARCAVAULT` sao iguais — o nome e o que diz qual desconectar.
+/// WPC-670, 08/12/2026: a tela diz so o que aconteceu e o que fazer; o porque
+/// mora aqui. O ARCA opera um dispositivo por vez porque a receita resolve o
+/// destino pelo rotulo `ARCAVAULT`, e porque a receita e o estado do job sao
+/// gravados no volume de boot (C-16) — com dois de qualquer um, nao ha como
+/// saber qual e o do dispositivo.
+///
+/// O que a tela mostra para escolher qual desconectar e o nome dos volumes de
+/// boot quando algum tem nome: os dois `ARCAVAULT` sao iguais no Explorer, e
+/// o nome e o que os distingue. Sem nome, sobram as letras. O "se voce acabou
+/// de preparar um dispositivo" saiu: previa um caso que pode nao estar
+/// acontecendo.
 fn mensagem_de_dispositivos_demais(
-    rotulo: &str,
     quantos: &usize,
     onde: &str,
     volumes_de_boot: &Option<String>,
 ) -> String {
-    const O_QUE_FAZER: &str = "Desconecte os demais e rode de novo. Se voce acabou de preparar um dispositivo, sao os dois — o novo e o de antes";
-
-    match volumes_de_boot {
-        None => format!(
-            "ha {quantos} volumes com o rotulo {rotulo} conectados ({onde}), e o ARCA opera um dispositivo por vez: e pelo rotulo que a receita resolve o destino, e com ele repetido nao ha o que escolher. {O_QUE_FAZER}"
-        ),
-        Some(boots) if rotulo == crate::dispositivo::ARCABOOT => format!(
-            "ha {quantos} volumes de boot ARCA conectados ({boots}), e o ARCA opera um dispositivo por vez: e no volume de boot que a receita e o estado do job sao gravados, e com mais de um nao ha como saber qual e o do dispositivo. {O_QUE_FAZER}"
-        ),
-        Some(boots) => format!(
-            "ha {quantos} volumes com o rotulo {rotulo} conectados ({onde}), e o ARCA opera um dispositivo por vez: e pelo rotulo que a receita resolve o destino, e com ele repetido nao ha o que escolher. Os volumes de boot conectados sao {boots}. {O_QUE_FAZER}"
-        ),
-    }
+    let quais = volumes_de_boot.as_deref().unwrap_or(onde);
+    format!(
+        "ha {quantos} dispositivos ARCA conectados ({quais}). Desconecte os que nao vai usar e rode de novo"
+    )
 }
 
 /// A recusa do pacote como o `erro:` a mostra.
@@ -605,7 +604,7 @@ fn mensagem_do_pacote(recusa: &crate::pacote::RecusaDoPacote) -> String {
         NenhumaFonteEntregou { .. } | NaoDeuParaGuardar { .. } | FaltaEspaco { .. } => {
             recusa.to_string()
         }
-        _ => format!("o pacote do Clonezilla foi recusado: {recusa}"),
+        _ => format!("pacote do Clonezilla recusado: {recusa}"),
     }
 }
 
@@ -618,5 +617,67 @@ pub fn erro_de_arquivo(
         operacao,
         caminho,
         origem,
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    /// WPC-670 (08/12/2026): nenhum texto de `#[error]` leva identificador de
+    /// regra, nem caixa alta de enfase. Os IDs continuam nos comentarios, que
+    /// sao onde quem le o codigo os procura.
+    #[test]
+    fn nenhuma_mensagem_de_erro_traz_identificador_de_regra() {
+        let fonte = include_str!("erro.rs");
+        let mut dentro = false;
+        let mut mensagens = Vec::new();
+        for linha in fonte.lines().map(str::trim) {
+            if linha.starts_with("#[error(") {
+                dentro = true;
+            }
+            if dentro {
+                mensagens.push(linha);
+            }
+            if dentro && linha.ends_with(")]") {
+                dentro = false;
+            }
+        }
+        assert!(mensagens.len() > 40, "o varredor nao achou as mensagens");
+
+        for mensagem in mensagens {
+            for proibido in [
+                "(B-", "(C-", "(S-", "(R-", "(V-", "(L-", "(PR-", "(SD-", "§", "ADR-", "WPC-",
+                "NAO ",
+            ] {
+                assert!(
+                    !mensagem.contains(proibido),
+                    "`{proibido}` numa mensagem de erro: {mensagem}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_recusa_de_dois_dispositivos_diz_quais_e_o_que_fazer() {
+        let erro = Erro::DispositivosDemais {
+            rotulo: crate::dispositivo::ARCAVAULT,
+            quantos: 2,
+            onde: "E:, F:".to_string(),
+            volumes_de_boot: None,
+        };
+        assert_eq!(
+            erro.to_string(),
+            "ha 2 dispositivos ARCA conectados (E:, F:). Desconecte os que nao vai usar e rode \
+             de novo"
+        );
+    }
+
+    #[test]
+    fn o_estado_ilegivel_manda_desarmar() {
+        let erro = Erro::EstadoRecusado(crate::estado::RecusaDoEstado::Truncado);
+        let mensagem = erro.to_string();
+        assert!(mensagem.contains("pode estar armado"), "{mensagem}");
+        assert!(mensagem.ends_with("Rode: arca desarmar"), "{mensagem}");
     }
 }

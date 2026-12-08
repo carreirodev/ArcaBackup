@@ -17,17 +17,18 @@ use std::path::PathBuf;
 /// saber qual era mais novo sem procurar strings dentro do executável.
 pub const VERSAO: &str = env!("ARCA_VERSAO");
 
+// A ajuda do clap tem uma linha por comando e por opcao desde a WPC-670
+// (08/12/2026), sem identificador de regra: o `///` vira o texto do `--help`,
+// e por isso o porque de cada decisao mora nos comentarios `//`.
 #[derive(Parser, Debug, PartialEq, Eq)]
 #[command(
     name = "arca",
     version = VERSAO,
-    about = "Automatizador de Clonezilla para backup e restauracao de imagem de disco",
-    long_about = "O ARCA nunca lê nem escreve disco. Ele prepara o ambiente, monta a receita,\n\
-                  dispara o boot unico e colhe o que o Clonezilla deixou escrito.",
+    about = "Backup, restauracao e verificacao de disco com o Clonezilla",
     disable_help_subcommand = true
 )]
 pub struct Cli {
-    /// Imprime a receita e o que seria feito; nao arma nada.
+    /// Mostra o que seria feito, sem fazer nada.
     #[arg(long, global = true)]
     pub dry_run: bool,
 
@@ -61,100 +62,96 @@ impl Cli {
 
 #[derive(Subcommand, Debug, PartialEq, Eq)]
 pub enum Comando {
-    /// Particiona um disco, instala o Clonezilla e o ARCA, e cria a entrada
-    /// de boot.
+    /// Transforma um disco em dispositivo ARCA. Apaga o disco.
     Prepare {
-        /// O disco a preparar, pelo **indice do Windows**. Omitido, o comando
-        /// lista os discos desta maquina e pergunta o numero — que e a mesma
-        /// forma do `restore` sem nome.
-        ///
-        /// # A obrigatoriedade saiu da superficie e continua no comando
-        ///
-        /// P1 revisado: *o ARCA destroi dados quando o usuario nomeou o alvo e
-        /// confirmou por escrito, e nunca por deducao*. O menu **nao deduz**:
-        /// ele oferece, e escolher continua sendo trabalho de quem esta na
-        /// frente da tela. Com um candidato so ele nao auto-seleciona, e o
-        /// Enter vazio nao escolhe nada — ver
-        /// [`crate::preparacao::Oferta::escolher_pelo_numero`] e o
-        /// [ADR-0024](../docs/adr/0024-o-prepare-oferece-a-lista-e-nao-deduz-o-disco.md).
-        ///
-        /// **E o indice nao e identidade**, o que torna a confirmacao de S-2
-        /// necessaria por cima dele nos dois caminhos: medido em 23/08/2026, o
-        /// dispositivo desta mesa era o disco 1 e virou o disco 2 quando um
-        /// segundo SSD foi conectado. Por isso a confirmacao pede o **modelo**,
-        /// que a tela acabou de imprimir, e nao o numero — digitado aqui ou
-        /// escolhido na lista.
+        /// Numero do disco no Windows. Sem ele, o ARCA mostra a lista.
+        //
+        // # A obrigatoriedade saiu da superficie e continua no comando
+        //
+        // P1 revisado: *o ARCA destroi dados quando o usuario nomeou o alvo e
+        // confirmou por escrito, e nunca por deducao*. O menu **nao deduz**:
+        // ele oferece, e escolher continua sendo trabalho de quem esta na
+        // frente da tela. Com um candidato so ele nao auto-seleciona, e o
+        // Enter vazio nao escolhe nada — ver
+        // `crate::preparacao::Oferta::escolher_pelo_numero` e o ADR-0024.
+        //
+        // **E o indice nao e identidade**, o que torna a confirmacao de S-2
+        // necessaria por cima dele nos dois caminhos: medido em 23/08/2026, o
+        // dispositivo desta mesa era o disco 1 e virou o disco 2 quando um
+        // segundo SSD foi conectado. Por isso a confirmacao pede o **modelo**,
+        // que a tela acabou de imprimir, e nao o numero — digitado aqui ou
+        // escolhido na lista.
         #[arg(long, value_name = "INDICE")]
         dispositivo: Option<u32>,
 
-        /// Instala de um arquivo local, sem baixar nada (PR-2).
-        ///
-        /// E o que salva quando a maquina que precisa preparar o dispositivo e
-        /// justamente a que esta sem Windows — e sem rede.
+        /// Instala o Clonezilla deste arquivo, sem baixar nada.
+        //
+        // PR-2. E o que salva quando a maquina que precisa preparar o
+        // dispositivo e justamente a que esta sem Windows — e sem rede.
         #[arg(long, value_name = "CAMINHO")]
         iso: Option<PathBuf>,
     },
 
-    /// Monta a receita, arma o boot unico e reinicia.
+    /// Copia o disco deste computador para uma imagem nova. Reinicia.
     Backup {
-        /// Nome da imagem. Sem espaco, sem acento, nunca sobrescrito.
+        /// Nome da imagem, sem espaco nem acento.
         #[arg(value_name = "NOME")]
         nome: String,
     },
 
-    /// Lê o desfecho do job pendente e desarma o dispositivo.
+    /// Mostra como terminou o ultimo comando que reiniciou o computador.
     Resultado,
 
-    /// Lista as imagens do dispositivo conectado.
+    /// Lista as imagens do dispositivo.
     List,
 
-    /// Lista, confirma e reinicia para restaurar.
-    ///
-    /// **Nao ha flag de destino**, e a ausencia e decisao. O `--destino
-    /// <indice>` existiu da E9 ate 23/08/2026 e saiu com o
-    /// [ADR-0015](../docs/adr/0015-a-restauracao-so-restaura-no-disco-de-origem.md):
-    /// o unico destino valido e o disco de que a imagem veio, e sem destino
-    /// divergente a flag passa a ser um jeito de apontar um disco para apagar
-    /// — que e o que P1 revisado proibe.
+    /// Grava uma imagem de volta no disco. Apaga o disco. Reinicia.
+    //
+    // **Nao ha flag de destino**, e a ausencia e decisao. O `--destino
+    // <indice>` existiu da E9 ate 23/08/2026 e saiu com o ADR-0015: o unico
+    // destino valido e o disco de que a imagem veio, e sem destino divergente
+    // a flag passa a ser um jeito de apontar um disco para apagar — que e o
+    // que P1 revisado proibe.
     Restore {
-        /// Nome da imagem. Omitido, o comando lista e pergunta o numero — que
-        /// e a tela do §6.1. Dado, ele pula a lista; a confirmacao por extenso
-        /// (R-3, S-2) continua obrigatoria nos dois caminhos.
+        /// Nome da imagem. Sem ele, o ARCA mostra a lista.
+        //
+        // Dado, ele pula a lista; a confirmacao por extenso (R-3, S-2)
+        // continua obrigatoria nos dois caminhos.
         #[arg(value_name = "NOME")]
         nome: Option<String>,
     },
 
-    /// Confere os MD5SUMS de uma imagem, sem reiniciar.
+    /// Confere se uma imagem esta integra.
     Verify {
+        /// Nome da imagem.
         #[arg(value_name = "NOME")]
         nome: String,
 
-        /// Arma boot unico que so roda o `ocs-chkimg`.
+        /// Confere pelo Clonezilla. Reinicia.
         #[arg(long)]
         completo: bool,
     },
 
-    /// Descobre os discos desta maquina, sem fazer backup nem restauracao.
-    ///
-    /// # Por que ele nao tem argumento nenhum
-    ///
-    /// Os outros tres comandos que armam nomeiam uma imagem. A sondagem nao
-    /// opera sobre imagem nenhuma — ela pergunta *"que discos ha nesta
-    /// maquina?"* —, e ela existe justamente para o dispositivo que **ainda
-    /// nao tem imagem** (§4.5, P-26). Um argumento aqui seria um valor que
-    /// receita nenhuma usa.
+    /// Lista os discos deste computador e volta ao Windows. Reinicia.
+    //
+    // # Por que ele nao tem argumento nenhum
+    //
+    // Os outros tres comandos que armam nomeiam uma imagem. A sondagem nao
+    // opera sobre imagem nenhuma — ela pergunta *"que discos ha nesta
+    // maquina?"* —, e ela existe justamente para o dispositivo que **ainda
+    // nao tem imagem** (§4.5, P-26). Um argumento aqui seria um valor que
+    // receita nenhuma usa.
     Sondar,
 
-    /// Diagnostico: dispositivo, firmware, job pendente.
+    /// Mostra o dispositivo, as imagens e se ha algo armado.
     Status,
 
-    /// Devolve o dispositivo ao estado inerte: tira a receita do `grub.cfg` e
-    /// limpa a marca de boot unico.
-    ///
-    /// Desarmar continua sendo o primeiro passo de todo comando que arma
-    /// (C-1). Ele ganha um comando proprio para o caso em que o boot nao
-    /// aconteceu e o dispositivo ficou armado sem nada a colher — ver o
-    /// modulo [`crate::comandos::desarmar`].
+    /// Desarma o dispositivo, se algo ficou armado.
+    //
+    // Desarmar continua sendo o primeiro passo de todo comando que arma
+    // (C-1). Ele ganha um comando proprio para o caso em que o boot nao
+    // aconteceu e o dispositivo ficou armado sem nada a colher — ver o
+    // modulo `crate::comandos::desarmar`.
     Desarmar,
 }
 
@@ -429,5 +426,39 @@ mod testes {
             tela.contains(VERSAO),
             "a tela do `--version` traz o carimbo inteiro.\n  tela: {tela}\n  carimbo: {VERSAO}"
         );
+    }
+
+    /// WPC-670: o `--help` de cada comando e curto, sem identificador de regra
+    /// e sem linha que passe de 80 colunas. O porque mora nos comentarios.
+    #[test]
+    fn a_ajuda_e_curta_e_nao_mostra_identificador_de_regra() {
+        use clap::CommandFactory;
+
+        let mut raiz = Cli::command();
+        let mut telas = vec![("arca".to_string(), raiz.render_long_help().to_string())];
+        for comando in raiz.get_subcommands_mut() {
+            telas.push((
+                comando.get_name().to_string(),
+                comando.render_long_help().to_string(),
+            ));
+        }
+
+        for (nome, tela) in telas {
+            for proibido in ["(C-", "(S-", "(PR-", "ADR-", "§", "P1", "WPC-", "E9", "E10"] {
+                assert!(
+                    !tela.contains(proibido),
+                    "`{nome} --help` traz `{proibido}`:\n{tela}"
+                );
+            }
+            assert!(
+                tela.lines().all(|linha| linha.chars().count() <= 80),
+                "`{nome} --help` passa de 80 colunas:\n{tela}"
+            );
+            // A raiz lista os nove comandos, e por isso fica fora da conta.
+            assert!(
+                nome == "arca" || tela.lines().count() <= 20,
+                "`{nome} --help` ficou comprido:\n{tela}"
+            );
+        }
     }
 }

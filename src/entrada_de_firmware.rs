@@ -592,8 +592,7 @@ mod testes {
             matches!(erro, Erro::DescricaoDoFirmwareRecusada { .. }),
             "{erro:?}"
         );
-        assert!(erro.to_string().contains(firmware::LEGADA), "{erro}");
-        assert!(erro.to_string().contains("C-6"), "{erro}");
+        assert!(erro.to_string().contains("nao foi renomeada"), "{erro}");
     }
 
     #[test]
@@ -612,7 +611,7 @@ mod testes {
             matches!(erro, Erro::AlvoDoFirmwareRecusado { .. }),
             "{erro:?}"
         );
-        assert!(erro.to_string().contains("partition=R:"), "{erro}");
+        assert!(erro.to_string().contains("F12"), "{erro}");
     }
 
     #[test]
@@ -639,7 +638,11 @@ mod testes {
             matches!(erro, Erro::CaminhoDoEfiRecusado { .. }),
             "{erro:?}"
         );
-        assert!(erro.to_string().contains(CAMINHO_DO_EFI), "{erro}");
+        assert!(
+            erro.to_string()
+                .contains("nao ficou apontando para o Clonezilla"),
+            "{erro}"
+        );
     }
 
     #[test]

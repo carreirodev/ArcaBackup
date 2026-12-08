@@ -26,19 +26,18 @@
 //! primeiro motivo acima nao muda: exercitar a idempotencia de C-1 sem armar
 //! continua exigindo um comando que so desarma.
 //!
-//! # O caminho aparece na tela, e nao so o `ok`
+//! # A tela e uma linha
 //!
-//! O §5.2 do PRD mostra `Desarmando receita anterior ..... ok`. Aqui sai
-//! `Desarmando receita anterior ..... ok · R:\boot\grub\grub.cfg`, com o
-//! caminho **na coluna do valor** — no rotulo ele estouraria a coluna e
-//! desalinharia esta linha das que vem depois dela no diálogo do backup.
+//! WPC-670, 08/12/2026: a tela diz so o que aconteceu e o que fazer; o porque
+//! mora aqui. Ate ali ela trazia o caminho do `grub.cfg`, a marca de boot
+//! unico com o GUID e uma frase por coisa desfeita. O caminho era a defesa
+//! contra desarmar o dispositivo errado com dois na mesa, e essa defesa ja e
+//! de C-10: com dois dispositivos conectados, o comando recusa antes de
+//! chegar aqui. O que foi desfeito, peca por peca, continua no `arca.log`.
 //!
-//! O motivo e uma pendencia herdada, documentada em
-//! [`crate::dispositivo::Dispositivo::boot`]: nada prova que o `ARCAVAULT` e o
-//! `ARCABOOT` encontrados sao do mesmo dispositivo fisico. Fechar isso exige
-//! `Discos::discos_fisicos`, que e da E6. Ate la, imprimir a letra e a unica
-//! defesa que existe — com dois dispositivos na mesa, a letra errada aparece
-//! na tela de quem esta olhando. Custa uma interpolacao.
+//! A distincao que fica e a que a execucao real da E4 pediu: "desarmei" e "ja
+//! estava inerte" sao respostas diferentes, e quem roda o comando depois de um
+//! boot que nao aconteceu precisa das duas separadas.
 //!
 //! # O `estado.json` sobrevive a este comando, e tem de sobreviver
 //!
@@ -57,17 +56,13 @@ use crate::app::Contexto;
 use crate::desarme::{self, Desarme, MarcaDeBootUnico};
 use crate::dispositivo::{self, Dispositivo};
 use crate::erro::Resultado;
-use crate::formato::linha;
 
 pub fn executar(contexto: &Contexto) -> Resultado<()> {
     let dispositivo = dispositivo::encontrar(contexto.discos)?;
     let caminho = dispositivo.caminho_do_grub()?;
 
     if contexto.dry_run {
-        print!(
-            "{}",
-            montar_ensaio(&dispositivo, &caminho.to_string_lossy())
-        );
+        print!("{}", montar_ensaio(&dispositivo));
         return Ok(());
     }
 
@@ -89,88 +84,22 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
     Ok(())
 }
 
-/// O que o desarmar tem a dizer, em texto.
+/// O que o desarmar tem a dizer, em texto: uma linha.
 pub fn montar(desarme: &Desarme) -> String {
-    let mut saida = String::from("Desarmando o dispositivo\n");
-
-    // O caminho vai na coluna do **valor**, e nao no rotulo. No rotulo ele
-    // estoura a coluna 33 do §5.2 e desalinha esta linha das que vem depois
-    // dela no diálogo do backup; no valor, o alinhamento fica e o caminho
-    // continua a vista.
-    saida.push_str(&linha(
-        "Desarmando receita anterior",
-        &format!("ok · {}", desarme.caminho_do_grub.display()),
-    ));
-
-    saida.push_str(&linha(
-        "Marca de boot unico",
-        &match &desarme.boot_unico {
-            MarcaDeBootUnico::NaoHavia => "nao havia".to_string(),
-            MarcaDeBootUnico::Removida { entradas } => {
-                format!("removida · apontava para {}", entradas.join(", "))
-            }
-        },
-    ));
-
-    saida.push('\n');
-    saida.push_str(&desfecho(desarme));
-
-    saida
-}
-
-/// A frase final, que diz o que de fato havia — e nao so que havia algo.
-///
-/// A distincao apareceu na execucao real da etapa, e nao nos testes: com o
-/// `grub.cfg` que o Clonezilla entrega, em que o `set default` aponta por
-/// posicao e nao ha `menuentry` do ARCA nenhum, a saida dizia "havia receita
-/// armada". Nao havia. Havia um `set default` que **armaria sozinho** na
-/// proxima insercao, que e um problema diferente e merece ser nomeado, porque
-/// quem lesse "receita armada" acharia que a maquina estava a um reinicio de
-/// rodar um backup.
-fn desfecho(desarme: &Desarme) -> String {
-    let receita = match desarme.blocos_removidos {
-        0 => None,
-        1 => Some("Havia receita armada no grub.cfg, e ela foi tirada.".to_string()),
-        varios => Some(format!(
-            "Havia {varios} receitas armadas no grub.cfg, e elas foram tiradas."
-        )),
-    };
-
-    let default = desarme.default_devolvido.then(|| {
-        format!(
-            "O `set default` do grub.cfg apontava para outra entrada e voltou para\n\
-             `{}` — o menu normal do Clonezilla. E ele que faz o boot ser\n\
-             desatendido: sem isso, a receita so apareceria no menu.",
-            crate::grub::ID_INERTE
-        )
-    });
-
-    match (receita, default) {
-        (None, None) => {
-            "Nao havia nada armado. O dispositivo ja estava inerte, e continua.\n".to_string()
-        }
-        (receita, default) => {
-            let mut frases: Vec<String> = [receita, default].into_iter().flatten().collect();
-            frases.push("O dispositivo boota no menu normal do Clonezilla.".to_string());
-            format!("{}\n", frases.join("\n"))
-        }
+    if desarme.havia_job() {
+        "Dispositivo desarmado.\n".to_string()
+    } else {
+        "Nada estava armado. O dispositivo continua inerte.\n".to_string()
     }
 }
 
 /// O que o `--dry-run` diz. Nada e escrito, nem no `grub.cfg` nem no firmware.
-fn montar_ensaio(dispositivo: &Dispositivo, caminho: &str) -> String {
-    format!(
-        "Ensaio (--dry-run): nada e gravado, nada e desarmado.\n\n\
-         Dispositivo ARCA: {} ({})\n\
-         O desarmar reescreveria {caminho} no estado inerte e mandaria o\n\
-         bcdedit apagar a marca de boot unico do {{fwbootmgr}}.\n\n\
-         Nada foi gravado.\n",
-        dispositivo::ARCABOOT,
-        match dispositivo.boot.as_ref().and_then(|boot| boot.letra) {
-            Some(letra) => format!("{letra}:"),
-            None => "sem letra".to_string(),
-        },
-    )
+fn montar_ensaio(dispositivo: &Dispositivo) -> String {
+    let onde = match dispositivo.boot.as_ref().and_then(|boot| boot.letra) {
+        Some(letra) => format!(" em {letra}:"),
+        None => String::new(),
+    };
+    format!("Ensaio: o dispositivo{onde} seria desarmado. Nada foi alterado.\n")
 }
 
 #[cfg(test)]
@@ -290,35 +219,13 @@ mod testes {
     }
 
     #[test]
-    fn a_linha_do_paragrafo_5_2_leva_o_caminho_em_que_desarmou() {
-        // A defesa barata contra desarmar o dispositivo errado, enquanto a E6
-        // nao sabe dizer em que disco fisico cada volume esta. Com dois
-        // dispositivos na mesa, a letra errada aparece na tela.
-        let saida = montar(&desarme_de(GRUB, None));
-
-        assert!(
-            saida.contains(&linha(
-                "Desarmando receita anterior",
-                &format!("ok · {GRUB}")
-            )),
-            "{saida}"
-        );
-
-        // E o alinhamento do §5.2 tem de sobreviver ao caminho: o rotulo e o
-        // mesmo do documento, e e o valor que cresce.
-        assert!(
-            saida.contains("Desarmando receita anterior ....."),
-            "o caminho desalinhou a linha do §5.2:\n{saida}"
-        );
-    }
-
-    #[test]
-    fn o_boot_unico_removido_diz_para_onde_apontava() {
+    fn o_desarme_e_uma_linha_sem_caminho_nem_identificador() {
+        // WPC-670: a tela diz so o que aconteceu. O caminho do `grub.cfg` e o
+        // GUID da marca continuam no `arca.log`.
         let saida = montar(&desarme_de(GRUB, Some(vec![ALVO])));
-        assert!(
-            saida.contains(&format!("removida · apontava para {ALVO}")),
-            "{saida}"
-        );
+
+        assert_eq!(saida, "Dispositivo desarmado.\n");
+        assert!(!saida.contains(GRUB) && !saida.contains(ALVO), "{saida}");
     }
 
     #[test]
@@ -334,18 +241,17 @@ mod testes {
         };
 
         let saida = montar(&inerte);
-        assert!(saida.contains("ja estava inerte"), "{saida}");
-        assert!(!saida.contains("Havia receita armada"), "{saida}");
+        assert!(saida.contains("Nada estava armado"), "{saida}");
+        assert!(!saida.contains("desarmado"), "{saida}");
     }
 
     #[test]
     fn o_set_default_sozinho_nao_e_relatado_como_receita_armada() {
-        // Achado da execucao real desta etapa, e nao dos testes. Com o
-        // `grub.cfg` que o Clonezilla entrega — `set default="0"`, sem
-        // `menuentry` do ARCA nenhum — a saida dizia "havia receita armada".
-        // Nao havia: havia um `set default` que armaria sozinho na proxima
-        // insercao. Sao coisas diferentes, e quem le "receita armada" acha que
-        // a maquina esta a um reinicio de rodar um backup.
+        // Achado da execucao real da E4: com o `grub.cfg` que o Clonezilla
+        // entrega — `set default="0"`, sem `menuentry` do ARCA nenhum — a
+        // saida dizia "havia receita armada", e quem lia achava que a maquina
+        // estava a um reinicio de rodar um backup. A linha curta diz que
+        // desarmou e nao fala de receita.
         let so_o_default = Desarme {
             blocos_removidos: 0,
             default_devolvido: true,
@@ -353,26 +259,19 @@ mod testes {
         };
 
         let saida = montar(&so_o_default);
-        assert!(
-            !saida.contains("Havia receita armada"),
-            "nao havia receita nenhuma:\n{saida}"
-        );
-        assert!(saida.contains("set default"), "{saida}");
-        assert!(saida.contains("live-default"), "{saida}");
-        assert!(saida.contains("menu normal do Clonezilla"), "{saida}");
+        assert_eq!(saida, "Dispositivo desarmado.\n");
+        assert!(!saida.contains("receita"), "{saida}");
     }
 
     #[test]
-    fn a_receita_tirada_e_relatada_como_receita() {
-        let saida = montar(&desarme_de(GRUB, None));
-        assert!(
-            saida.contains("Havia receita armada no grub.cfg"),
-            "{saida}"
-        );
-        assert!(
-            saida.contains("set default"),
-            "as duas coisas foram desfeitas:\n{saida}"
-        );
+    fn o_ensaio_diz_em_uma_linha_que_nada_foi_alterado() {
+        let dispositivo =
+            crate::dispositivo::encontrar(&DiscosDeMentira::com_dispositivo()).unwrap();
+        let saida = montar_ensaio(&dispositivo);
+
+        assert_eq!(saida.lines().count(), 1, "{saida}");
+        assert!(saida.contains("Nada foi alterado"), "{saida}");
+        assert!(!saida.contains("grub.cfg"), "{saida}");
     }
 
     #[test]

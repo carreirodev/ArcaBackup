@@ -120,7 +120,6 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
             placa: placa.as_ref(),
             apresentados: &apresentados,
             anterior: anterior.as_ref(),
-            caminho_do_grub: &caminho_do_grub,
             desarme: &desarme,
         })
     );
@@ -157,7 +156,7 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
     // SD-6: uma tecla, com o padrao no nao. Nao ha alvo a confirmar por
     // extenso — ver [`crate::confirmacao::perguntar_se_pode`].
     if !crate::confirmacao::perguntar_se_pode(contexto, "Reiniciar agora e sondar?")? {
-        println!("Nada foi armado, e o dispositivo esta inerte.\n");
+        println!("Nada foi armado.\n");
         return Ok(());
     }
 
@@ -215,11 +214,12 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
 
     print!("{}", montar_o_armado(&armado));
 
+    // Armado e sem reiniciar, o proximo reinicio, seja qual for a causa, boota
+    // no dispositivo e roda a sondagem. A tela diz as duas saidas.
     contexto.sistema.reiniciar().inspect_err(|_| {
         eprintln!(
-            "\nO dispositivo FICOU ARMADO e a maquina nao reiniciou. O proximo reinicio,\n\
-             seja qual for a causa, vai bootar no dispositivo e rodar a sondagem.\n\
-             Para desfazer:  arca desarmar"
+            "\nO computador nao reiniciou, e o dispositivo ficou armado.\n\
+             Reinicie para sondar, ou desfaca com:  arca desarmar"
         );
     })
 }
@@ -238,18 +238,24 @@ pub struct Cabecalho<'a> {
     /// A sondagem deste computador que a de agora vai substituir.
     pub anterior: Option<&'a blkdev::Lista>,
 
-    pub caminho_do_grub: &'a std::path::Path,
     pub desarme: &'a Option<desarme::Desarme>,
 }
 
 /// O dispositivo, o desarme, este computador e o que ha de sondagem dele.
+///
+/// # O que saiu na WPC-670 (08/12/2026)
+///
+/// O numero da placa ao lado do nome — e um UUID que ninguem reconhece de
+/// relance, e o computador continua sendo achado por ele, e nunca pelo nome
+/// (WPC-663) —; a linha dos outros computadores, que dizia que as sondagens
+/// deles ficavam como estavam; e a linha "nenhuma · esta sera a primeira",
+/// que nao muda nada para quem sonda pela primeira vez.
 pub fn montar_o_cabecalho(cabecalho: &Cabecalho) -> String {
     let Cabecalho {
         dispositivo,
         placa,
         apresentados,
         anterior,
-        caminho_do_grub,
         desarme,
     } = cabecalho;
 
@@ -263,64 +269,34 @@ pub fn montar_o_cabecalho(cabecalho: &Cabecalho) -> String {
         gigabytes(dispositivo.vault.livre_bytes)
     );
 
-    saida.push_str(&desarme::linha_do_desarme(
-        desarme.as_ref(),
-        &caminho_do_grub.to_string_lossy(),
-    ));
+    saida.push_str(&desarme::linha_do_desarme(desarme.as_ref()));
 
-    // Quem e este computador para o dispositivo, achado pelo numero da placa
-    // e nunca pelo nome (WPC-663).
     let este = placa
         .ok()
         .and_then(|placa| apresentados.iter().find(|outro| outro.placa == *placa));
     saida.push_str(&linha(
         "Este computador",
         &match (placa, este) {
-            (Ok(placa), Some(este)) => format!("{} · placa {placa}", este.nome),
-            (Ok(placa), None) => {
-                format!("ainda nao apresentado a este dispositivo · placa {placa}")
-            }
-            (Err(_), _) => "SEM NUMERO UNICO NA PLACA-MAE".to_string(),
+            (Ok(_), Some(este)) => este.nome.to_string(),
+            (Ok(_), None) => "novo neste dispositivo".to_string(),
+            (Err(_), _) => "sem numero unico na placa-mae".to_string(),
         },
     ));
-
-    // Os outros, para quem sonda saber que a sondagem deles fica.
-    let outros: Vec<String> = apresentados
-        .iter()
-        .filter(|outro| placa.ok() != Some(&outro.placa))
-        .map(|outro| outro.nome.to_string())
-        .collect();
-    if !outros.is_empty() {
-        saida.push_str(&linha(
-            "Outros computadores",
-            &format!(
-                "{} · as sondagens deles ficam como estao",
-                outros.join(", ")
-            ),
-        ));
-    }
 
     // SD-4 dito na tela, e nao so no ADR: a pasta deste computador e uma so, e
     // a sondagem nova escreve por cima da anterior dele. Quem sonda pela
-    // segunda vez merece lê isso antes, e nao descobrir depois que a medicao
+    // segunda vez merece ler isso antes, e nao descobrir depois que a medicao
     // de ontem sumiu.
-    saida.push_str(&linha(
-        "Sondagem de hoje",
-        &match anterior {
-            Some(lista) => {
-                let quando = match &lista.fonte {
-                    blkdev::Fonte::Sondagem { quando } => *quando,
-                    blkdev::Fonte::Imagem(_) => None,
-                };
-                format!(
-                    "de {} · {} disco(s) · SERA SUBSTITUIDA pela de agora",
-                    dia_e_hora(quando),
-                    blkdev::ler(&lista.texto).len()
-                )
-            }
-            None => "nenhuma · esta sera a primeira".to_string(),
-        },
-    ));
+    if let Some(lista) = anterior {
+        let quando = match &lista.fonte {
+            blkdev::Fonte::Sondagem { quando } => *quando,
+            blkdev::Fonte::Imagem(_) => None,
+        };
+        saida.push_str(&linha(
+            "Sondagem anterior",
+            &format!("{} · sera substituida", dia_e_hora(quando)),
+        ));
+    }
 
     saida
 }
@@ -355,7 +331,7 @@ pub fn perguntar_o_nome(
     let sugestao = match computador::julgar_o_nome(&candidata, placa, apresentados) {
         Ok(nome) => Some(nome),
         Err(recusa) => {
-            println!("\nO nome `{candidata}` nao serve de sugestao: {recusa}.");
+            println!("\n`{candidata}` nao serve de nome: {recusa}.");
             None
         }
     };
@@ -387,35 +363,32 @@ pub fn perguntar_o_nome(
 /// So aparece quando falta, e e de proposito: num computador que ja tem a
 /// entrada nada muda no firmware alem do que todo armar faz, e uma linha
 /// dizendo "ja existe" seria ruido antes de uma pergunta que importa.
+///
+/// Ela nasce antes de armar e fora da ordem permanente (C-4, C-5); desde a
+/// WPC-670 (08/12/2026) a tela diz so que falta e que sera criada.
 pub fn montar_a_entrada_que_falta(antes: &firmware::Leitura, ensaio: bool) -> String {
     if antes.entrada_do_arca().is_some() {
         return String::new();
     }
     linha(
-        "Entrada de firmware",
+        "Entrada de boot",
         if ensaio {
-            "este computador nao tem `ARCA` · fora do ensaio, ela seria criada antes de armar (C-4)"
+            "falta · o ensaio nao a cria"
         } else {
-            "este computador nao tem `ARCA` · SERA CRIADA antes de armar, fora da ordem permanente (C-4)"
+            "falta · sera criada"
         },
     )
 }
 
-/// A linha que diz que a entrada nasceu, com o que a releitura mostrou.
+/// A linha que diz que a entrada nasceu.
 ///
 /// O rotulo nao e o de [`armar::montar_as_linhas`], que vem logo abaixo e
 /// tambem fala da entrada: aqui e o que o `sondar` criou, la e o que o armar
-/// conferiu, e dois "Entrada de firmware" seguidos pareceriam repeticao.
-pub fn montar_a_entrada_criada(criada: &EntradaCriada) -> String {
-    linha(
-        "Entrada criada",
-        &format!(
-            "ok · {} · {} · {} · fora da ordem permanente, relido (C-5)",
-            firmware::ARCA,
-            criada.identificador,
-            criada.alvo.como_bcdedit_escreve()
-        ),
-    )
+/// conferiu, e dois "Entrada de boot" seguidos pareceriam repeticao. O
+/// GUID e o `partition=` que a releitura mostrou vao para o `arca.log`, e sairam
+/// da tela na WPC-670 (08/12/2026).
+pub fn montar_a_entrada_criada(_criada: &EntradaCriada) -> String {
+    linha("Entrada criada", "ok")
 }
 
 /// O que a sondagem faz, dito antes da pergunta.
@@ -424,7 +397,13 @@ pub fn montar_a_entrada_criada(criada: &EntradaCriada) -> String {
 ///
 /// Nao ha `ocs-sr`: nao ha `savedisk`, nao ha `restoredisk`, e nada e escrito
 /// fora do `ARCAVAULT`. O pior caso e a maquina parar num menu, que e chato e
-/// nao destroi nada.
+/// nao destroi nada. O que ela produz e o nome que o Linux da ao disco desta
+/// maquina (`nvme0n1`), que o Windows nao conhece e sem o qual o
+/// `arca backup` recusa (§4.5).
+///
+/// WPC-670, 08/12/2026: a tela diz o que acontece e o que a pessoa faz —
+/// salvar o que esta aberto. O `lsblk`, a pasta de cada computador e o §4.5
+/// moram aqui.
 ///
 /// **O que a tela nao diz e quanto tempo leva**, e a ausencia e deliberada: o
 /// custo de um boot do Clonezilla isolado nao esta medido neste repositorio —
@@ -433,42 +412,34 @@ pub fn montar_a_entrada_criada(criada: &EntradaCriada) -> String {
 /// exatamente o que o §3.5 do PRD conta ter custado caro cinco vezes.
 pub fn montar_o_que_vai_acontecer() -> &'static str {
     concat!(
-        "\nA SONDAGEM NAO FAZ BACKUP NEM RESTAURACAO. Ela reinicia a maquina, roda o\n",
-        "`lsblk` no Linux do Clonezilla, grava a saida no ARCAVAULT, na pasta deste\n",
-        "computador, e volta ao Windows. A sondagem dos outros computadores fica\n",
-        "como esta.\n",
-        "Nenhum programa do Clonezilla e chamado, e nada e escrito fora do ARCAVAULT.\n",
-        "\n",
-        "O QUE VOCE GANHA: o nome que o LINUX da ao disco desta maquina (`nvme0n1`), que\n",
-        "e o que a receita de backup e a de restauracao precisam nomear e que o Windows\n",
-        "nao conhece (§4.5). Sem ele, `arca backup` recusa.\n",
-        "\n",
-        "O QUE ISSO CUSTA: dois reinicios, e o que estiver aberto se perde. O\n",
-        "computador volta ao Windows sozinho ao terminar.\n"
+        "\nA sondagem so lista os discos: nao faz backup nem restauracao.\n",
+        "O computador reinicia e volta ao Windows sozinho. Salve o que estiver aberto.\n"
     )
 }
 
 /// O que se imprime depois de armado, com o aviso de C-9 no fim.
 ///
-/// As cinco linhas do meio sao as mesmas dos outros tres comandos que armam —
-/// [`armar::montar_as_linhas`]. O que muda e o que vem depois: aqui nada esta
-/// sendo gravado nem apagado, e o que se colhe na volta e um nome de disco.
+/// As linhas do meio sao as mesmas dos outros tres comandos que armam —
+/// [`armar::montar_as_linhas`]. O fim, com o `arca resultado`, vem de
+/// [`armar::montar_o_fim`]; ate a WPC-670 este comando repetia ali o
+/// `arca resultado` e acrescentava que o `arca backup` passaria a achar o
+/// disco sozinho, o que a tela do `arca resultado` ja diz na hora certa.
 pub fn montar_o_armado(armado: &armar::Armado) -> String {
     let mut saida = String::from("\n");
     saida.push_str(&armar::montar_as_linhas(armado));
     saida.push_str(armar::montar_o_que_vem_pela_frente());
-
     saida.push_str(armar::montar_o_fim(Operacao::Sondagem));
-    saida.push_str(concat!(
-        "\n`arca resultado` colhe o desfecho — e dali em diante `arca backup <nome>`\n",
-        "acha o disco de origem sozinho.\n",
-        "\nReiniciando...\n"
-    ));
-
     saida
 }
 
 /// A receita inteira, so no `--dry-run`.
+///
+/// As flags do `lsblk` sao reconstrucao, e nao transcricao: ha o formato do
+/// arquivo que se quer produzir — o `blkdev.list` de dentro das imagens — e
+/// nao a linha de comando que o produziu, que mora nos scripts do Clonezilla.
+/// Uma flag recusada vira `ARCA_PROBE=FALHOU`, e a mensagem do `lsblk` fica
+/// dentro do proprio `blkdev.list`. Ate a WPC-670 o ensaio dizia isso na tela;
+/// desde 08/12/2026 mostra so a receita.
 fn ensaio_da_receita(placa: &NumeroDaPlaca) -> Resultado<String> {
     // O selo de verdade nasce ao armar. Este e de ensaio, e a saida o diz.
     let receita = Receita::montar(&Pedido {
@@ -481,16 +452,7 @@ fn ensaio_da_receita(placa: &NumeroDaPlaca) -> Resultado<String> {
     .map_err(Erro::ReceitaRecusada)?;
 
     Ok(format!(
-        concat!(
-            "\nEnsaio: nada foi armado e o dispositivo nao foi desarmado.\n",
-            "\nA receita da sondagem, como iria para o grub.cfg:\n\n{}\n",
-            "\nO selo acima e de ensaio — dezesseis zeros. O de verdade nasce ao armar.\n",
-            "\nAS FLAGS DO `lsblk` SAO RECONSTRUCAO, e nao transcricao: temos o formato do\n",
-            "arquivo que se quer produzir — o `blkdev.list` de dentro das imagens — e nao\n",
-            "a linha de comando que o produziu, que mora nos scripts do Clonezilla. Uma\n",
-            "flag recusada vira `ARCA_PROBE=FALHOU`, e a mensagem do `lsblk` fica dentro\n",
-            "do proprio `blkdev.list` para a proxima sessao lê.\n"
-        ),
+        "\nEnsaio: nada foi armado. A receita, com selo de ensaio:\n\n{}\n",
         receita.comando()
     ))
 }
@@ -542,33 +504,29 @@ mod testes {
     fn cabecalho_do_wpc(apresentados: &[Computador], anterior: Option<&Lista>) -> String {
         let dispositivo = dispositivo_conectado();
         let placa = NumeroDaPlaca::novo(PLACA_DO_WPC).unwrap();
-        let caminho = caminho_do_grub();
         montar_o_cabecalho(&Cabecalho {
             dispositivo: &dispositivo,
             placa: Ok(&placa),
             apresentados,
             anterior,
-            caminho_do_grub: &caminho,
             desarme: &None,
         })
     }
 
     #[test]
-    fn sem_sondagem_anterior_a_tela_diz_que_esta_e_a_primeira() {
+    fn sem_sondagem_anterior_nao_ha_linha_sobre_ela() {
+        // Ate a WPC-670 a tela dizia "nenhuma · esta sera a primeira", que
+        // nao muda nada para quem sonda pela primeira vez.
         let saida = cabecalho_do_wpc(&[], None);
 
-        assert!(saida.contains("Sondagem de hoje"), "{saida}");
-        assert!(saida.contains("esta sera a primeira"), "{saida}");
-        assert!(
-            !saida.contains("SERA SUBSTITUIDA"),
-            "nao ha o que substituir: {saida}"
-        );
+        assert!(!saida.contains("Sondagem anterior"), "{saida}");
+        assert!(!saida.contains("substituida"), "{saida}");
     }
 
     #[test]
     fn havendo_sondagem_anterior_a_tela_avisa_que_ela_vai_embora() {
         // SD-4 na tela. A pasta deste computador e uma so, e a segunda
-        // sondagem dele escreve por cima; quem sonda de novo tem de lê isso
+        // sondagem dele escreve por cima; quem sonda de novo tem de ler isso
         // **antes**, e nao descobrir depois que a medicao de ontem sumiu.
         let anterior = Lista {
             fonte: Fonte::Sondagem {
@@ -579,33 +537,33 @@ mod testes {
 
         let saida = cabecalho_do_wpc(&[wpc()], Some(&anterior));
 
-        assert!(saida.contains("SERA SUBSTITUIDA"), "{saida}");
-        assert!(saida.contains("23/08 21:14"), "{saida}");
-        assert!(saida.contains("2 disco(s)"), "{saida}");
+        assert!(
+            saida.contains(&linha(
+                "Sondagem anterior",
+                "23/08 21:14 · sera substituida"
+            )),
+            "{saida}"
+        );
     }
 
     #[test]
-    fn a_tela_diz_quem_e_este_computador_e_que_os_outros_ficam() {
+    fn a_tela_diz_o_nome_deste_computador_sem_o_numero_da_placa() {
         // Achado pelo numero da placa, e nao pelo nome do Windows (WPC-663).
+        // Desde a WPC-670 a tela mostra so o nome: o UUID e os outros
+        // computadores sairam.
         let saida = cabecalho_do_wpc(&[note(), wpc()], None);
 
-        assert!(
-            saida.contains(&format!("WPC · placa {PLACA_DO_WPC}")),
-            "{saida}"
-        );
-        assert!(saida.contains("Outros computadores"), "{saida}");
-        assert!(
-            saida.contains("NOTE-TRABALHO · as sondagens deles ficam como estao"),
-            "{saida}"
-        );
+        assert!(saida.contains(&linha("Este computador", "WPC")), "{saida}");
+        assert!(!saida.contains(PLACA_DO_WPC), "{saida}");
+        assert!(!saida.contains("NOTE-TRABALHO"), "{saida}");
     }
 
     #[test]
-    fn um_computador_novo_aparece_como_ainda_nao_apresentado() {
+    fn um_computador_novo_aparece_como_novo() {
         let saida = cabecalho_do_wpc(&[note()], None);
 
         assert!(
-            saida.contains("ainda nao apresentado a este dispositivo"),
+            saida.contains(&linha("Este computador", "novo neste dispositivo")),
             "{saida}"
         );
     }
@@ -616,12 +574,17 @@ mod testes {
         // e e isso que decide se alguem aperta `s`.
         let saida = montar_o_que_vai_acontecer();
 
-        assert!(saida.contains("NAO FAZ BACKUP NEM RESTAURACAO"));
-        assert!(saida.contains("reinicio"), "o custo real esta dito");
+        assert!(saida.contains("nao faz backup nem restauracao"), "{saida}");
+        assert!(saida.contains("reinicia"), "o custo real esta dito");
+        assert!(saida.contains("Salve o que estiver aberto"), "{saida}");
         // SD-1, na forma da WPC-671: a sondagem volta ao Windows, e nao
         // desliga.
         assert!(saida.contains("volta ao Windows sozinho"), "{saida}");
         assert!(!saida.contains("desliga"), "{saida}");
+        // WPC-670: nada do funcionamento interno, e nada em caixa alta.
+        for vazamento in ["lsblk", "§", "ARCAVAULT", "LINUX", "NAO"] {
+            assert!(!saida.contains(vazamento), "vazou `{vazamento}`: {saida}");
+        }
     }
 
     #[test]
@@ -652,15 +615,15 @@ mod testes {
     }
 
     #[test]
-    fn o_ensaio_diz_que_as_flags_sao_reconstrucao() {
-        // A distincao que a E12 estreia: das outras receitas ha a linha de
-        // comando que rodou, e desta ha so o resultado que se quer reproduzir.
-        // Deixar isso so no codigo faria a tela apresentar reconstrucao como
-        // transcricao — que e o padrao que o §3.5 nomeia.
+    fn o_ensaio_mostra_a_receita_sem_explicar_as_flags() {
+        // A E12 estreou a distincao: das outras receitas ha a linha de comando
+        // que rodou, e desta ha so o resultado que se quer reproduzir. Ate a
+        // WPC-670 (08/12/2026) o ensaio dizia isso na tela; desde entao a
+        // distincao mora no `///` de `ensaio_da_receita`.
         let saida = ensaio_da_receita(&wpc().placa).unwrap();
 
-        assert!(saida.contains("RECONSTRUCAO"), "{saida}");
-        assert!(saida.contains("nao transcricao"), "{saida}");
+        assert!(!saida.contains("RECONSTRUCAO"), "{saida}");
+        assert!(!saida.contains("blkdev.list para"), "{saida}");
     }
 
     #[test]
@@ -698,12 +661,14 @@ mod testes {
         let saida = montar_o_armado(&armado);
 
         assert!(saida.contains("arca resultado"), "{saida}");
-        assert!(saida.contains("arca backup"), "{saida}");
         assert!(
             saida.contains(armar::montar_o_fim(Operacao::Sondagem)),
             "C-9: {saida}"
         );
-        assert!(saida.contains("volta ao Windows"), "C-9: {saida}");
+        assert!(
+            saida.ends_with(armar::montar_o_fim(Operacao::Sondagem)),
+            "{saida}"
+        );
     }
 
     // ─────────────────────────── o comando inteiro ───────────────────────────
@@ -1286,19 +1251,18 @@ mod testes {
         let com = crate::firmware::ler(FIRMWARE_PT);
 
         let saida = montar_a_entrada_que_falta(&sem, false);
-        assert!(saida.contains("Entrada de firmware"), "{saida}");
-        assert!(saida.contains("SERA CRIADA"), "{saida}");
+        assert_eq!(saida, linha("Entrada de boot", "falta · sera criada"));
 
         let ensaio = montar_a_entrada_que_falta(&sem, true);
-        assert!(ensaio.contains("seria criada"), "{ensaio}");
-        assert!(!ensaio.contains("SERA CRIADA"), "{ensaio}");
+        assert!(ensaio.contains("o ensaio nao a cria"), "{ensaio}");
+        assert!(!ensaio.contains("sera criada"), "{ensaio}");
 
         assert_eq!(montar_a_entrada_que_falta(&com, false), "");
         assert_eq!(montar_a_entrada_que_falta(&com, true), "");
     }
 
     #[test]
-    fn a_tela_diz_que_a_entrada_foi_criada_e_que_esta_fora_da_ordem() {
+    fn a_tela_diz_que_a_entrada_foi_criada_sem_o_guid() {
         let criada = crate::entrada_de_firmware::EntradaCriada {
             identificador: GUID_NOVO.to_string(),
             ja_existia: false,
@@ -1309,10 +1273,10 @@ mod testes {
 
         let saida = montar_a_entrada_criada(&criada);
 
-        assert!(saida.contains("Entrada criada"), "{saida}");
-        assert!(saida.contains(GUID_NOVO), "{saida}");
-        assert!(saida.contains("partition=R:"), "{saida}");
-        assert!(saida.contains("fora da ordem permanente"), "{saida}");
+        // WPC-670: o GUID e o `partition=` ficam no `arca.log`.
+        assert_eq!(saida, linha("Entrada criada", "ok"));
+        assert!(!saida.contains(GUID_NOVO), "{saida}");
+        assert!(!saida.contains("partition="), "{saida}");
     }
 
     #[test]

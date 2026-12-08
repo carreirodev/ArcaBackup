@@ -60,12 +60,13 @@ use super::list;
 
 /// O que aconteceu com o job ao fim da colheita.
 ///
-/// # A linha da tela nunca afirma mais do que houve
+/// # A tela nunca afirma mais do que houve
 ///
-/// A saida da §5.4 tem uma linha `Job ..... encerrado`, e ela nao pode dizer
-/// isso antes de o `estado.json` ter sido gravado — seria a mesma mentira que
-/// o `--dry-run` deste projeto ja contou uma vez (§11), um `ok` sobre uma acao
-/// que nao aconteceu.
+/// Ate a WPC-670 a saida da §5.4 tinha uma linha `Job ..... encerrado`; desde
+/// 08/12/2026 o encerrado e silencioso, e so os dois casos pendentes ganham
+/// conselho. Nenhum deles pode ser dito antes de o `estado.json` ter sido
+/// gravado — seria a mesma mentira que o `--dry-run` deste projeto ja contou
+/// uma vez (§11), um `ok` sobre uma acao que nao aconteceu.
 ///
 /// Mas o inverso tambem e ruim, e a revisao desta etapa o nomeou: gravar
 /// primeiro e **so entao** imprimir faz o relatorio inteiro se perder quando a
@@ -74,8 +75,8 @@ use super::list;
 /// jogado fora.
 ///
 /// Este tipo resolve os dois: grava-se antes de imprimir, e o que a gravacao
-/// respondeu vai para a linha. O relatorio sai sempre, e a linha e verdade nos
-/// tres casos.
+/// respondeu vai para o conselho. O relatorio sai sempre, e a tela e verdade
+/// nos tres casos.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Encerramento {
     /// Havia veredito, e o `estado.json` foi marcado como colhido.
@@ -120,42 +121,31 @@ pub struct Colheita<'a> {
     pub livre_bytes: u64,
 }
 
-/// A linha `Ordem de boot`, comum aos tres caminhos do `arca resultado`.
+/// A linha `Ordem de boot`, comum aos tres caminhos do `arca resultado` e a
+/// colheita de [`crate::colheita`]. Vazia quando nao houve conserto.
 ///
 /// O rotulo e o mesmo que o `arca status` usa desde o ADR-0009, e de
 /// proposito: e a mesma coisa, e quem viu o aviso la tem de reconhecer o
 /// conserto aqui.
-pub(crate) fn linha_da_ordem(ordem: &OrdemDevolvida) -> String {
-    linha(
-        "Ordem de boot",
-        &match ordem {
-            OrdemDevolvida::JaEstavaNaFrente => "ok · o Windows ja era o primeiro".to_string(),
-            OrdemDevolvida::Devolvida { estava_na_frente } => {
-                format!("devolvida · o Windows voltou ao topo, na frente de {estava_na_frente}")
-            }
-            OrdemDevolvida::NaoHaviaOrdem => {
-                "devolvida · nao havia ordem nenhuma, e agora ela leva ao Windows".to_string()
-            }
-        },
-    )
-}
-
-/// O que muda para quem liga a maquina, e so quando houve conserto.
 ///
-/// Dizer isto sempre treinaria quem lê a pular a linha, e ela e a resposta a
-/// um incomodo concreto: ate a E9 a maquina passava a bootar no dispositivo a
-/// cada religada depois de um backup, e nao era assim antes de o ARCA existir.
+/// # Uma linha, e so quando houve conserto
 ///
-/// **E so isso.** A versao anterior explicava o mecanismo — que o ciclo de boot
-/// tinha posto a entrada na frente, que nenhuma entrada foi removida, e o
-/// numero da regra. Quem acabou de colher um job nao precisa disso para decidir
-/// nada; precisa saber se pode religar a maquina. O mecanismo esta no
+/// Dizer "ja era o primeiro" sempre treinaria quem le a pular a linha, e ela e
+/// a resposta a um incomodo concreto: ate a E9 a maquina passava a bootar no
+/// dispositivo a cada religada depois de um backup. Ate a WPC-670 eram uma
+/// linha dizendo o que estava na frente — com o GUID da entrada — e um
+/// conselho abaixo dizendo o que isso muda. Desde 08/12/2026 o valor e o
+/// conselho: quem acabou de colher precisa saber se pode religar com o SSD
+/// plugado, e nao qual entrada saiu da frente. O mecanismo esta no
 /// [ADR-0013](../../docs/adr/0013-colher-devolve-o-bootmgr-ao-topo-da-ordem.md).
-pub(crate) fn conselho_da_ordem(ordem: &OrdemDevolvida) -> String {
+pub(crate) fn linha_da_ordem(ordem: &OrdemDevolvida) -> String {
     if !ordem.houve_conserto() {
         return String::new();
     }
-    "\n  Daqui em diante a maquina liga no Windows, com o SSD conectado ou sem ele.\n".to_string()
+    linha(
+        "Ordem de boot",
+        "corrigida: liga no Windows, com ou sem o SSD",
+    )
 }
 
 pub fn executar(contexto: &Contexto) -> Resultado<()> {
@@ -223,7 +213,7 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
 
     // O job so se encerra quando houve veredito sobre ele. Ver o cabecalho e
     // [`Encerramento`] — a gravacao acontece antes de imprimir, e o que ela
-    // respondeu vai para a linha, em vez de decidir se ha linha.
+    // respondeu vai para a tela, em vez de decidir se ha tela.
     let encerramento = if encerra_o_job(&desfecho) {
         match estado::gravar(
             contexto.arquivos,
@@ -243,7 +233,7 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
     };
 
     contexto.registro.info(format!(
-        "colhido {} · selo {} · desfecho: {desfecho} · veredito: {} · job {encerramento:?}",
+        "colhido {} · selo {} · desfecho: {desfecho:?} · veredito: {} · job {encerramento:?}",
         estado_do_job.descricao(),
         estado_do_job.selo,
         descrever_veredito(pasta),
@@ -285,7 +275,7 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
     // aparecer no proximo `arca status` como se houvesse algo esperando.
     if let Encerramento::NaoDeuParaEncerrar { motivo } = &encerramento {
         return Err(Erro::OperacaoNaoConcluida(format!(
-            "o desfecho foi lido e esta acima, e o job NAO pode ser encerrado: {motivo}. Ele continua marcado como armado no dispositivo, e um `arca resultado` rodado de novo o relê"
+            "nao deu para registrar a colheita: {motivo}. Rode `arca resultado` de novo"
         )));
     }
 
@@ -394,13 +384,19 @@ fn o_veredito_fala_desta_operacao(operacao: Operacao) -> bool {
     }
 }
 
+/// WPC-670, 08/12/2026: as frases sao o `erro:` que sai depois da tela, e a
+/// tela ja disse o desfecho e o veredito. Por que um `OK` com a imagem sem
+/// veredito nao e exito — imagem nao verificada e suposicao — mora aqui, e nao
+/// na frase.
 pub(crate) fn julgar_o_conjunto(
     desfecho: &Encontrado,
     pasta: Option<&Pasta>,
     operacao: Operacao,
 ) -> Option<String> {
     if !matches!(desfecho, Encontrado::Arquivo(Julgamento::Concluida)) {
-        return Some(format!("a operacao nao foi concluida: {desfecho}"));
+        // O desfecho ja saiu na linha `Desfecho` acima, e repeti-lo aqui
+        // dobrava a frase mais longa da tela (WPC-670).
+        return Some("a operacao nao deu certo".to_string());
     }
 
     if !o_veredito_fala_desta_operacao(operacao) {
@@ -413,22 +409,12 @@ pub(crate) fn julgar_o_conjunto(
         }) => None,
         Some(imagens::Especie::Imagem {
             veredito: Some(Veredito::Reprovada),
-        }) => Some(
-            "o desfecho diz OK e a imagem foi REPROVADA pelo ocs-chkimg. Falha parcial e falha total (S-5): esta imagem nao serve para restaurar"
-                .to_string(),
-        ),
-        Some(imagens::Especie::Imagem { veredito: None }) => Some(
-            "o desfecho diz OK e a imagem esta sem veredito: o `arca-check.log` nao esta la, ou nao diz nada reconhecivel. Imagem nao verificada e suposicao, e o ARCA nao a apresenta como aprovada"
-                .to_string(),
-        ),
-        Some(imagens::Especie::Residuo) => Some(
-            "o desfecho diz OK e a pasta nao tem `MD5SUMS`: e residuo, e nao imagem. Os dois sinais discordam, e o que manda e o disco"
-                .to_string(),
-        ),
-        None => Some(
-            "o desfecho diz OK e nao ha pasta com esse nome no ARCAVAULT. O que a receita disse ter gravado nao esta la"
-                .to_string(),
-        ),
+        }) => Some("a imagem foi REPROVADA e nao serve para restaurar".to_string()),
+        Some(imagens::Especie::Imagem { veredito: None }) => {
+            Some("a imagem ficou sem veredito e nao conta como aprovada".to_string())
+        }
+        Some(imagens::Especie::Residuo) => Some("a pasta da imagem esta incompleta".to_string()),
+        None => Some("a imagem nao esta no ARCAVAULT".to_string()),
     }
 }
 
@@ -449,50 +435,54 @@ fn descrever_veredito(pasta: Option<&Pasta>) -> String {
             Some(Veredito::Reprovada) => "REPROVADA".to_string(),
             None => "sem veredito".to_string(),
         },
-        Some(imagens::Especie::Residuo) => "residuo".to_string(),
-        None => "nao ha pasta".to_string(),
+        Some(imagens::Especie::Residuo) => "pasta incompleta".to_string(),
+        None => "imagem nao encontrada".to_string(),
     }
 }
 
 /// A §5.4 inteira.
+///
+/// # O que saiu dela na WPC-670 (08/12/2026)
+///
+/// A tela diz o que aconteceu e o que fazer; o porque mora aqui. Sairam:
+///
+/// - o selo, que e dado interno e nao muda o que a pessoa faz;
+/// - o caminho do `grub.cfg` na linha do desarme;
+/// - a linha `Job ..... encerrado`: encerrar e o normal, e os dois casos em
+///   que o job fica pendente ja tem conselho proprio, que diz o que fazer;
+/// - a linha da imagem de origem na restauracao. O veredito dela e do backup
+///   que a criou, e nao diz nada desta operacao — era a confusao de sujeito
+///   que `julgar_o_conjunto` cometia ate a E9, e a linha so existia para
+///   desfaze-la;
+/// - na verificacao, a explicacao de que desfecho e veredito sao o mesmo
+///   sinal (o mesmo `if` sobre o codigo de saida do `ocs-chkimg`). A linha diz
+///   so o veredito.
 pub fn montar(colheita: &Colheita) -> String {
     let mut saida = String::new();
 
-    // O cabecalho nomeia a operacao e a imagem, como no §5.4. Sem imagem — a
-    // sondagem — sobra a operacao sozinha, que e o que ela e.
-    saida.push_str(&format!(
-        "{}{}\n",
-        com_inicial_maiuscula(colheita.estado.comando.nome()),
-        match &colheita.estado.nome {
-            Some(nome) => format!(" {nome}"),
-            None => String::new(),
-        }
-    ));
-
-    match colheita.pasta {
-        Some(pasta) => saida.push_str(&format!(
-            "  {} · {}\n",
+    // O cabecalho nomeia a operacao e a imagem, como no §5.4, com a data e o
+    // tamanho da pasta na mesma linha. Sem pasta nao ha o que acrescentar: na
+    // sondagem e o normal, e no backup a linha do veredito ja diz que ela
+    // falta.
+    saida.push_str(&com_inicial_maiuscula(colheita.estado.comando.nome()));
+    if let Some(nome) = &colheita.estado.nome {
+        saida.push_str(&format!(" {nome}"));
+    }
+    if let Some(pasta) = colheita.pasta {
+        saida.push_str(&format!(
+            " · {} · {}",
             dia_e_mes(pasta.modificado_em),
             tamanho(pasta.tamanho_bytes)
-        )),
-        // Duas ausencias diferentes, e dize-las igual seria dizer que faltou
-        // alguma coisa numa operacao a que nao falta nada: um backup sem pasta
-        // e um problema — o que a receita disse ter gravado nao esta la —, e
-        // uma sondagem sem pasta e o normal, porque ela nao grava imagem.
-        None if colheita.estado.comando.nomeia_imagem() => {
-            saida.push_str("  nao ha pasta com este nome no ARCAVAULT\n")
-        }
-        None => saida.push_str("  nao opera sobre imagem nenhuma\n"),
+        ));
     }
+    saida.push('\n');
 
     // As duas linhas que S-5 exige lado a lado. Nenhuma esconde a outra: um
     // desfecho OK com veredito REPROVADA aparece assim mesmo, e e por isso
     // que sao duas linhas e nao uma conclusao.
     saida.push_str(&format!("  Desfecho: {}\n", colheita.desfecho));
 
-    // S-7: a recusa diz logo abaixo que a receita nao rodou, antes das linhas
-    // sobre a imagem — e quem le a imagem de origem de uma restauracao
-    // recusada precisa saber que ela nao foi tocada (WPC-675).
+    // S-7: a recusa diz logo abaixo que nada foi tocado (WPC-675).
     if matches!(
         colheita.desfecho,
         Encontrado::Arquivo(Julgamento::OutroComputador(_))
@@ -500,33 +490,20 @@ pub fn montar(colheita: &Colheita) -> String {
         saida.push_str(&format!("  {}\n", crate::desfecho::NADA_FOI_FEITO));
     }
 
-    // A segunda linha muda de **rotulo** conforme a operacao, e nao so de
-    // valor. `Verificacao:` numa restauracao seria a mesma confusao de sujeito
-    // que [`julgar_o_conjunto`] cometia: quem lesse concluiria que a
-    // restauracao foi verificada, e o que esta ali e o parecer do backup que
-    // criou a imagem de origem, dias antes e sobre outra coisa.
-    saida.push_str(&match colheita.estado.comando {
-        Operacao::Backup => format!("  Verificacao: {}\n", descrever_veredito(colheita.pasta)),
-        Operacao::Restauracao => format!(
-            "  Imagem de origem: {} — veredito do backup que a criou, e nao desta operacao\n",
+    // A segunda linha muda de **rotulo** conforme a operacao, e na restauracao
+    // nao existe: ver o `///` acima.
+    match colheita.estado.comando {
+        Operacao::Backup => saida.push_str(&format!(
+            "  Verificacao: {}\n",
             descrever_veredito(colheita.pasta)
-        ),
-        // Numa verificacao armada os dois sinais tem a **mesma fonte**: o
-        // codigo de saida do `ocs-chkimg` decide o `ARCA_VERIFY=` do desfecho
-        // e o `ARCA_VEREDITO=` do log, no mesmo `if`. Num backup eles sao
-        // independentes (§4.3, S-5) e aqui nao sao, e a linha diz isso — quem
-        // lê duas linhas concordando merece saber se sao duas testemunhas ou
-        // uma so falando duas vezes. E o mesmo cuidado do conselho do §6.3.
-        Operacao::Verificacao => format!(
-            "  Veredito: {} — mesmo sinal do desfecho acima, e nao um segundo\n",
+        )),
+        Operacao::Verificacao => saida.push_str(&format!(
+            "  Veredito: {}\n",
             descrever_veredito(colheita.pasta)
-        ),
-        // A sondagem nao tem segunda linha sobre imagem, porque nao ha imagem.
-        // O que ela produziu e o que a linha diz: um nome de disco, que os
-        // outros comandos vao lê. Imprimir `Verificacao: nao ha pasta` aqui
-        // seria a mesma confusao de sujeito que [`julgar_o_conjunto`] cometia
-        // na restauracao ate a E9.
-        Operacao::Sondagem => format!(
+        )),
+        Operacao::Restauracao => {}
+        // O que a sondagem produziu e um nome de disco, e a linha diz qual.
+        Operacao::Sondagem => saida.push_str(&format!(
             "  Discos vistos: {}\n",
             match colheita.sondagem {
                 Some(discos) if !discos.is_empty() => discos
@@ -534,32 +511,13 @@ pub fn montar(colheita: &Colheita) -> String {
                     .map(|disco| format!("{} ({})", disco.nome, disco.modelo))
                     .collect::<Vec<_>>()
                     .join(", "),
-                Some(_) => "nenhum — o `blkdev.list` esta la e nao traz disco nenhum".to_string(),
-                None => "nao ha `blkdev.list` no lugar onde a sondagem o grava".to_string(),
+                _ => "nenhum".to_string(),
             }
-        ),
-    });
-
-    saida.push_str(&format!("  Selo: {}\n", colheita.estado.selo));
+        )),
+    }
 
     saida.push('\n');
-    saida.push_str(&linha(
-        "Desarmando SSD",
-        &format!("ok · {}", colheita.desarme.caminho_do_grub.display()),
-    ));
-    saida.push_str(&linha(
-        "Job",
-        &match colheita.encerramento {
-            Encerramento::Encerrado => "encerrado · o desfecho foi lido e dito".to_string(),
-            Encerramento::ContinuaPendente => {
-                "CONTINUA PENDENTE · nao deu para lê o desfecho, e isso nao e um veredito"
-                    .to_string()
-            }
-            Encerramento::NaoDeuParaEncerrar { motivo } => {
-                format!("NAO FOI POSSIVEL ENCERRAR · {motivo}")
-            }
-        },
-    ));
+    saida.push_str(&linha("Desarmando SSD", "ok"));
     saida.push_str(&linha_da_ordem(colheita.ordem));
 
     saida.push('\n');
@@ -570,7 +528,6 @@ pub fn montar(colheita: &Colheita) -> String {
     ));
 
     saida.push_str(&conselho(colheita));
-    saida.push_str(&conselho_da_ordem(colheita.ordem));
     saida
 }
 
@@ -592,16 +549,20 @@ fn nome_da_pasta(colheita: &Colheita) -> String {
         .unwrap_or_default()
 }
 
-/// O que a sondagem entrega, dito onde alguem lê depois de ela rodar.
+/// O que a sondagem entrega, dito onde alguem le depois de ela rodar: o
+/// proximo comando.
 ///
 /// Ela nao produz imagem e nao tem veredito: o que ela produz e o nome que o
-/// **Linux** da ao disco desta maquina, e o valor disso e um comando que
-/// recusava passar a funcionar. Sem esta linha, quem colhesse uma sondagem
-/// leria `ARCA_PROBE=OK` e nao saberia o que fazer com aquilo.
+/// **Linux** da ao disco desta maquina, e o valor disso e o `arca backup`, que
+/// recusava, passar a funcionar. Ate a WPC-670 a tela dizia tambem onde a
+/// lista ficou e sugeria um `--dry-run`; desde 08/12/2026 diz so o passo
+/// seguinte.
 fn conselho_da_sondagem(colheita: &Colheita) -> String {
     // A sobra de outro sistema e dita aqui, na hora em que e vista pela
     // primeira vez, e nao so quando o `arca backup` recusar (WPC-673). O
-    // conselho de sempre ("o primeiro backup ja pode ser feito") seria falso.
+    // conselho de sempre ("proximo passo: arca backup") seria falso: com ela o
+    // Clonezilla nao salva a tabela de particao, para pedindo Enter, e a
+    // imagem sai reprovada.
     let com_sobra: Vec<String> = colheita
         .sondagem
         .unwrap_or_default()
@@ -616,46 +577,25 @@ fn conselho_da_sondagem(colheita: &Colheita) -> String {
     if !com_sobra.is_empty() {
         return format!(
             concat!(
-                "\n  SOBRA DE OUTRO SISTEMA NO DISCO INTEIRO: {}.\n",
-                "  Com ela o Clonezilla nao salva a tabela de particao, para pedindo\n",
-                "  Enter, e a imagem sai reprovada. Sendo o disco do Windows, o\n",
-                "  `arca backup` recusa ate a sobra ser tirada fora do ARCA e a sondagem\n",
-                "  rodar de novo:\n",
-                "    arca sondar\n"
+                "\n  Sobra de outro sistema no disco: {}.\n",
+                "  Com ela o backup sai reprovado. Remova a sobra e rode de novo:  arca sondar\n"
             ),
             com_sobra.join(", ")
         );
     }
 
     match colheita.sondagem {
-        // A pasta e a do computador que armou, e nao uma fixa: desde a WPC-663
-        // cada computador tem a sua.
-        Some(discos) if !discos.is_empty() => format!(
-            concat!(
-                "\n  A lista de discos ficou em\n",
-                "  ARCA-LOGS\\{}\\blkdev.list,\n",
-                "  e o primeiro backup ja pode ser feito. Para ver o que ele vai nomear,\n",
-                "  sem armar nada:\n",
-                "    arca backup <nome> --dry-run\n"
-            ),
-            crate::desfecho::pasta_do_job(colheita.estado)
-        ),
+        Some(discos) if !discos.is_empty() => {
+            "\n  Proximo passo:  arca backup <nome>\n".to_string()
+        }
 
         // O desfecho diz `OK` e nao ha lista: as duas afirmacoes nao cabem
-        // juntas, e quem lê precisa saber que a segunda vale. E o caso que o
-        // `if` da receita existe para tornar raro — com o `lsblk` falhando o
-        // desfecho diria `FALHOU` —, e este ramo cobre o que sobra dele.
-        _ => format!(
-            concat!(
-                "\n  O DESFECHO DIZ QUE A SONDAGEM CONCLUIU, E NAO HA LISTA DE DISCOS.\n",
-                "  O `blkdev.list` devia estar em ARCA-LOGS\\{}\\\n",
-                "  e nao esta la, ou nao traz disco nenhum. O nome do disco continua por\n",
-                "  determinar, e `arca backup` vai continuar recusando — olhe o arquivo\n",
-                "  antes de sondar de novo: se o `lsblk` recusou alguma flag,\n",
-                "  a mensagem dele esta dentro dele.\n"
-            ),
-            crate::desfecho::pasta_do_job(colheita.estado)
-        ),
+        // juntas, e a que vale e a segunda. E o caso que o `if` da receita
+        // existe para tornar raro — com o `lsblk` falhando o desfecho diria
+        // `FALHOU` —, e este ramo cobre o que sobra dele.
+        _ => {
+            "\n  A sondagem terminou sem lista de discos. Rode de novo:  arca sondar\n".to_string()
+        }
     }
 }
 
@@ -664,15 +604,16 @@ fn conselho(colheita: &Colheita) -> String {
     // pede uma acao **agora**. O desfecho ja esta dito nas linhas acima e nao
     // muda mais; um job que ficou pendente por acidente vai reaparecer no
     // proximo `arca status` como se houvesse alguma coisa esperando.
+    //
+    // WPC-670, 08/12/2026: a tela diz o que falhou e o que fazer. Que o
+    // `estado.json` continua `armado`, que o dispositivo ja foi desarmado e
+    // que o selo continua gravado e o porque de rodar de novo funcionar, e
+    // mora aqui.
     if let Encerramento::NaoDeuParaEncerrar { motivo } = colheita.encerramento {
         return format!(
-            "\n  O DESFECHO ACIMA FOI LIDO, e o job NAO pôde ser encerrado:\n\
+            "\n  O resultado foi lido, e nao deu para registrar a colheita:\n\
              \x20 {motivo}\n\
-             \x20 O `estado.json` continua dizendo `armado`, e o proximo `arca status` vai\n\
-             \x20 mostrar este job como pendente. O dispositivo **ja foi desarmado** e nao\n\
-             \x20 vai bootar sozinho. Resolvido o problema de escrita no ARCABOOT, rode\n\
-             \x20 `arca resultado` de novo: o selo continua gravado, e o desfecho continua\n\
-             \x20 sendo deste job.\n"
+             \x20 Resolva isso e rode `arca resultado` de novo.\n"
         );
     }
 
@@ -683,7 +624,7 @@ fn conselho(colheita: &Colheita) -> String {
         Encontrado::Arquivo(Julgamento::Concluida)
             if colheita.estado.comando == Operacao::Restauracao =>
         {
-            conselho_da_restauracao(colheita)
+            conselho_da_restauracao()
         }
 
         // A sondagem concluida tem conselho proprio, e ele e o que ela existe
@@ -695,25 +636,38 @@ fn conselho(colheita: &Colheita) -> String {
             conselho_da_sondagem(colheita)
         }
 
+        // O ARCA nao apaga nada (B-10), e a pasta reprovada continua no
+        // ARCAVAULT; a tela ja nao diz isso desde a WPC-670 (08/12/2026),
+        // porque nao muda o que a pessoa faz. O outro nome e porque o ARCA
+        // nunca escreve por cima (B-3).
         Encontrado::Arquivo(Julgamento::Concluida) => match colheita.pasta.map(|p| &p.especie) {
             Some(imagens::Especie::Imagem {
                 veredito: Some(Veredito::Aprovada),
             }) => String::new(),
             _ => format!(
-                "\n  FALHA PARCIAL E FALHA TOTAL (S-5). O Clonezilla disse que terminou, e a\n\
-                 \x20 imagem nao esta aprovada. O ARCA nao apaga nada (B-10): a pasta\n\
-                 \x20 `{}` continua no ARCAVAULT para quem quiser olhar.\n\
-                 \x20 Para gravar de novo, use outro nome — o ARCA nunca escreve por cima.\n",
+                "\n  A imagem `{}` nao esta aprovada e nao serve para restaurar.\n\
+                 \x20 Para gravar de novo, use outro nome.\n",
                 nome_da_pasta(colheita)
             ),
         },
-        Encontrado::Arquivo(Julgamento::Truncado) => format!(
-            "\n  A pasta `{}` e RESIDUO: o desligamento pegou a operacao no meio, e nao\n\
-             \x20 ha imagem inteira ali. Ela nao aparece para restaurar (L-2), e o ARCA\n\
-             \x20 nao a apaga (B-10) — apague a mao depois de olhar.\n",
-            nome_da_pasta(colheita)
-        ),
-        // **A terceira causa veio do marco da WPC-658, e o `arca status` nao a
+        // So o backup deixa pasta pela metade: na verificacao e na
+        // restauracao a pasta e a imagem que ja existia, e chama-la de
+        // incompleta seria falso. Ate a WPC-670 a frase dizia `RESIDUO` nas
+        // tres. Ela nao aparece para restaurar (L-2), e o ARCA nao a apaga
+        // (B-10).
+        Encontrado::Arquivo(Julgamento::Truncado)
+            if colheita.estado.comando == Operacao::Backup =>
+        {
+            format!(
+                "\n  O backup parou no meio, e a pasta `{}` ficou incompleta.\n\
+                 \x20 Para gravar de novo, use outro nome.\n",
+                nome_da_pasta(colheita)
+            )
+        }
+        Encontrado::Arquivo(Julgamento::Truncado) => {
+            "\n  A operacao parou no meio. Rode o comando de novo.\n".to_string()
+        }
+        // **A causa do F8 veio do marco da WPC-658, e o `arca status` nao a
         // via.** Em 06/12/2026 dois dispositivos armaram com a releitura de C-6
         // limpa — entrada apontada para o ARCABOOT, `bootsequence` marcado — e
         // o computador voltou direto para o Windows em 24 s. Um boot pelo F8
@@ -721,32 +675,26 @@ fn conselho(colheita: &Colheita) -> String {
         // permanente: sem a entrada "UEFI OS" no `displayorder`, o boot unico
         // rodou do mesmo jeito. O que o F8 muda e estado do firmware que o
         // `bcdedit` nao mostra, e por isso o ARCA nao confere antes de reiniciar:
-        // so diz a saida aqui, onde ela e util. Texto aprovado palavra por
-        // palavra no WPC-661.
+        // so diz a saida aqui, onde ela e util.
+        //
+        // O texto aprovado no WPC-661 listava as tres causas que deixam este
+        // rastro (o firmware ignorou o boot unico, o Clonezilla abriu o menu,
+        // o boot nao aconteceu) e mandava conferir o `arca status` nas outras
+        // duas. A WPC-670, em 08/12/2026, deixou so o que fazer: rodar de novo
+        // vale nos tres casos, e o boot a mao so no que tem conserto.
         Encontrado::SemArquivo => concat!(
-            "\n  O CLONEZILLA NAO RODOU: nao ha `arca-fim.txt` (C-12).\n",
-            "  Tres causas deixam este mesmo rastro, que e nenhum:\n",
-            "    - o computador voltou direto para o Windows: o firmware\n",
-            "      ignorou o boot unico, mesmo com a entrada conferida;\n",
-            "    - o Clonezilla abriu o menu em vez de executar a receita;\n",
-            "    - o boot nao aconteceu.\n",
-            "  O dispositivo ja foi desarmado acima.\n",
-            "\n",
-            "  Se o computador voltou direto para o Windows, faca um boot\n",
-            "  pelo dispositivo uma vez, a mao: reinicie, aperte a tecla\n",
-            "  do menu de boot (F8, F11 ou F12, conforme a placa), escolha\n",
-            "  o dispositivo, espere o menu do Clonezilla e desligue.\n",
-            "  Depois arme de novo.\n",
-            "\n",
-            "  Nos outros casos, confira com `arca status` para onde a\n",
-            "  entrada de firmware aponta antes de tentar de novo.\n"
+            "\n  Rode o comando de novo. Se o computador tinha voltado direto ao Windows,\n",
+            "  antes faca uma vez um boot pelo dispositivo, a mao: reinicie, aperte a\n",
+            "  tecla do menu de boot (F8, F11 ou F12), escolha o dispositivo, espere o\n",
+            "  menu do Clonezilla e desligue.\n"
         )
         .to_string(),
+        // "Nao consegui olhar" nao e "nao rodou": a operacao pode ter dado
+        // certo, e o job fica pendente para a colheita ser tentada de novo
+        // com o mesmo selo (ADR-0005).
         Encontrado::NaoDeuParaLer { .. } => concat!(
-            "\n  O JOB CONTINUA PENDENTE. O `arca-fim.txt` esta la e nao se deixou lê, e\n",
-            "  isso NAO e o mesmo que o boot nao ter acontecido: a operacao pode ter\n",
-            "  terminado bem. Resolvido o problema de leitura, rode `arca resultado` de\n",
-            "  novo — o selo continua gravado e o desfecho continua sendo deste job.\n"
+            "\n  A operacao pode ter dado certo. Resolva o problema de leitura e rode\n",
+            "  `arca resultado` de novo.\n"
         )
         .to_string(),
         // **A sondagem aponta o arquivo pelo nome, e as outras três não podem.**
@@ -755,7 +703,12 @@ fn conselho(colheita: &Colheita) -> String {
         // centenas de linhas de progresso — dizer "olhe a pasta" é o melhor que
         // se pode fazer. Na sondagem o arquivo tem **uma linha**, e ela é a
         // mensagem do `lsblk` dizendo o que ele recusou: mandar procurar na
-        // pasta seria esconder a resposta a um `cd` de distância.
+        // pasta seria esconder a resposta a um `cd` de distância. Ela
+        // sobrevive ao desligamento porque o `2>&1` da receita aponta para la,
+        // e a causa provavel e uma flag que esta versao do util-linux nao
+        // conhece: as flags sao reconstrucao do formato do arquivo, e nao ha
+        // captura da linha de comando do Clonezilla (§10.2.5). Isso saiu da
+        // tela na WPC-670 (08/12/2026).
         //
         // Medido na falha forçada de 24/08/2026: `lsblk: unknown column:
         // FLAGQUENAOEXISTE`, quarenta bytes, no `blkdev.list`.
@@ -763,40 +716,28 @@ fn conselho(colheita: &Colheita) -> String {
             if colheita.estado.comando == Operacao::Sondagem =>
         {
             format!(
-                concat!(
-                    "\n  O `lsblk` FALHOU E DISSE POR QUÊ. A mensagem dele esta em\n",
-                    "  ARCA-LOGS\\{}\\blkdev.list\n",
-                    "  — o `2>&1` da receita aponta para la, e por isso ela sobreviveu ao\n",
-                    "  desligamento.\n",
-                    "\n",
-                    "  As flags do `lsblk` sao RECONSTRUCAO a partir do formato do arquivo, e\n",
-                    "  nao ha captura da linha de comando que o Clonezilla usa (§10.2.5). Uma\n",
-                    "  coluna que esta versao do util-linux nao conheca cai exatamente aqui.\n",
-                    "\n",
-                    "  O nome do disco continua por determinar, e `arca backup` vai continuar\n",
-                    "  recusando ate uma sondagem concluir.\n"
-                ),
+                "\n  A sondagem falhou. A mensagem do erro esta em\n\
+                 \x20 ARCA-LOGS\\{}\\blkdev.list\n",
                 crate::desfecho::pasta_do_job(colheita.estado)
             )
         }
 
         Encontrado::Arquivo(Julgamento::Falhou) => format!(
-            "\n  O CLONEZILLA FALHOU E DISSE. O log da operacao esta em\n\
-             \x20 ARCA-LOGS\\{}\\, junto do proprio `arca-fim.txt`.\n",
+            "\n  O Clonezilla falhou. O log esta em ARCA-LOGS\\{}\\\n",
             crate::desfecho::pasta_do_job(colheita.estado)
         ),
+        // O arquivo continua onde estava: o ARCA nao acredita nele (C-11) e
+        // nao o apaga (B-10).
         Encontrado::Arquivo(Julgamento::JobFantasma { .. })
-        | Encontrado::Arquivo(Julgamento::NaoPertenceAoArca(_)) => concat!(
-            "\n  O ARQUIVO ENCONTRADO NAO E O DESFECHO DESTE JOB, e o ARCA nao acredita\n",
-            "  nele (C-11). Ele continua onde estava — o ARCA nao apaga nada (B-10).\n"
-        )
-        .to_string(),
+        | Encontrado::Arquivo(Julgamento::NaoPertenceAoArca(_)) => {
+            "\n  O resultado achado nao e deste job, e foi ignorado. Rode o comando de novo.\n"
+                .to_string()
+        }
 
         // S-7: o job ficou gasto, e o que resta e armar de novo no computador
         // que o armou. Nao ha pasta a olhar: nada foi gravado (WPC-675).
         Encontrado::Arquivo(Julgamento::OutroComputador(os_dois)) => format!(
-            "\n  O JOB FICOU GASTO: a receita so roda no computador que a armou (S-7).\n\
-             \x20 Para fazer esta operacao no {}, arme de novo, nele.\n",
+            "\n  Para fazer esta operacao, rode o comando de novo no {}.\n",
             os_dois
                 .quem_armou
                 .as_deref()
@@ -854,25 +795,18 @@ fn conselho(colheita: &Colheita) -> String {
 /// restauracao nao o pediu. Mesmo corte de [`conselho_da_sondagem`] e
 /// [`linha_da_ordem`], e pelo mesmo motivo.
 ///
+/// A WPC-670, em 08/12/2026, cortou mais duas frases: onde ficou o log do
+/// Clonezilla (`ARCA-LOGS\restauracao-<nome>\arca-restore.log`), que nao muda
+/// nada para quem restaurou com sucesso, e que o `arca.log` do `C:` veio de
+/// dentro da imagem, que e a consequencia de §4.1 contada acima.
+///
 /// [ADR-0009]: ../../docs/adr/0009-a-ordem-permanente-muda-no-ciclo-de-boot.md
-fn conselho_da_restauracao(colheita: &Colheita) -> String {
-    let mut saida = String::from(
-        "\n  A RESTAURACAO TERMINOU, e este Windows ja e o que voltou da imagem. Confira\n\
-         \x20 seus programas e arquivos.\n",
-    );
-
-    saida.push_str(&format!(
-        "\x20 O log do Clonezilla esta em\n\
-         \x20 ARCA-LOGS\\{}\\arca-restore.log, no ARCAVAULT.\n",
-        crate::desfecho::pasta_do_job(colheita.estado)
-    ));
-
-    saida.push_str(concat!(
-        "\x20 O `arca.log` do C: veio de dentro da imagem, e nao registra esta operacao.\n",
-        "  O SSD ja foi desarmado: religar com ele conectado nao restaura mais nada.\n",
-    ));
-
-    saida
+fn conselho_da_restauracao() -> String {
+    concat!(
+        "\n  Restauracao concluida: este Windows e o que voltou da imagem. Confira seus\n",
+        "  programas e arquivos. Religar com o SSD conectado nao restaura de novo.\n",
+    )
+    .to_string()
 }
 
 /// Nao ha `estado.json`: nao ha nada a colher (§5.5, ultima linha).
@@ -900,17 +834,16 @@ fn nada_a_colher(contexto: &Contexto, dispositivo: &Dispositivo) -> Resultado<()
     Ok(())
 }
 
+/// A tela de quando nao ha job.
+///
+/// Ate a WPC-670 ela explicava a falta do `estado.json` e lembrava o
+/// `arca desarmar`. Desde 08/12/2026 diz so que nao ha o que colher: quem
+/// rodou `arca resultado` para conferir nao pediu o porque.
 pub fn montar_sem_job(pastas: &[Pasta], livre_bytes: u64, ordem: &OrdemDevolvida) -> String {
-    let mut saida = String::from("Nao ha job a colher.\n\n");
+    let mut saida = String::from("Nao ha job a colher.\n");
     saida.push_str(&linha_da_ordem(ordem));
     saida.push('\n');
     saida.push_str(&list::montar(pastas, livre_bytes, list::Descricoes::Omitir));
-    saida.push_str(concat!(
-        "\n  Nao ha `estado.json` no ARCABOOT, entao nenhum job foi armado por este\n",
-        "  dispositivo — ou o ultimo ja foi colhido e o arquivo foi levado junto de\n",
-        "  uma preparacao. Nada foi desarmado: para isso ha `arca desarmar`.\n"
-    ));
-    saida.push_str(&conselho_da_ordem(ordem));
     saida
 }
 
@@ -939,31 +872,24 @@ fn ja_colhido(contexto: &Contexto, dispositivo: &Dispositivo, estado: &Estado) -
     Ok(())
 }
 
+/// A tela de quando o ultimo job ja foi colhido.
+///
+/// Ate a WPC-670 ela trazia o selo, a hora do armar ("informativo, nunca
+/// comparado") e um paragrafo dizendo que colher duas vezes nao muda nada.
+/// Desde 08/12/2026, uma linha: qual foi o ultimo job, e que ja foi colhido.
 pub fn montar_ja_colhido(
     estado: &Estado,
     pastas: &[Pasta],
     livre_bytes: u64,
     ordem: &OrdemDevolvida,
 ) -> String {
-    let mut saida = String::from("Nao ha job a colher.\n\n");
-    saida.push_str(&linha(
-        "Ultimo job",
-        &format!("{} · ja colhido", estado.descricao()),
-    ));
-    saida.push_str(&linha("Selo", estado.selo.como_texto()));
-    saida.push_str(&linha(
-        "Armado em",
-        &format!("{} · informativo, nunca comparado", estado.armado_em),
-    ));
+    let mut saida = format!(
+        "Nao ha job a colher: o ultimo ({}) ja foi colhido.\n",
+        estado.descricao()
+    );
     saida.push_str(&linha_da_ordem(ordem));
-
     saida.push('\n');
     saida.push_str(&list::montar(pastas, livre_bytes, list::Descricoes::Omitir));
-    saida.push_str(&conselho_da_ordem(ordem));
-    saida.push_str(concat!(
-        "\n  O desfecho deste job ja foi lido e dito. Colher duas vezes nao muda nada,\n",
-        "  e o ARCA nao o desarma de novo por isso: para desarmar ha `arca desarmar`.\n"
-    ));
     saida
 }
 
@@ -985,8 +911,7 @@ mod testes {
     /// dizer.
     ///
     /// É o padrão dos testes desta seção de propósito: eles falam do desfecho
-    /// e do job, e um conselho de cinco linhas sobre a ordem de boot no meio
-    /// da saída faria as asserções deles passarem por coincidência de
+    /// e do job, e a linha sobre a ordem de boot no meio da saída faria as asserções deles passarem por coincidência de
     /// substring. Quem exercita o outro caso são os dois testes ao lado.
     fn ordem() -> OrdemDevolvida {
         OrdemDevolvida::JaEstavaNaFrente
@@ -1076,11 +1001,12 @@ mod testes {
     }
 
     #[test]
-    fn a_ordem_devolvida_sai_em_linha_propria_e_nomeia_quem_estava_na_frente() {
-        // A E8 registrou que misturar "colhi" com "arrumei" tira de quem lê a
-        // informacao de qual das duas aconteceu. Sao duas linhas, e esta diz o
-        // que estava na frente — o `arca status` ja nomeia a entrada desde a
-        // revisao do marco da E8, e o conserto nao pode dizer menos.
+    fn a_ordem_devolvida_sai_em_linha_propria_e_diz_que_liga_no_windows() {
+        // A E8 registrou que misturar "colhi" com "arrumei" tira de quem le a
+        // informacao de qual das duas aconteceu. Sao duas linhas. Desde a
+        // WPC-670 a da ordem nao nomeia a entrada que estava na frente — e um
+        // GUID —, e diz o que responde a pergunta que fez C-13 existir: e
+        // agora, ligando com o SSD na mesa?
         let saida = colher_com_ordem(
             Encontrado::Arquivo(Julgamento::Concluida),
             Some(Veredito::Aprovada),
@@ -1092,44 +1018,30 @@ mod testes {
 
         assert!(saida.contains("Ordem de boot"), "{saida}");
         assert!(
-            saida.contains("devolvida · o Windows voltou ao topo"),
+            saida.contains("liga no Windows, com ou sem o SSD"),
             "{saida}"
         );
-        assert!(saida.contains("ARCA · {f4057bd0-"), "{saida}");
+        assert!(!saida.contains("{f4057bd0-"), "{saida}");
 
         // E a linha do desarmar continua sendo a do desarmar. As duas acoes
         // aconteceram, e nenhuma pode ser lida como a outra.
         assert!(saida.contains("Desarmando SSD"), "{saida}");
-
-        // O conselho so aparece quando houve conserto, e ele responde a
-        // pergunta que fez C-13 existir: e agora, ligando com o SSD na mesa?
-        assert!(
-            saida.contains("liga no Windows, com o SSD conectado ou sem ele"),
-            "{saida}"
-        );
     }
 
     #[test]
     fn sem_conserto_a_saida_nao_promete_conserto_nenhum() {
         // Um `ok` sobre acao que nao aconteceu e a mentira que este projeto ja
         // contou duas vezes (§11), e a E4 pegou a versao dela no desarmar —
-        // "Havia receita armada" quando nao havia. A linha existe sempre; o
-        // que ela **diz** muda.
+        // "Havia receita armada" quando nao havia. Sem conserto, desde a
+        // WPC-670, nao ha linha nenhuma sobre a ordem.
         let saida = colher(
             Encontrado::Arquivo(Julgamento::Concluida),
             Some(Veredito::Aprovada),
         );
 
+        assert!(!saida.contains("Ordem de boot"), "{saida}");
         assert!(
-            saida.contains("ok · o Windows ja era o primeiro"),
-            "{saida}"
-        );
-        assert!(
-            !saida.contains("voltou ao topo"),
-            "a saida afirma um conserto que nao houve: {saida}"
-        );
-        assert!(
-            !saida.contains("liga no Windows, com o SSD conectado"),
+            !saida.contains("liga no Windows"),
             "o conselho do conserto saiu sem conserto: {saida}"
         );
     }
@@ -1154,21 +1066,18 @@ mod testes {
 
         for saida in [&sem_job, &ja_colhido] {
             assert!(saida.contains("Ordem de boot"), "{saida}");
-            assert!(saida.contains("o Windows voltou ao topo"), "{saida}");
-            // **O conselho, e nao so a linha.** A primeira versao deste teste
-            // cobrava so a linha, e com isso deixou passar um
-            // `montar_ja_colhido` que tinha a linha e **nao** tinha o
+            // **O que muda para quem religa, e nao so o rotulo.** A primeira
+            // versao deste teste cobrava so a linha, e com isso deixou passar
+            // um `montar_ja_colhido` que tinha a linha e **nao** tinha o
             // conselho. Quem rodou o comando de verdade viu; o teste nao.
             assert!(
-                saida.contains("liga no Windows, com o SSD conectado ou sem ele"),
+                saida.contains("liga no Windows, com ou sem o SSD"),
                 "a saida conserta e nao diz o que isso significa: {saida}"
             );
+            // E nenhum dos dois passa a dizer que desarmou: continuam sendo
+            // os caminhos que **nao** desarmam.
+            assert!(!saida.contains("Desarmando SSD"), "{saida}");
         }
-
-        // E nenhum dos dois passa a dizer que desarmou: continuam sendo os
-        // caminhos que **nao** desarmam, e o texto que diz isso fica.
-        assert!(sem_job.contains("Nada foi desarmado"), "{sem_job}");
-        assert!(ja_colhido.contains("nao o desarma de novo"), "{ja_colhido}");
     }
 
     #[test]
@@ -1180,12 +1089,21 @@ mod testes {
 
         // 1. o desfecho do job, 2. o veredito da imagem,
         // 3. o `Desarmando SSD`, 4. a listagem.
-        assert!(saida.contains("Backup 2026-08-22_Apps"));
-        assert!(saida.contains("Desfecho: concluida"));
-        assert!(saida.contains("Verificacao: APROVADA"));
+        assert!(saida.starts_with("Backup 2026-08-22_Apps · 22/08 · 36,2 GB\n"));
+        assert!(saida.contains("Desfecho: concluida\n"));
+        assert!(saida.contains("Verificacao: APROVADA\n"));
         assert!(saida.contains("Desarmando SSD"));
         assert!(saida.contains("Imagens em ARCAVAULT:"));
         assert!(saida.contains("164 GB livres"));
+
+        // WPC-670: nada interno, nenhum identificador de regra, e nenhuma
+        // linha que passe de 80 colunas.
+        for vazamento in ["Selo", "grub.cfg", "Job ", "(S-", "(C-", "(B-"] {
+            assert!(!saida.contains(vazamento), "vazou `{vazamento}`:\n{saida}");
+        }
+        for linha in saida.lines() {
+            assert!(linha.chars().count() <= 80, "linha longa: {linha:?}");
+        }
     }
 
     #[test]
@@ -1200,7 +1118,7 @@ mod testes {
 
         assert!(saida.contains("Desfecho: concluida"), "{saida}");
         assert!(saida.contains("Verificacao: REPROVADA"), "{saida}");
-        assert!(saida.contains("FALHA PARCIAL E FALHA TOTAL"), "{saida}");
+        assert!(saida.contains("nao serve para restaurar"), "{saida}");
     }
 
     // ──────────── a recusa por outro computador, da WPC-675 ────────────
@@ -1319,7 +1237,7 @@ mod testes {
     #[test]
     fn a_tela_da_recusa_diz_que_nada_foi_feito_e_manda_armar_de_novo() {
         // O texto do WPC-675, caso 1: a linha do desfecho e, logo abaixo, a
-        // de que a receita nao rodou.
+        // de que nada foi tocado (encurtada na WPC-670).
         let desfecho = ler_o_desfecho(
             &recusada_no_note(),
             Path::new(r"E:\"),
@@ -1330,16 +1248,17 @@ mod testes {
 
         assert!(
             saida.contains(
-                "  Desfecho: recusada · o dispositivo deu boot em CARR, e este job foi armado em WPC\n  A receita nao rodou: nada foi lido nem gravado em disco nenhum.\n"
+                "  Desfecho: recusada · o dispositivo deu boot em CARR, e este job foi armado em WPC\n  Nada foi feito em disco nenhum.\n"
             ),
             "{saida}"
         );
         assert!(
-            saida.contains("Para fazer esta operacao no WPC, arme de novo, nele."),
+            saida.contains("Para fazer esta operacao, rode o comando de novo no WPC."),
             "{saida}"
         );
+        assert!(!saida.contains("(S-7)"), "{saida}");
         // A recusa nao e restauracao concluida: o conselho do exito nao sai.
-        assert!(!saida.contains("A RESTAURACAO TERMINOU"), "{saida}");
+        assert!(!saida.contains("Restauracao concluida"), "{saida}");
     }
 
     /// A mesma colheita, com o job sendo uma **restauracao**.
@@ -1366,7 +1285,10 @@ mod testes {
     }
 
     #[test]
-    fn a_colheita_de_uma_restauracao_nao_chama_a_imagem_de_origem_de_verificacao() {
+    fn a_colheita_de_uma_restauracao_nao_mostra_o_veredito_da_imagem_de_origem() {
+        // O veredito da imagem de origem e do backup que a criou, e nao diz
+        // nada desta operacao. Ate a WPC-670 ele saia numa linha que explicava
+        // isso; desde 08/12/2026 nao sai.
         let saida = colher_restauracao(
             Encontrado::Arquivo(Julgamento::Concluida),
             Some(Veredito::Aprovada),
@@ -1374,14 +1296,9 @@ mod testes {
 
         assert!(saida.contains("Restauracao 2026-08-22_Apps"), "{saida}");
         assert!(saida.contains("Desfecho: concluida"), "{saida}");
-        assert!(
-            saida.contains("Imagem de origem: APROVADA — veredito do backup que a criou"),
-            "a linha tem de dizer de quem e o veredito:\n{saida}"
-        );
-        assert!(
-            !saida.contains("Verificacao:"),
-            "nao ha verificacao numa restauracao — a imagem e a origem:\n{saida}"
-        );
+        for rotulo in ["Verificacao:", "Veredito:", "Imagem de origem:"] {
+            assert!(!saida.contains(rotulo), "{rotulo}\n{saida}");
+        }
     }
 
     /// A mesma colheita, com o job sendo uma **verificacao armada** (V-2, E11).
@@ -1410,13 +1327,11 @@ mod testes {
     }
 
     #[test]
-    fn a_colheita_de_uma_verificacao_diz_que_os_dois_sinais_sao_um_so() {
-        // A diferenca que separa esta tela das outras duas. Num backup o
-        // desfecho e o veredito sao **independentes** (§4.3, S-5): um vem do
-        // `savedisk` e o outro do `ocs-chkimg`. Aqui os dois saem do **mesmo**
-        // `if`, sobre o mesmo codigo de saida — e quem lê duas linhas
-        // concordando merece saber se sao duas testemunhas ou uma so falando
-        // duas vezes.
+    fn a_colheita_de_uma_verificacao_diz_o_veredito_numa_linha_curta() {
+        // Aqui o desfecho e o veredito saem do **mesmo** `if`, sobre o mesmo
+        // codigo de saida do `ocs-chkimg` — num backup eles sao independentes
+        // (§4.3, S-5). Ate a WPC-670 a linha explicava isso na tela; desde
+        // 08/12/2026 diz so o veredito, e a explicacao mora em `montar`.
         let saida = colher_verificacao(
             Encontrado::Arquivo(Julgamento::Concluida),
             Some(Veredito::Aprovada),
@@ -1424,13 +1339,11 @@ mod testes {
 
         assert!(saida.contains("Verificacao 2026-08-22_Apps"), "{saida}");
         assert!(saida.contains("Desfecho: concluida"), "{saida}");
-        assert!(
-            saida.contains("Veredito: APROVADA — mesmo sinal do desfecho acima, e nao um segundo"),
-            "a linha tem de dizer que os dois sinais tem a mesma fonte:\n{saida}"
-        );
+        assert!(saida.contains("  Veredito: APROVADA\n"), "{saida}");
+        assert!(!saida.contains("mesmo sinal"), "{saida}");
         assert!(
             !saida.contains("Imagem de origem:"),
-            "esse rotulo e da restauracao, onde a imagem e a origem:\n{saida}"
+            "esse rotulo era da restauracao:\n{saida}"
         );
     }
 
@@ -1444,7 +1357,7 @@ mod testes {
         );
 
         assert!(saida.contains("Veredito: REPROVADA"), "{saida}");
-        assert!(saida.contains("FALHA PARCIAL E FALHA TOTAL"), "{saida}");
+        assert!(saida.contains("nao serve para restaurar"), "{saida}");
     }
 
     #[test]
@@ -1459,10 +1372,8 @@ mod testes {
             Some(Veredito::Aprovada),
         );
 
-        assert!(!saida.contains("A RESTAURACAO TERMINOU"), "{saida}");
-        // A sentinela da ausencia mudou junto com o texto: ate 27/08/2026 era
-        // `DESTRUIDO`, do paragrafo do `%LOCALAPPDATA%` que saiu da tela.
-        assert!(!saida.contains("veio de dentro da imagem"), "{saida}");
+        assert!(!saida.contains("Restauracao concluida"), "{saida}");
+        assert!(!saida.contains("Religar com o SSD"), "{saida}");
     }
 
     #[test]
@@ -1472,42 +1383,34 @@ mod testes {
         // certo, porque a imagem de origem nao tinha `arca-check.log`.
         let saida = colher_restauracao(Encontrado::Arquivo(Julgamento::Concluida), None);
 
-        assert!(!saida.contains("FALHA PARCIAL"), "{saida}");
-        assert!(saida.contains("A RESTAURACAO TERMINOU"), "{saida}");
+        assert!(!saida.contains("nao serve para restaurar"), "{saida}");
+        assert!(saida.contains("Restauracao concluida"), "{saida}");
     }
 
     #[test]
-    fn a_restauracao_concluida_diz_o_que_conferir_e_onde_o_log_ficou() {
+    fn a_restauracao_concluida_diz_o_que_conferir_e_que_religar_nao_restaura() {
         let saida = colher_restauracao(
             Encontrado::Arquivo(Julgamento::Concluida),
             Some(Veredito::Aprovada),
         );
 
-        // **Quem lê esta tela ja religou**, e a versao anterior mandava
-        // religar. Ver [`super::conselho_da_restauracao`]: o `arca restore`
-        // manda reconectar o SSD so para colher, entao o Windows subir e
+        // **Quem le esta tela ja religou**, e a versao anterior mandava
+        // religar. Ver [`super::conselho_da_restauracao`]: o Windows subir e
         // pre-requisito para o comando rodar, e nao tarefa pendente.
         assert!(
-            saida.contains("este Windows ja e o que voltou da imagem"),
+            saida.contains("este Windows e o que voltou da imagem"),
             "{saida}"
         );
-        assert!(saida.contains("Confira\n  seus programas"), "{saida}");
-        // O log do Clonezilla desta operacao, que sobreviveu no ARCAVAULT.
+        assert!(saida.contains("Confira seus\n  programas"), "{saida}");
+        // A janela do ADR-0009, que o desarmar acima fechou — o medo que o
+        // `arca restore` deixou antes de reiniciar.
         assert!(
-            saida.contains(r"ARCA-LOGS\restauracao-2026-08-22_Apps\arca-restore.log"),
+            saida.contains("Religar com o SSD conectado nao restaura de novo"),
             "{saida}"
         );
-        // §4.1 com dente, agora numa linha: o `arca.log` de la e de outro tempo.
-        assert!(
-            saida.contains("`arca.log` do C: veio de dentro da imagem"),
-            "{saida}"
-        );
-        // E a janela do ADR-0009, que o desarmar acima fechou — a resposta ao
-        // aviso em caixa alta que o `arca restore` deu antes de reiniciar.
-        assert!(
-            saida.contains("religar com ele conectado nao restaura mais"),
-            "{saida}"
-        );
+        // WPC-670: onde ficou o log e de onde veio o `arca.log` sairam.
+        assert!(!saida.contains("arca-restore.log"), "{saida}");
+        assert!(!saida.contains("arca.log"), "{saida}");
     }
 
     #[test]
@@ -1537,6 +1440,9 @@ mod testes {
             "ADR-",
             "estado.json",
             "UM sinal so",
+            "arca-restore.log",
+            "(S-",
+            "(C-",
         ] {
             assert!(
                 !saida.contains(vazamento),
@@ -1558,8 +1464,13 @@ mod testes {
             Some(Veredito::Aprovada),
         );
 
-        assert!(saida.contains("O CLONEZILLA FALHOU E DISSE"), "{saida}");
-        assert!(!saida.contains("A RESTAURACAO TERMINOU"), "{saida}");
+        assert!(
+            saida.contains(
+                r"O Clonezilla falhou. O log esta em ARCA-LOGS\restauracao-2026-08-22_Apps\"
+            ),
+            "{saida}"
+        );
+        assert!(!saida.contains("Restauracao concluida"), "{saida}");
     }
 
     #[test]
@@ -1733,12 +1644,12 @@ mod testes {
         });
 
         assert!(
-            saida.contains("SOBRA DE OUTRO SISTEMA NO DISCO INTEIRO: nvme0n1 (zfs_member)"),
+            saida.contains("Sobra de outro sistema no disco: nvme0n1 (zfs_member)"),
             "{saida}"
         );
         assert!(saida.contains("arca sondar"), "{saida}");
         assert!(
-            !saida.contains("ja pode ser feito"),
+            !saida.contains("Proximo passo"),
             "mandou fazer o backup que vai sair reprovado: {saida}"
         );
     }
@@ -1774,30 +1685,25 @@ mod testes {
             livre_bytes: 176_000_000_000,
         });
 
-        // O cabeçalho não inventa nome de imagem nenhum.
+        // O cabeçalho não inventa nome de imagem nenhum, e a ausência de
+        // imagem não vira queixa nem nota.
         assert!(saida.starts_with("Sondagem\n"), "{saida}");
-        assert!(
-            !saida.contains("nao ha pasta com este nome"),
-            "a ausência de imagem virou queixa: {saida}"
-        );
-        assert!(saida.contains("nao opera sobre imagem nenhuma"), "{saida}");
+        assert!(!saida.contains("nao ha pasta"), "{saida}");
+        assert!(!saida.contains("imagem nenhuma"), "{saida}");
 
         // O que ela viu, e o que fazer com isso.
         assert!(
             saida.contains("Discos vistos: nvme0n1 (KINGSTON SNV3S500G)"),
             "{saida}"
         );
-        // Onde o arquivo ficou, e qual e o proximo comando. **Nao** por que ele
-        // existe: isso e o §4.5, e o §4.5 nao e assunto de quem acabou de
-        // colher uma sondagem. Ver `o_conselho_nao_explica_o_projeto`.
+        // Qual e o proximo comando. **Nao** onde o arquivo ficou nem por que
+        // ele existe: desde a WPC-670 isso mora no `///` de
+        // `conselho_da_sondagem`.
         assert!(
-            saida.contains(&format!(
-                r"ARCA-LOGS\sondagem-{}\blkdev.list",
-                crate::duplos::PLACA_DO_WPC
-            )),
+            saida.contains("Proximo passo:  arca backup <nome>"),
             "{saida}"
         );
-        assert!(saida.contains("arca backup <nome> --dry-run"), "{saida}");
+        assert!(!saida.contains("blkdev.list"), "{saida}");
     }
 
     #[test]
@@ -1848,6 +1754,10 @@ mod testes {
             "ADR-",
             "boot unico nenhum",
             "ciclo de boot",
+            // WPC-670: onde a lista ficou e o `--dry-run` sairam tambem.
+            "blkdev.list",
+            "--dry-run",
+            "{",
         ] {
             assert!(
                 !saida.contains(vazamento),
@@ -1856,7 +1766,6 @@ mod testes {
         }
 
         // E o que ele **tem** de dizer continua lá.
-        assert!(saida.contains("blkdev.list"), "onde ficou: {saida}");
         assert!(saida.contains("arca backup"), "o proximo comando: {saida}");
         assert!(
             saida.contains("liga no Windows"),
@@ -1874,7 +1783,9 @@ mod testes {
         //
         // Nas outras três o log tem centenas de linhas de progresso, e "olhe a
         // pasta" é o melhor que se pode dizer. Por isso a sondagem tem conselho
-        // próprio, e não uma frase que serve mal às quatro.
+        // próprio, e não uma frase que serve mal às quatro. Desde a WPC-670 o
+        // conselho é só o arquivo: por que a mensagem sobreviveu (`2>&1`) e a
+        // causa provável (as flags são reconstrução) moram no código.
         let estado = Estado {
             comando: Operacao::Sondagem,
             nome: None,
@@ -1904,14 +1815,12 @@ mod testes {
             )),
             "{saida}"
         );
-        assert!(saida.contains("2>&1"), "e por que ela sobreviveu: {saida}");
+        assert!(saida.contains("A sondagem falhou"), "{saida}");
+        assert!(!saida.contains("2>&1"), "{saida}");
+        assert!(!saida.contains("RECONSTRUCAO"), "{saida}");
         assert!(
-            saida.contains("RECONSTRUCAO"),
-            "e a causa provável: {saida}"
-        );
-        assert!(
-            !saida.contains("O CLONEZILLA FALHOU"),
-            "quem falhou foi o `lsblk`, e a tela tem de dizer isso: {saida}"
+            !saida.contains("O Clonezilla falhou"),
+            "quem falhou foi a sondagem, e a tela tem de dizer isso: {saida}"
         );
     }
 
@@ -1943,12 +1852,12 @@ mod testes {
             livre_bytes: 176_000_000_000,
         });
 
-        assert!(saida.contains("nao ha `blkdev.list`"), "{saida}");
-        assert!(saida.contains("NAO HA LISTA DE DISCOS"), "{saida}");
+        assert!(saida.contains("Discos vistos: nenhum"), "{saida}");
         assert!(
-            saida.contains("a mensagem dele esta dentro dele"),
-            "a tela tem de dizer onde olhar: {saida}"
+            saida.contains("terminou sem lista de discos. Rode de novo:  arca sondar"),
+            "a tela tem de dizer o que fazer: {saida}"
         );
+        assert!(!saida.contains("Proximo passo"), "{saida}");
     }
 
     #[test]
@@ -1992,13 +1901,16 @@ mod testes {
         assert!(saida.contains("Verificacao: APROVADA"), "{saida}");
         assert!(saida.contains("Imagens em ARCAVAULT:"), "{saida}");
 
-        // E a linha nao afirma o que nao houve.
-        assert!(saida.contains("NAO FOI POSSIVEL ENCERRAR"), "{saida}");
-        assert!(saida.contains("acesso negado"), "{saida}");
+        // E a tela nao afirma o que nao houve.
         assert!(
-            !saida.contains("Job ..... encerrado")
-                && !saida.contains("· o desfecho foi lido e dito"),
-            "a linha do job disse `encerrado` sem ter encerrado:\n{saida}"
+            saida.contains("nao deu para registrar a colheita"),
+            "{saida}"
+        );
+        assert!(saida.contains("acesso negado"), "{saida}");
+        assert!(saida.contains("rode `arca resultado` de novo"), "{saida}");
+        assert!(
+            !saida.contains("encerrado"),
+            "a tela disse `encerrado` sem ter encerrado:\n{saida}"
         );
     }
 
@@ -2021,21 +1933,23 @@ mod testes {
         );
 
         assert!(
-            por_acidente.contains("NAO pôde ser encerrado"),
+            por_acidente.contains("nao deu para registrar a colheita"),
             "{por_acidente}"
         );
         assert!(
-            de_proposito.contains("O JOB CONTINUA PENDENTE"),
+            de_proposito.contains("pode ter dado certo"),
             "{de_proposito}"
         );
         assert!(
-            !de_proposito.contains("NAO FOI POSSIVEL ENCERRAR"),
+            !de_proposito.contains("registrar a colheita"),
             "as duas saidas se confundiram:\n{de_proposito}"
         );
     }
 
     #[test]
     fn a_saida_diz_quando_o_job_continua_pendente() {
+        // "Nao consegui olhar" nao vira "nao rodou" (ADR-0005): a tela diz que
+        // a operacao pode ter dado certo, e o que fazer.
         let saida = colher(
             Encontrado::NaoDeuParaLer {
                 motivo: "acesso negado".to_string(),
@@ -2043,42 +1957,37 @@ mod testes {
             Some(Veredito::Aprovada),
         );
 
-        assert!(saida.contains("CONTINUA PENDENTE"), "{saida}");
         assert!(
-            saida.contains("NAO e o mesmo que o boot nao ter acontecido"),
+            saida.contains("Desfecho: nao deu para ler o resultado (acesso negado)"),
             "{saida}"
         );
+        assert!(saida.contains("pode ter dado certo"), "{saida}");
+        assert!(saida.contains("`arca resultado` de novo"), "{saida}");
+        assert!(!saida.contains("nao rodou"), "{saida}");
     }
 
     #[test]
-    fn sem_arca_fim_a_saida_nomeia_as_tres_causas_e_o_boot_pelo_menu() {
-        // C-12: ausencia de desfecho e falha, nunca silencio. O texto e o que
-        // o usuario aprovou palavra por palavra em 06/12/2026 (WPC-661), e por
-        // isso o teste compara o bloco inteiro: uma frase reescrita aqui deixa
-        // de ser o texto aprovado, e tem de voltar a ele pelo issue.
-        const TEXTO_APROVADO: &str = concat!(
-            "\n  O CLONEZILLA NAO RODOU: nao ha `arca-fim.txt` (C-12).\n",
-            "  Tres causas deixam este mesmo rastro, que e nenhum:\n",
-            "    - o computador voltou direto para o Windows: o firmware\n",
-            "      ignorou o boot unico, mesmo com a entrada conferida;\n",
-            "    - o Clonezilla abriu o menu em vez de executar a receita;\n",
-            "    - o boot nao aconteceu.\n",
-            "  O dispositivo ja foi desarmado acima.\n",
-            "\n",
-            "  Se o computador voltou direto para o Windows, faca um boot\n",
-            "  pelo dispositivo uma vez, a mao: reinicie, aperte a tecla\n",
-            "  do menu de boot (F8, F11 ou F12, conforme a placa), escolha\n",
-            "  o dispositivo, espere o menu do Clonezilla e desligue.\n",
-            "  Depois arme de novo.\n",
-            "\n",
-            "  Nos outros casos, confira com `arca status` para onde a\n",
-            "  entrada de firmware aponta antes de tentar de novo.\n",
+    fn sem_arca_fim_a_saida_diz_que_o_clonezilla_nao_rodou_e_o_boot_pelo_menu() {
+        // C-12: ausencia de desfecho e falha, nunca silencio. O texto
+        // aprovado na WPC-661 (06/12/2026) listava as tres causas; a WPC-670
+        // (08/12/2026) deixou o veredito na linha do desfecho e, no conselho,
+        // so o que fazer. O bloco inteiro e comparado, como antes: uma frase
+        // reescrita aqui tem de voltar pelo issue.
+        const TEXTO: &str = concat!(
+            "\n  Rode o comando de novo. Se o computador tinha voltado direto ao Windows,\n",
+            "  antes faca uma vez um boot pelo dispositivo, a mao: reinicie, aperte a\n",
+            "  tecla do menu de boot (F8, F11 ou F12), escolha o dispositivo, espere o\n",
+            "  menu do Clonezilla e desligue.\n",
         );
         let saida = colher(Encontrado::SemArquivo, None);
 
-        assert!(saida.contains(TEXTO_APROVADO), "{saida}");
-        assert!(saida.contains("Job"), "{saida}");
-        assert!(saida.contains("encerrado"), "{saida}");
+        assert!(
+            saida.contains("Desfecho: o Clonezilla nao rodou\n"),
+            "{saida}"
+        );
+        assert!(saida.contains(TEXTO), "{saida}");
+        assert!(!saida.contains("(C-12)"), "{saida}");
+        assert!(!saida.contains("arca-fim.txt"), "{saida}");
     }
 
     #[test]
@@ -2092,15 +2001,33 @@ mod testes {
         ] {
             let saida = colher(desfecho, Some(Veredito::Aprovada));
             assert!(!saida.contains("menu de boot"), "{saida}");
-            assert!(!saida.contains("NAO RODOU"), "{saida}");
+            assert!(!saida.contains("nao rodou"), "{saida}");
         }
     }
 
     #[test]
-    fn o_truncado_diz_que_a_pasta_e_residuo_e_que_o_arca_nao_a_apaga() {
+    fn o_backup_truncado_diz_que_a_pasta_ficou_incompleta() {
         let saida = colher(Encontrado::Arquivo(Julgamento::Truncado), None);
-        assert!(saida.contains("RESIDUO"), "{saida}");
-        assert!(saida.contains("nao a apaga (B-10)"), "{saida}");
+        assert!(saida.contains("Desfecho: interrompida no meio"), "{saida}");
+        assert!(
+            saida.contains("a pasta `2026-08-22_Apps` ficou incompleta"),
+            "{saida}"
+        );
+        assert!(saida.contains("use outro nome"), "{saida}");
+        assert!(
+            !saida.contains("(B-10)") && !saida.contains("(L-2)"),
+            "{saida}"
+        );
+    }
+
+    #[test]
+    fn a_verificacao_truncada_nao_chama_a_imagem_de_incompleta() {
+        // Na verificacao a pasta e a imagem que ja existia: o desligamento no
+        // meio do `ocs-chkimg` nao a estraga. Ate a WPC-670 a tela a chamava
+        // de RESIDUO assim mesmo.
+        let saida = colher_verificacao(Encontrado::Arquivo(Julgamento::Truncado), None);
+        assert!(saida.contains("parou no meio"), "{saida}");
+        assert!(!saida.contains("incompleta"), "{saida}");
     }
 
     #[test]
@@ -2124,13 +2051,16 @@ mod testes {
     }
 
     #[test]
-    fn sem_job_a_saida_diz_que_nada_foi_desarmado() {
+    fn sem_job_a_saida_diz_so_que_nao_ha_o_que_colher() {
         let pastas = vec![imagem("2026-08-22_Apps", Some(Veredito::Aprovada))];
         let saida = montar_sem_job(&pastas, 176_312_811_520, &ordem());
 
-        assert!(saida.contains("Nao ha job a colher."));
-        assert!(saida.contains("Nada foi desarmado"), "{saida}");
+        assert!(saida.starts_with("Nao ha job a colher.\n"), "{saida}");
         assert!(saida.contains("Imagens em ARCAVAULT:"));
+        // WPC-670: a explicacao do `estado.json` saiu, e nao ha desarme a
+        // relatar.
+        assert!(!saida.contains("estado.json"), "{saida}");
+        assert!(!saida.contains("Desarmando"), "{saida}");
     }
 
     #[test]
@@ -2141,7 +2071,14 @@ mod testes {
         let pastas = vec![imagem("2026-08-22_Apps", Some(Veredito::Aprovada))];
         let saida = montar_ja_colhido(&estado, &pastas, 176_312_811_520, &ordem());
 
-        assert!(saida.contains("ja colhido"), "{saida}");
-        assert!(saida.contains("Colher duas vezes nao muda nada"), "{saida}");
+        assert!(
+            saida.starts_with(
+                "Nao ha job a colher: o ultimo (backup `2026-08-22_Apps`) ja foi colhido.\n"
+            ),
+            "{saida}"
+        );
+        // WPC-670: o selo e a hora do armar sairam.
+        assert!(!saida.contains(DO_JOB), "{saida}");
+        assert!(!saida.contains("informativo"), "{saida}");
     }
 }

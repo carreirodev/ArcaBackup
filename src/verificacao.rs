@@ -80,33 +80,41 @@ impl Achado {
     pub fn bate(&self) -> bool {
         matches!(self, Achado::Bate)
     }
+
+    /// O achado sem o motivo, para a linha do andamento.
+    ///
+    /// WPC-670, 08/12/2026: o motivo de uma falha de leitura e a resposta
+    /// inteira do `certutil` ou do sistema de arquivos, e saia duas vezes — no
+    /// andamento e na lista do fim. Agora sai uma, na lista, que e onde se
+    /// procura o que deu errado.
+    pub fn palavra(&self) -> &'static str {
+        match self {
+            Achado::Bate => "ok",
+            Achado::NaoBate { .. } => "NAO BATE",
+            Achado::Ausente => "AUSENTE",
+            Achado::NaoDeuParaResumir { .. } | Achado::NaoDeuParaOlhar { .. } => "NAO DEU PARA LER",
+        }
+    }
 }
 
+/// O que a linha do andamento diz de cada arquivo.
+///
+/// WPC-670, 08/12/2026: uma palavra e, quando ha, o motivo que o Windows deu.
+/// Ate entao cada falha trazia o que o `MD5SUMS` dizia e o que o arquivo
+/// somava, e as duas de leitura repetiam "Isto NAO e o mesmo que ele estar
+/// ausente" — o texto aprovado em 29/09/2026 (WPC-68). A distincao continua na
+/// tela, e e o que importa dela: `AUSENTE` e uma palavra, e as duas de leitura
+/// sao outra, com o motivo ao lado. A de quem nem deixou olhar diz isso.
 impl fmt::Display for Achado {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Achado::Bate => write!(f, "ok"),
-            Achado::NaoBate {
-                esperado,
-                encontrado,
-            } => write!(
-                f,
-                "NAO BATE · o MD5SUMS diz {} e o arquivo soma {}",
-                esperado.abreviado(),
-                encontrado.abreviado()
-            ),
-            Achado::Ausente => write!(
-                f,
-                "AUSENTE · o MD5SUMS o lista e ele nao esta na pasta da imagem"
-            ),
-            Achado::NaoDeuParaResumir { motivo } => write!(
-                f,
-                "NAO DEU PARA LER · o arquivo esta la e nao se deixou resumir ({motivo}). Isto NAO e o mesmo que ele estar ausente"
-            ),
-            Achado::NaoDeuParaOlhar { motivo } => write!(
-                f,
-                "NAO DEU PARA LER · nao deu para saber se o arquivo esta la ({motivo}). Isto NAO e o mesmo que ele estar ausente"
-            ),
+            Achado::NaoBate { .. } => write!(f, "NAO BATE"),
+            Achado::Ausente => write!(f, "AUSENTE"),
+            Achado::NaoDeuParaResumir { motivo } => write!(f, "NAO DEU PARA LER ({motivo})"),
+            Achado::NaoDeuParaOlhar { motivo } => {
+                write!(f, "NAO DEU PARA LER, nem para ver se esta la ({motivo})")
+            }
         }
     }
 }
@@ -177,8 +185,8 @@ impl Plano {
 /// 202,6 s, o que da 200,5 MB/s. Um arquivo sozinho de 812 MB deu 202,2 MB/s
 /// — as duas taxas sao a mesma dentro do ruido, e quem manda e o USB.
 ///
-/// Serve para **estimar** e nada mais. A tela diz de onde o numero veio, e um
-/// dispositivo diferente vai dar outro — o que a estimativa evita e a tela
+/// Serve para **estimar** e nada mais. A tela diz `cerca de`, e um dispositivo
+/// diferente vai dar outro numero — o que a estimativa evita e a tela
 /// prometer o tempo desta imagem para qualquer imagem.
 const BYTES_POR_SEGUNDO: u64 = 200 * 1024 * 1024;
 
@@ -563,9 +571,10 @@ mod testes {
     fn um_arquivo_que_nao_se_deixa_olhar_nao_sai_ausente() {
         // V-1 e a regra da casa. Ate 29/09/2026 (WPC-68) a pergunta era
         // `Path::is_file`, que responde `false` quando os metadados nao se
-        // deixam ler, e a linha saia `AUSENTE`. O texto e o que o usuario
-        // aprovou em 29/09/2026, com o motivo que o Windows da para um erro de
-        // E/S do dispositivo.
+        // deixam ler, e a linha saia `AUSENTE`. O texto aprovado em 29/09/2026
+        // ficou curto na WPC-670, em 08/12/2026, e continua sem a palavra
+        // `AUSENTE`, com o motivo que o Windows da para um erro de E/S do
+        // dispositivo.
         const E_S: &str = "A solicitação não pôde ser executada devido a um erro de E/S do dispositivo. (os error 1117)";
         let arquivos = ArquivosQueRecusam::com(r"D:\2026-08-22_Apps\disk", ErrorKind::Other, E_S)
             .com_arquivo(r"D:\2026-08-22_Apps\parts", "p1 p2");
@@ -584,9 +593,7 @@ mod testes {
         );
         assert_eq!(
             conferencia.conferidos[0].achado.to_string(),
-            format!(
-                "NAO DEU PARA LER · nao deu para saber se o arquivo esta la ({E_S}). Isto NAO e o mesmo que ele estar ausente"
-            )
+            format!("NAO DEU PARA LER, nem para ver se esta la ({E_S})")
         );
         assert_eq!(
             conferencia.conferidos[1].achado,

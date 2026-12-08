@@ -471,7 +471,7 @@ fn o_grub_cfg_do_dispositivo_continua_inerte_e_e_um_dos_conhecidos() {
     eprintln!("  (o grub.cfg de {} e {qual})", caminho.display());
 }
 
-/// Os três comandos que armam avisam o que vai aparecer depois do reinício.
+/// Os quatro comandos que armam avisam o que vai aparecer depois do reinício.
 ///
 /// Nasceu de uma operação real desligada no meio, em 23/08/2026: o menu do
 /// Clonezilla apareceu, quem estava na frente da tela viu que não era o
@@ -480,7 +480,7 @@ fn o_grub_cfg_do_dispositivo_continua_inerte_e_e_um_dos_conhecidos() {
 /// a espera. O que faltava era a tela dizer isso.
 ///
 /// O teste mora aqui, e não em cada comando, porque a invariante é sobre os
-/// **três**: quem acrescentar um quarto comando que arma vai encontrá-lo.
+/// **quatro**: quem acrescentar um quinto comando que arma vai encontrá-lo.
 #[test]
 fn todo_comando_que_arma_avisa_o_que_vem_depois_do_reinicio() {
     let aviso = arca::armar::montar_o_que_vem_pela_frente();
@@ -507,8 +507,10 @@ fn todo_comando_que_arma_avisa_o_que_vem_depois_do_reinicio() {
         );
     }
 
-    assert!(aviso.contains("30 SEGUNDOS"));
-    assert!(aviso.contains("NAO DESLIGUE"));
+    // WPC-670: o aviso virou uma linha, e o essencial ficou nela — a espera
+    // tem o tamanho do `set timeout`, e nao se desliga durante ela.
+    assert!(aviso.contains("30 segundos"), "{aviso}");
+    assert!(aviso.contains("NAO DESLIGUE"), "{aviso}");
 
     // **E o `prepare` não arma, o que é a outra metade da invariante.**
     //

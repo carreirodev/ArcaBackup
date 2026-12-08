@@ -106,27 +106,30 @@ pub enum RecusaDoMd5sums {
     NomeRepetido { numero: usize, tem: String },
 }
 
+/// A recusa como a tela a diz.
+///
+/// WPC-670, 08/12/2026: o motivo numa frase, sem o porque e sem o nome do
+/// arquivo, que e funcionamento interno — na tela ele e "a lista de
+/// conferencia". O que a pessoa precisa saber e que a imagem esta danificada e
+/// nao da para conferi-la; o numero da linha fica, porque e o dado de quem for
+/// abrir o arquivo a mao. Por que cada forma e recusada mora no cabecalho
+/// deste modulo.
 impl fmt::Display for RecusaDoMd5sums {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "a imagem esta danificada: ")?;
         match self {
-            RecusaDoMd5sums::Vazio => write!(
-                f,
-                "o `MD5SUMS` desta imagem nao tem linha nenhuma. Isto nao e `nada a conferir`: e um arquivo que nao se deixou escrever, e uma imagem aprovada sobre zero arquivos conferidos seria pior do que nenhuma resposta"
-            ),
-            RecusaDoMd5sums::LinhaSemForma { numero, tem } => write!(
-                f,
-                "a linha {numero} do `MD5SUMS` nao tem a forma que o Clonezilla escreve — {} digitos hexadecimais, dois espacos e o nome do arquivo. Ela tras `{tem}`",
-                Algoritmo::Md5.digitos()
-            ),
-            RecusaDoMd5sums::SomaInvalida(recusa) => write!(f, "no `MD5SUMS`: {recusa}"),
+            RecusaDoMd5sums::Vazio => write!(f, "a lista de conferencia dela esta vazia"),
+            RecusaDoMd5sums::LinhaSemForma { numero, .. } => {
+                write!(f, "a linha {numero} da lista de conferencia nao se entende")
+            }
+            RecusaDoMd5sums::SomaInvalida(recusa) => write!(f, "{recusa}"),
             RecusaDoMd5sums::NomeComCaminho { numero, tem } => write!(
                 f,
-                "a linha {numero} do `MD5SUMS` nomeia `{tem}`, que sai da pasta da imagem. Uma imagem do Clonezilla e uma pasta plana, e o ARCA nao abre arquivo apontado por um `MD5SUMS` que aponta para fora dela"
+                "a linha {numero} da lista de conferencia aponta para fora dela (`{tem}`)"
             ),
-            RecusaDoMd5sums::NomeRepetido { numero, tem } => write!(
-                f,
-                "a linha {numero} do `MD5SUMS` repete o arquivo `{tem}`, que ja tinha resumo. Duas linhas para o mesmo arquivo nao dizem qual vale, e o ARCA nao escolhe"
-            ),
+            RecusaDoMd5sums::NomeRepetido { numero, tem } => {
+                write!(f, "a linha {numero} da lista de conferencia repete `{tem}`")
+            }
         }
     }
 }
@@ -474,6 +477,10 @@ cee6e84e46cf5e1971efb6aac331eb18  DISK")
         ] {
             let texto = recusa.to_string();
             assert!(texto.len() > 40, "mensagem curta demais: {texto}");
+
+            // WPC-670: o motivo primeiro, e sem o nome do arquivo interno.
+            assert!(texto.starts_with("a imagem esta danificada: "), "{texto}");
+            assert!(!texto.contains("MD5SUMS"), "{texto}");
         }
     }
 }

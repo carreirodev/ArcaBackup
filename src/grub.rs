@@ -101,25 +101,21 @@ pub enum RecusaDoGrub {
     JaArmado,
 }
 
+// WPC-670, 08/12/2026: a tela diz so o que aconteceu; o porque de cada recusa
+// mora no comentario da variante, e o nome dela vai para o `arca.log`.
 impl fmt::Display for RecusaDoGrub {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            RecusaDoGrub::BlocoSemFechamento { linha } => write!(
-                f,
-                "o menuentry do ARCA comeca na linha {linha} do grub.cfg e nao tem a chave que o fecha. Remover ate o fim do arquivo deixaria o grub.cfg truncado, e nada foi gravado"
-            ),
-            RecusaDoGrub::SemSetDefault => write!(
-                f,
-                "o grub.cfg nao tem linha `{SET_DEFAULT}`, e sem ela o grub boota a primeira entrada do menu — que e justamente onde o bloco do ARCA entra. Onde inserir a diretiva num arquivo que o ARCA nao escreveu nao e coisa que se adivinhe"
-            ),
-            RecusaDoGrub::SemMenuentryInerte => write!(
-                f,
-                "o grub.cfg nao tem menuentry com `--id {ID_INERTE}`, e apontar o `{SET_DEFAULT}` para ele mandaria o grub procurar uma entrada que nao existe"
-            ),
-            RecusaDoGrub::JaArmado => write!(
-                f,
-                "o grub.cfg ja tem um menuentry `--id {ID_DO_ARCA}`. Quem arma desarma antes (C-1); dois blocos com o mesmo id seriam ambiguidade gravada em disco"
-            ),
+            RecusaDoGrub::BlocoSemFechamento { linha } => {
+                write!(f, "a receita do ARCA, na linha {linha}, esta cortada")
+            }
+            RecusaDoGrub::SemSetDefault => write!(f, "falta a linha que escolhe a entrada padrao"),
+            RecusaDoGrub::SemMenuentryInerte => {
+                write!(f, "falta a entrada normal do Clonezilla")
+            }
+            RecusaDoGrub::JaArmado => {
+                write!(f, "ja ha uma receita do ARCA nele. Rode: arca desarmar")
+            }
         }
     }
 }

@@ -258,7 +258,7 @@ pub fn ler(json: &str) -> Resultado<Vec<DiscoFisico>> {
         // Os quatro sao exigidos, e nao tres com dois adivinhados. A consulta
         // sempre os emite; faltar algum quer dizer que a resposta nao e a que
         // este leitor conhece, e ai o certo e recusar alto. Um `Model` vazio
-        // viajaria ate a linha `Origem:` do §5.2 e ate a mensagem "nenhum
+        // viajaria ate a linha `Disco de origem` do pre-voo e ate a mensagem "nenhum
         // disco ... tem o modelo ``", e um `Livre` suposto zero faria o disco
         // parecer cheio sem que nada dissesse por que.
         let indice = numero(&objeto, "Index").ok_or_else(|| recusar("falta o Index"))?;
@@ -588,8 +588,8 @@ mod testes {
     fn um_campo_que_falta_e_recusa_e_nao_um_valor_inventado() {
         // Zero em `tamanho_bytes` faria a regra de espaco de B-4 aprovar
         // qualquer coisa: `em uso × 0,45` daria zero, e todo dispositivo teria
-        // espaco de sobra. Modelo vazio viajaria ate a linha `Origem:` do
-        // §5.2. Os quatro campos sao exigidos — a revisao da E6 pegou dois
+        // espaco de sobra. Modelo vazio viajaria ate a linha `Disco de origem`
+        // do pre-voo. Os quatro campos sao exigidos — a revisao da E6 pegou dois
         // que adivinhavam.
         let completo = r#"{"Index":0,"Model":"X","Size":1000,"MediaType":"Fixed hard disk media","Letras":["C:"],"Livre":100}"#;
         assert!(

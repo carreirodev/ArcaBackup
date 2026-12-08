@@ -80,10 +80,8 @@ pub enum MarcaDeBootUnico {
 /// O que o desarmar fez, para o registro e para a tela.
 ///
 /// Nada aqui decide coisa alguma: desarmar ja aconteceu. Serve para quem roda
-/// o comando saber se havia receita armada ou se o dispositivo ja estava
-/// inerte — e para o caminho aparecer na tela, que e a unica defesa barata
-/// contra desarmar o dispositivo errado enquanto a E6 nao sabe dizer em que
-/// disco fisico cada volume esta.
+/// o comando saber se havia algo armado ou se o dispositivo ja estava inerte,
+/// e para o `arca.log` guardar o que foi desfeito, peca por peca.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Desarme {
     pub caminho_do_grub: PathBuf,
@@ -111,8 +109,8 @@ impl Desarme {
     }
 }
 
-/// A linha `Desarmando receita anterior ..... <o que houve>`, comum a todo
-/// comando que arma.
+/// A linha `Receita anterior ..... desarmada`, comum a todo comando que arma —
+/// e so quando havia o que desarmar.
 ///
 /// # Ela mora aqui desde a E11, e antes eram duas copias iguais
 ///
@@ -123,23 +121,26 @@ impl Desarme {
 /// sobre o desarmar algo que nao aconteceu, que e justamente o modo de falha
 /// que esta linha existe para nao ter.
 ///
-/// # `None` e o ensaio, e ele nao pode dizer `ok`
+/// # Vazia quando nao havia job, e no ensaio
 ///
-/// A linha distingue tres coisas: havia receita armada, ja estava inerte, e
-/// **nao desarmou porque e ensaio**. A terceira e a que custou: um `ok` sobre
-/// uma acao que nao aconteceu e a mentira que o `--dry-run` deste projeto ja
+/// Ate a WPC-670 a linha saia sempre: `Desarmando receita anterior ..... ok`
+/// num dispositivo inerte, `nao, e ensaio` no `--dry-run`, com o caminho do
+/// `grub.cfg` atras. Desde 08/12/2026 a tela diz so o que aconteceu: um
+/// dispositivo que ja estava inerte nao teve nada desarmado, e a linha que
+/// dizia `ok` sobre isso nao contava nada a quem lê. O que ela continua
+/// contando e o caso que importa — havia um job armado, e ele deixou de estar
+/// —, que uma recusa logo abaixo nao pode engolir.
+///
+/// O ensaio nao desarma, e por isso nao diz nada: um `desarmada` sobre uma
+/// acao que nao aconteceu e a mentira que o `--dry-run` deste projeto ja
 /// contou uma vez (§11 do PRD).
-pub fn linha_do_desarme(desarme: Option<&Desarme>, caminho_do_grub: &str) -> String {
-    crate::formato::linha(
-        "Desarmando receita anterior",
-        &match desarme {
-            Some(desarme) if desarme.havia_job() => {
-                format!("ok · havia receita armada · {caminho_do_grub}")
-            }
-            Some(_) => format!("ok · ja estava inerte · {caminho_do_grub}"),
-            None => format!("nao, e ensaio · {caminho_do_grub}"),
-        },
-    )
+pub fn linha_do_desarme(desarme: Option<&Desarme>) -> String {
+    match desarme {
+        Some(desarme) if desarme.havia_job() => {
+            crate::formato::linha("Receita anterior", "desarmada")
+        }
+        _ => String::new(),
+    }
 }
 
 /// Desarma: `grub.cfg` primeiro, marca de boot unico depois.

@@ -172,19 +172,21 @@ impl fmt::Display for RecusaDoResumo {
                 algoritmo.nome(),
                 algoritmo.digitos()
             ),
+            // WPC-670, 08/12/2026: a tela diz só o que aconteceu; o porquê
+            // mora no cabeçalho deste módulo. A resposta do Windows fica,
+            // porque é o único dado que diz o que deu errado.
             RecusaDoResumo::FerramentaRecusou { codigo, saida } => write!(
                 f,
-                "o `certutil` saiu com codigo {codigo} e nao resumiu o arquivo: {saida}"
+                "o Windows nao calculou o resumo do arquivo (codigo {codigo}): {saida}"
             ),
             RecusaDoResumo::SemResumoNaSaida { algoritmo, saida } => write!(
                 f,
-                "o `certutil` saiu com exito e nenhuma linha da resposta e um resumo {} de {} digitos. O ARCA acha o resumo pela forma, e nao pela posicao nem pelo texto — que vem traduzido. A resposta foi: {saida}",
-                algoritmo.nome(),
-                algoritmo.digitos()
+                "o Windows nao devolveu um resumo {} do arquivo. A resposta foi: {saida}",
+                algoritmo.nome()
             ),
             RecusaDoResumo::ResumoAmbiguo { quantos, saida } => write!(
                 f,
-                "a resposta do `certutil` tras {quantos} linhas com forma de resumo, e o ARCA nao escolhe entre elas. A resposta foi: {saida}"
+                "o Windows devolveu {quantos} resumos para o mesmo arquivo. A resposta foi: {saida}"
             ),
         }
     }

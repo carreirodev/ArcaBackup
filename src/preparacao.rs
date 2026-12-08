@@ -132,48 +132,23 @@ pub enum RecusaDaPreparacao {
 impl RecusaDaPreparacao {
     /// O motivo em **uma linha**, para a lista do menu.
     ///
-    /// # Por que não serve o `Display`
-    ///
-    /// Porque as duas respondem a perguntas diferentes. O `Display` é a
-    /// mensagem de um comando que morreu por causa desta recusa: ele diz o
-    /// motivo, diz que não há como forçar e diz o que fazer — e é longo de
-    /// propósito, porque é a única coisa na tela.
-    ///
-    /// Na lista há três ou quatro discos, e cada um traz o seu motivo debaixo
-    /// do nome. Três parágrafos de recusa afogariam a lista que eles anotam, e
-    /// **a lista é o serviço** — quem está lendo veio escolher um disco, e não
-    /// estudar por que os outros não servem. Quem quiser o texto inteiro o
-    /// alcança apontando aquele disco com `--dispositivo`, e aí ele é a única
-    /// coisa na tela outra vez.
+    /// O `Display` é a mensagem de um comando que morreu por esta recusa, e
+    /// diz o que fazer; na lista há três ou quatro discos, e cada um traz só o
+    /// motivo debaixo do nome. A lista é o serviço: quem lê veio escolher um
+    /// disco, e não estudar por que os outros não servem.
     pub fn resumo(&self) -> String {
         match self {
             RecusaDaPreparacao::MidiaNaoRemovivel { tipo, .. } => match tipo {
-                TipoDeMidia::Desconhecido => {
-                    "o Windows nao soube classificar esta midia, e \"nao sei\" recusa junto com \"fixo\" (PR-5)".to_string()
-                }
-                _ => "e disco FIXO, e o `arca prepare` so prepara midia externa ou removivel (PR-5)"
-                    .to_string(),
+                TipoDeMidia::DiscoFixo => "e um disco interno".to_string(),
+                _ => "o Windows nao diz se e um disco externo".to_string(),
             },
-            RecusaDaPreparacao::DiscoDoSistema {
-                e_do_sistema,
-                e_de_boot,
-                ..
-            } => format!(
-                "e {} desta maquina (PR-5)",
-                match (e_do_sistema, e_de_boot) {
-                    (true, true) => "o disco do sistema E o disco de boot",
-                    (true, false) => "o disco do sistema",
-                    _ => "o disco de boot",
-                }
-            ),
-            RecusaDaPreparacao::CarregaOSystemDrive { letra, .. } => format!(
-                "carrega o volume {letra}:, que e onde este Windows mora (PR-5)"
-            ),
+            RecusaDaPreparacao::DiscoDoSistema { .. }
+            | RecusaDaPreparacao::CarregaOSystemDrive { .. } => "e o disco do Windows".to_string(),
             RecusaDaPreparacao::SomenteLeitura { .. } => {
-                "esta marcado como somente-leitura, e nao ha o que particionar nele".to_string()
+                "esta protegido contra escrita".to_string()
             }
             RecusaDaPreparacao::DiscoPequenoDemais { tem, precisa, .. } => format!(
-                "tem {} e o ARCA precisa de pelo menos {}",
+                "tem {}, e o ARCA precisa de pelo menos {}",
                 tamanho(*tem),
                 tamanho(*precisa)
             ),
@@ -186,58 +161,36 @@ impl RecusaDaPreparacao {
     }
 }
 
+// WPC-670, 08/12/2026: a tela diz só o que aconteceu e o que fazer; o porquê
+// mora aqui. Nenhuma recusa diz mais que "não há como forçar": quem lê não
+// procura flag, e a frase só alongava a mensagem. Os dois canais da defesa 2,
+// o `IsSystem` e o `%SystemDrive%`, dizem a mesma coisa na tela, porque para
+// quem lê os dois são "o disco do Windows"; a diferença mora em `julgar`.
 impl fmt::Display for RecusaDaPreparacao {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            RecusaDaPreparacao::DiscoDesconhecido { indice, existentes } => write!(
+            RecusaDaPreparacao::DiscoDesconhecido { indice, .. } => write!(
                 f,
-                "nao ha disco de indice {indice} nesta maquina. Os indices que existem sao: {}. O ARCA nao escolhe um disco para apagar — rode `arca prepare` sem `--dispositivo` para ver os discos desta maquina e escolher pelo numero",
-                if existentes.is_empty() {
-                    "nenhum".to_string()
-                } else {
-                    existentes
-                        .iter()
-                        .map(u32::to_string)
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                }
+                "nao ha disco {indice} neste computador. Rode `arca prepare` sem `--dispositivo` para escolher na lista"
             ),
-            RecusaDaPreparacao::MidiaNaoRemovivel { modelo, tipo } => write!(
+            RecusaDaPreparacao::MidiaNaoRemovivel { modelo, tipo } => match tipo {
+                TipoDeMidia::DiscoFixo => write!(
+                    f,
+                    "`{modelo}` e um disco interno, e o ARCA so prepara disco externo"
+                ),
+                _ => write!(
+                    f,
+                    "o Windows nao diz se `{modelo}` e um disco externo, e o ARCA so prepara disco externo"
+                ),
+            },
+            RecusaDaPreparacao::DiscoDoSistema { modelo, .. }
+            | RecusaDaPreparacao::CarregaOSystemDrive { modelo, .. } => write!(
                 f,
-                "o disco `{modelo}` e {}, e o `arca prepare` so prepara midia externa ou removivel. **Nao ha como forcar**: o modo de falha desta recusa apaga o Windows de alguem, e nenhuma confirmacao digitada compra isso (PR-5). {}",
-                match tipo {
-                    TipoDeMidia::DiscoFixo => "um disco FIXO".to_string(),
-                    TipoDeMidia::Desconhecido =>
-                        "de um tipo que o Windows nao soube classificar".to_string(),
-                    outro => format!("do tipo {outro:?}"),
-                },
-                match tipo {
-                    TipoDeMidia::Desconhecido =>
-                        "E \"nao sei\" recusa junto com \"fixo\", de proposito: supor que o desconhecido e externo faria esta defesa passar batido justamente no caso em que ela mais importa",
-                    _ =>
-                        "O `MediaType` do WMI e quem responde isto, e ele diz `External hard disk media` para um SSD externo e `Fixed hard disk media` para o interno",
-                }
-            ),
-            RecusaDaPreparacao::DiscoDoSistema {
-                modelo,
-                e_do_sistema,
-                e_de_boot,
-            } => write!(
-                f,
-                "o disco `{modelo}` e {} desta maquina. Prepara-lo apagaria o Windows que esta executando este comando. **Nao ha como forcar** (PR-5)",
-                match (e_do_sistema, e_de_boot) {
-                    (true, true) => "o disco do sistema E o disco de boot",
-                    (true, false) => "o disco do sistema",
-                    _ => "o disco de boot",
-                }
-            ),
-            RecusaDaPreparacao::CarregaOSystemDrive { modelo, letra } => write!(
-                f,
-                "o disco `{modelo}` carrega o volume {letra}:, que e onde o Windows que esta rodando mora (`%SystemDrive%`). **Nao ha como forcar** (PR-5). Isto e uma segunda pergunta, e nao a mesma do `IsSystem`: aquele fala do boot corrente, e esta fala de onde este Windows esta"
+                "`{modelo}` e o disco do Windows deste computador, e prepara-lo apagaria o Windows"
             ),
             RecusaDaPreparacao::SomenteLeitura { modelo } => write!(
                 f,
-                "o disco `{modelo}` esta marcado como somente-leitura, e nao ha o que particionar nele. Tire a protecao antes"
+                "`{modelo}` esta protegido contra escrita. Tire a protecao e rode de novo"
             ),
             RecusaDaPreparacao::DiscoPequenoDemais {
                 modelo,
@@ -245,19 +198,22 @@ impl fmt::Display for RecusaDaPreparacao {
                 precisa,
             } => write!(
                 f,
-                "o disco `{modelo}` tem {} e o ARCA precisa de pelo menos {}: sao {} para o {ARCABOOT} — onde o Clonezilla mora — e o resto para o {ARCAVAULT}, que guarda as imagens. Um dispositivo que nao cabe uma imagem nao serve para nada",
+                "`{modelo}` tem {}, e o ARCA precisa de pelo menos {}",
                 tamanho(*tem),
-                tamanho(*precisa),
-                tamanho(ARCABOOT_BYTES)
+                tamanho(*precisa)
             ),
-            RecusaDaPreparacao::NadaAOferecer { recusados } => write!(
+            RecusaDaPreparacao::NadaAOferecer { .. } => write!(
                 f,
-                "nenhum dos {recusados} disco(s) desta maquina pode ser preparado, e cada motivo esta na lista acima. O `arca prepare` so prepara midia externa ou removivel, e nunca o disco do sistema (PR-5). Conecte o disco que voce quer preparar e rode de novo"
+                "nenhum disco deste computador pode ser preparado (o motivo de cada um esta acima). Conecte o disco externo e rode de novo"
             ),
-            RecusaDaPreparacao::EscolhaInvalida { digitado, quantas } => write!(
-                f,
-                "`{digitado}` nao e um dos numeros da lista (1 a {quantas}). Nada foi tocado — rode o comando de novo. **O Enter vazio tambem nao escolhe**: o menu nao tem padrao, porque um padrao seria o ARCA escolhendo o disco a apagar"
-            ),
+            RecusaDaPreparacao::EscolhaInvalida { digitado, quantas } => {
+                if digitado.is_empty() {
+                    f.write_str("nenhum numero foi digitado")?;
+                } else {
+                    write!(f, "`{digitado}` nao e um numero da lista (1 a {quantas})")?;
+                }
+                f.write_str(". Nada foi apagado. Rode o comando de novo")
+            }
         }
     }
 }
@@ -549,33 +505,30 @@ pub fn conferir_o_que_saiu(feitas: &ParticoesFeitas) -> Result<(), Divergencia> 
     ] {
         if particao.rotulo != rotulo {
             problemas.push(format!(
-                "a particao {} devia se chamar `{rotulo}` e se chama `{}`",
+                "a particao {} se chama `{}`, e nao `{rotulo}`",
                 particao.numero, particao.rotulo
             ));
         }
         if !particao.sistema_de_arquivos.eq_ignore_ascii_case(sistema) {
             problemas.push(format!(
-                "a particao `{rotulo}` devia ser {sistema} e e {}",
+                "`{rotulo}` saiu {}, e nao {sistema}",
                 particao.sistema_de_arquivos
             ));
         }
+        // O GUID que veio fica fora da tela (WPC-670, 08/12/2026): quem lê não
+        // o reconhece, e o que ele diria é só "o tipo errado".
         if !particao
             .tipo_gpt
             .eq_ignore_ascii_case(TIPO_GPT_DADOS_BASICOS)
         {
-            problemas.push(format!(
-                "a particao `{rotulo}` devia ter GptType {TIPO_GPT_DADOS_BASICOS} (dados basicos) e tem `{}`",
-                particao.tipo_gpt
-            ));
+            problemas.push(format!("`{rotulo}` saiu com o tipo de particao errado"));
         }
         if particao.ativa {
-            problemas.push(format!(
-                "a particao `{rotulo}` saiu ATIVA, e a estrutura medida nao tem nenhuma ativa — o boot do dispositivo e UEFI puro"
-            ));
+            problemas.push(format!("`{rotulo}` saiu ativa"));
         }
         if particao.unidade_de_alocacao != UNIDADE_DE_ALOCACAO {
             problemas.push(format!(
-                "a particao `{rotulo}` saiu com unidade de alocacao {} e a medida e {UNIDADE_DE_ALOCACAO}",
+                "`{rotulo}` saiu com unidade de alocacao {}, e nao {UNIDADE_DE_ALOCACAO}",
                 particao.unidade_de_alocacao
             ));
         }
@@ -586,8 +539,7 @@ pub fn conferir_o_que_saiu(feitas: &ParticoesFeitas) -> Result<(), Divergencia> 
     // outra estrutura — e o que se transcreve e esta.
     if feitas.vault.offset_bytes >= feitas.boot.offset_bytes {
         problemas.push(format!(
-            "o `{ARCAVAULT}` devia vir antes do `{ARCABOOT}` no disco, e os offsets dizem o contrario ({} e {})",
-            feitas.vault.offset_bytes, feitas.boot.offset_bytes
+            "o `{ARCABOOT}` saiu antes do `{ARCAVAULT}` no disco"
         ));
     }
 
@@ -633,7 +585,7 @@ impl fmt::Display for Divergencia {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "o disco foi particionado e a releitura nao mostra a estrutura que se pediu: {}. O disco JA FOI APAGADO — o que quer que estivesse nele nao esta mais",
+            "as particoes nao sairam como deviam: {}. O disco JA FOI APAGADO. Rode `arca prepare` de novo",
             self.problemas.join("; ")
         )
     }
@@ -778,12 +730,11 @@ mod testes {
             }
         ));
 
-        // A mensagem tem de dizer que nao ha como forcar. Uma recusa que
-        // parecesse contornavel convidaria a procurar a flag que a contorna.
-        assert!(
-            recusa.to_string().contains("Nao ha como forcar"),
-            "{recusa}"
-        );
+        // O motivo, nas palavras de quem lê, e sem o identificador da regra
+        // (WPC-670).
+        let dito = recusa.to_string();
+        assert!(dito.contains("disco do Windows"), "{dito}");
+        assert!(!dito.contains("PR-"), "{dito}");
     }
 
     #[test]
@@ -834,10 +785,7 @@ mod testes {
             recusa,
             RecusaDaPreparacao::MidiaNaoRemovivel { .. }
         ));
-        assert!(
-            recusa.to_string().contains("Nao ha como forcar"),
-            "{recusa}"
-        );
+        assert!(recusa.to_string().contains("disco interno"), "{recusa}");
     }
 
     #[test]
@@ -857,7 +805,7 @@ mod testes {
             }
         ));
         assert!(
-            recusa.to_string().contains("nao sei"),
+            recusa.to_string().contains("nao diz se"),
             "a mensagem tem de dizer por que o desconhecido recusa: {recusa}"
         );
     }
@@ -901,7 +849,7 @@ mod testes {
     }
 
     #[test]
-    fn indice_que_nao_existe_nomeia_os_que_existem() {
+    fn indice_que_nao_existe_manda_escolher_na_lista() {
         let recusa = julgar(9, None, &[0, 1, 2], Some('C')).unwrap_err();
 
         assert_eq!(
@@ -911,7 +859,11 @@ mod testes {
                 existentes: vec![0, 1, 2]
             }
         );
-        assert!(recusa.to_string().contains("0, 1, 2"), "{recusa}");
+        // A lista do menu diz quais existem, e com o modelo ao lado: os
+        // índices soltos na recusa saíram na WPC-670.
+        let dito = recusa.to_string();
+        assert!(dito.contains("nao ha disco 9"), "{dito}");
+        assert!(dito.contains("sem `--dispositivo`"), "{dito}");
     }
 
     #[test]
@@ -1017,7 +969,7 @@ mod testes {
         // E o motivo curto diz por que, sem despejar o paragrafo inteiro da
         // recusa terminal em cima da lista.
         let resumo = porque.resumo();
-        assert!(resumo.contains("disco do sistema"), "{resumo}");
+        assert!(resumo.contains("disco do Windows"), "{resumo}");
         assert!(
             resumo.len() < porque.to_string().len(),
             "o resumo nao e mais curto do que o Display: {resumo}"
@@ -1220,8 +1172,11 @@ mod testes {
 
         let divergencia = conferir_o_que_saiu(&com_esp).unwrap_err();
         assert_eq!(divergencia.problemas.len(), 1);
-        assert!(divergencia.to_string().contains(ARCABOOT), "{divergencia}");
-        assert!(divergencia.to_string().contains(ESP), "{divergencia}");
+        let dito = divergencia.to_string();
+        assert!(dito.contains(ARCABOOT), "{dito}");
+        assert!(dito.contains("tipo de particao errado"), "{dito}");
+        // O GUID que veio fica no código, e não na tela (WPC-670).
+        assert!(!dito.contains(ESP), "{dito}");
     }
 
     #[test]
@@ -1245,7 +1200,10 @@ mod testes {
         com_ativa.boot.ativa = true;
 
         let divergencia = conferir_o_que_saiu(&com_ativa).unwrap_err();
-        assert!(divergencia.to_string().contains("ATIVA"), "{divergencia}");
+        assert!(
+            divergencia.to_string().contains("saiu ativa"),
+            "{divergencia}"
+        );
     }
 
     #[test]

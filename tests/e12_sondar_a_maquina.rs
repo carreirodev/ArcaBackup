@@ -500,11 +500,15 @@ fn sd6_a_tela_diz_o_que_a_sondagem_faz_antes_de_perguntar() {
     // Uma confirmação sobre a qual a pessoa não leu nada não impede nada. O que
     // separa esta operação das outras três é o que ela **não** faz, e é isso
     // que decide se alguém aperta `s`.
+    // Desde a WPC-670 (08/12/2026) em duas linhas, e sem caixa alta.
     let saida = arca::comandos::sondar::montar_o_que_vai_acontecer();
 
-    assert!(saida.contains("NAO FAZ BACKUP NEM RESTAURACAO"), "{saida}");
-    assert!(saida.contains("reinicia a maquina"), "{saida}");
-    assert!(saida.contains("se perde"), "o custo real: {saida}");
+    assert!(saida.contains("nao faz backup nem restauracao"), "{saida}");
+    assert!(saida.contains("O computador reinicia"), "{saida}");
+    assert!(
+        saida.contains("Salve o que estiver aberto"),
+        "o custo real: {saida}"
+    );
 }
 
 // ─────────────────── o que a etapa NÃO afirma ───────────────────

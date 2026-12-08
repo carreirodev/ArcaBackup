@@ -31,7 +31,6 @@ use crate::computador::NumeroDaPlaca;
 use crate::desarme;
 use crate::dispositivo::{self, Dispositivo};
 use crate::erro::{Erro, Resultado};
-use crate::formato::{gigabytes, linha};
 use crate::imagens::{self, Pasta};
 use crate::nome::Nome;
 use crate::portas::{Arquivos, DiscoFisico};
@@ -49,29 +48,25 @@ use std::path::Path;
 const DISCO_DE_EXEMPLO: &str = "nvme0n1";
 
 /// O que o ensaio tem para mostrar, antes de virar texto.
+///
+/// # Sem dispositivo e sem a fonte do nome, desde a WPC-670
+///
+/// WPC-670, 08/12/2026: a tela diz só o que aconteceu e o que fazer; o porquê
+/// mora aqui. O ensaio repetia o que o pre-voo, logo acima, acabara de
+/// mostrar — o dispositivo, a imagem, o disco e de onde o nome dele veio — e
+/// duas linhas `ok` com os IDs de B-2 e C-2. Ficou o que so o ensaio tem: a
+/// receita, e o aviso de quando o disco nela e de exemplo.
+///
+/// A fonte do nome ja mentiu aqui uma vez, no marco da E12: a linha do ensaio
+/// era uma frase fixa, **`· lido do blkdev.list de uma imagem`**, impressa na
+/// mesma tela em que o pre-voo dizia `lido da sondagem de 24/08 11:58`. A
+/// fonte agora vai so para o `arca.log`, pelo Display de
+/// [`crate::blkdev::NomeDoDisco`], e nao ha frase fixa que possa divergir.
 pub struct Ensaio<'a> {
-    pub dispositivo: &'a Dispositivo,
     pub nome: &'a Nome,
     pub disco: &'a Disco,
 
     /// De onde o nome do disco veio, e `None` quando ele e de exemplo.
-    ///
-    /// # Este campo nasceu de uma tela mentindo, no marco da E12
-    ///
-    /// Ate aqui havia um `de_exemplo: bool`, e a linha do ensaio era uma de
-    /// duas frases fixas: *"DE EXEMPLO …"* ou **`· lido do blkdev.list de uma
-    /// imagem`**. A segunda passou a ser falsa no instante em que a sondagem
-    /// virou a segunda fonte de §4.5 — e ela foi impressa assim no marco, na
-    /// mesma tela em que o pre-voo, quatro linhas acima, dizia `lido da
-    /// sondagem de 24/08 11:58`.
-    ///
-    /// **Duas linhas da mesma tela afirmando fontes diferentes para o mesmo
-    /// nome**, e a de baixo estava errada. E o padrao de sempre: peca nova
-    /// encaixada em peca antiga que ninguem releu ao encaixar — a peca antiga
-    /// aqui e um `bool` que nunca soube dizer *qual* fonte respondeu.
-    ///
-    /// A saida e nao ter mais frase fixa: quem sabe de onde o nome veio e
-    /// [`crate::blkdev::NomeDoDisco`], e ele ja sabe se dizer.
     pub origem: Option<&'a crate::blkdev::NomeDoDisco>,
 
     pub backup: &'a Receita,
@@ -106,8 +101,8 @@ pub fn executar(contexto: &Contexto, nome_bruto: &str) -> Resultado<()> {
 
     // C-1: desarmar acontece **incondicionalmente**, como primeiro passo, sem
     // consultar estado nenhum. Nao e um passo do pre-voo que se possa deixar
-    // para a E7: a primeira linha do §5.2 diz "Desarmando receita anterior",
-    // e ela tem de ser verdade. Num dispositivo ja inerte isto nao escreve
+    // para a E7: quando havia job, a tela diz `Receita anterior ..... desarmada`
+    // (WPC-670), e ela tem de ser verdade. Num dispositivo ja inerte isto nao escreve
     // nada — a E4 mediu que o `grub.cfg` que sai igual ao que entrou nao e
     // regravado.
     let desarme = if contexto.dry_run {
@@ -138,10 +133,8 @@ pub fn executar(contexto: &Contexto, nome_bruto: &str) -> Resultado<()> {
         prevoo::montar_cabecalho(&prevoo::Cabecalho {
             dispositivo: &dispositivo,
             nome: &nome,
-            origem,
             espaco,
             desarme: desarme.as_ref(),
-            caminho_do_grub: &caminho_do_grub.to_string_lossy(),
         })
     );
 
@@ -172,17 +165,19 @@ pub fn executar(contexto: &Contexto, nome_bruto: &str) -> Resultado<()> {
     // uma imagem sair com estado inconsistente dentro.
     let chkdsk = Chkdsk::da_saida(&contexto.sistema.conferir_volume(letra_do_sistema())?);
 
+    // WPC-670, 08/12/2026: a tela do pre-voo mostra so o disco, o modelo e o
+    // tamanho, e o que ela deixou de mostrar vem para ca — de onde o nome do
+    // disco veio, as parcelas da estimativa e o que o `chkdsk` achou.
     contexto.registro.info(format!(
-        "pre-voo de `{nome}` · origem {} · disco {} · espaco {:?} · inicializacao rapida {inicializacao_rapida:?} · chkdsk {}",
+        "pre-voo de `{nome}` · origem {} · disco {} · espaco {espaco:?} · inicializacao rapida {inicializacao_rapida:?} · chkdsk {}",
         origem.modelo,
         match &disco {
-            DiscoDeOrigem::Descoberto(achado) => achado.disco.to_string(),
-            DiscoDeOrigem::PorDeterminar(_) => "por determinar".to_string(),
+            DiscoDeOrigem::Descoberto(achado) => achado.to_string(),
+            DiscoDeOrigem::PorDeterminar(porque) => format!("por determinar ({porque})"),
         },
-        espaco.veredito,
         match &chkdsk {
             Chkdsk::Limpo => "limpo".to_string(),
-            Chkdsk::Acusou { codigo, .. } => format!("codigo {codigo}"),
+            Chkdsk::Acusou { codigo, resumo } => format!("codigo {codigo}: {resumo}"),
         }
     ));
 
@@ -190,6 +185,7 @@ pub fn executar(contexto: &Contexto, nome_bruto: &str) -> Resultado<()> {
         "{}",
         prevoo::montar_o_resto(&PreVoo {
             disco: &disco,
+            origem,
             inicializacao_rapida,
             chkdsk,
             arma_em_seguida: !contexto.dry_run,
@@ -197,10 +193,7 @@ pub fn executar(contexto: &Contexto, nome_bruto: &str) -> Resultado<()> {
     );
 
     if contexto.dry_run {
-        print!(
-            "{}",
-            ensaio_das_receitas(contexto, &dispositivo, &nome, &disco, &placa)?
-        );
+        print!("{}", ensaio_das_receitas(contexto, &nome, &disco, &placa)?);
         return Ok(());
     }
 
@@ -305,9 +298,8 @@ fn armar_e_reiniciar(
     // dispositivo.
     contexto.sistema.reiniciar().inspect_err(|_| {
         eprintln!(
-            "\nO dispositivo FICOU ARMADO e a maquina nao reiniciou. O proximo reinicio,\n\
-             seja qual for a causa, vai bootar no dispositivo e rodar a receita.\n\
-             Para desfazer:  arca desarmar"
+            "\nO computador nao reiniciou, e o backup ficou armado para o proximo reinicio.\n\
+             Para desfazer: arca desarmar"
         );
     })
 }
@@ -329,21 +321,23 @@ fn confirmar(contexto: &Contexto, nome: &Nome) -> Resultado<()> {
 /// para o dispositivo removivel sem `bootsequence` pendente. Causa nao
 /// determinada, nao reproduzido; remover o SSD elimina o cenario.
 pub fn montar_o_armado(armado: &armar::Armado) -> String {
-    // As cinco linhas moram em [`crate::armar::montar_as_linhas`] desde a E9,
+    // As linhas moram em [`crate::armar::montar_as_linhas`] desde a E9,
     // quando um segundo comando passou a armar. Elas sao a releitura de C-3
-    // impressa, e as duas telas mostram as mesmas: duas copias divergiriam na
-    // primeira mudanca, e uma delas passaria a dizer sobre a releitura algo
-    // que nao e verdade. O que e proprio deste comando e o que vem depois.
+    // impressa, e as telas mostram as mesmas: copias divergiriam na primeira
+    // mudanca, e uma delas passaria a dizer sobre a releitura algo que nao e
+    // verdade. O que e proprio deste comando e o que vem depois.
     let mut saida = String::from("\n");
     saida.push_str(&armar::montar_as_linhas(armado));
 
-    // O que se vê do outro lado do reinício é igual nos três comandos que
+    // O que se vê do outro lado do reinício é igual nos quatro comandos que
     // armam, e mora em [`armar::montar_o_que_vem_pela_frente`] desde a E11 —
     // ver lá por que ele existe.
     saida.push_str(armar::montar_o_que_vem_pela_frente());
 
+    // O "Reiniciando..." que vinha depois saiu na WPC-670: a linha "O
+    // computador vai reiniciar agora" ja o diz, e assim o aviso de C-9 e a
+    // ultima coisa na tela, como o doc acima pede.
     saida.push_str(armar::montar_o_fim(Operacao::Backup));
-    saida.push_str("\nReiniciando...\n");
 
     saida
 }
@@ -474,10 +468,9 @@ pub fn fontes_do_oraculo(
     sondagem.into_iter().chain(das_imagens).collect()
 }
 
-/// As duas receitas inteiras, so no `--dry-run`.
+/// A receita de backup inteira, so no `--dry-run`.
 fn ensaio_das_receitas(
     contexto: &Contexto,
-    dispositivo: &Dispositivo,
     nome: &Nome,
     disco: &DiscoDeOrigem,
     placa: &NumeroDaPlaca,
@@ -517,7 +510,6 @@ fn ensaio_das_receitas(
     ));
 
     Ok(montar(&Ensaio {
-        dispositivo,
         nome,
         disco: &o_disco,
         origem,
@@ -529,52 +521,27 @@ fn ensaio_das_receitas(
 pub fn montar(ensaio: &Ensaio) -> String {
     let mut saida = String::new();
 
-    saida.push_str("\nEnsaio (--dry-run): nada e gravado, nada e armado.\n\n");
+    // "Nem desarmado" fica: no ensaio C-1 nao acontece, e o `--dry-run` deste
+    // projeto ja mentiu uma vez sobre exatamente isso (§11).
+    saida.push_str("\nEnsaio (--dry-run): nada foi gravado, armado nem desarmado.\n");
 
-    saida.push_str(&format!(
-        "Dispositivo ARCA: {} ({}) · {} livres\n",
-        dispositivo::ARCAVAULT,
-        match ensaio.dispositivo.vault.letra {
-            Some(letra) => format!("{letra}:"),
-            None => "sem letra".to_string(),
-        },
-        gigabytes(ensaio.dispositivo.vault.livre_bytes)
-    ));
-    saida.push_str(&format!("Imagem: {}\n", ensaio.nome));
-    // A linha diz de onde o nome veio, e quem a escreve e quem sabe: o próprio
-    // [`NomeDoDisco`], que é o mesmo que o pré-voo imprime quatro linhas acima.
-    // Uma frase fixa aqui já mentiu uma vez — ver [`Ensaio::origem`].
-    saida.push_str(&match ensaio.origem {
-        Some(origem) => format!("Disco de origem: {origem}\n\n"),
-        None => format!(
-            "Disco de origem: {} · DE EXEMPLO: o nome de verdade nao foi determinado, e esta receita nao serviria\n\n",
+    // O disco de exemplo e o unico caso em que a receita abaixo nao serviria
+    // por causa do disco, e e o unico em que o ensaio fala dele.
+    if ensaio.origem.is_none() {
+        saida.push_str(&format!(
+            "O disco {} na receita e so exemplo: o disco de origem nao foi identificado.\n",
             ensaio.disco
-        ),
-    });
+        ));
+    }
 
-    saida.push_str(&linha("Nome validado (B-2)", "ok"));
-    saida.push_str(&linha("Receita validada (C-2)", "ok"));
-    saida.push('\n');
+    saida.push_str(&secao(ensaio.nome, ensaio.backup));
 
-    saida.push_str(&secao(
-        "Receita de backup — e esta que o comando sem --dry-run armaria",
-        ensaio.backup,
-    ));
-
-    // Estas duas frases falavam da E7 no futuro, e a E7 chegou. Ficaram
-    // erradas no instante em que o comando passou a armar — e o modo de falha
-    // e o pior que um `--dry-run` tem: dizer alguma coisa sobre o que o
-    // comando de verdade faz que nao e mais verdade.
-    saida.push_str(concat!(
-        "\nO selo acima e de ensaio (so zeros), e por isso esta receita nao serviria: o\n",
-        "de verdade nasce **ao armar**, de uma fonte de entropia do sistema. E ele que\n",
-        "liga o job ao desfecho que voltar.\n",
-        "\nNada foi armado, e o dispositivo nao foi nem desarmado — no ensaio, C-1 nao\n",
-        "acontece. O mesmo comando sem `--dry-run` desarma, pede a confirmacao por\n",
-        "extenso, arma e reinicia.\n",
-        "\nA receita de restauracao nao sai mais daqui: ela e montada com o disco de\n",
-        "DESTINO, que este comando nao escolhe. Para ve-la:  arca restore --dry-run\n"
-    ));
+    // O selo de ensaio e so zeros, e o de verdade nasce ao armar, de uma
+    // fonte de entropia do sistema: e ele que liga o job ao desfecho. A tela
+    // dizia isso ate a WPC-670 (08/12/2026); saiu por ser detalhe de dentro.
+    // A receita de restauracao nao sai daqui porque e montada com o disco de
+    // destino, que este comando nao escolhe.
+    saida.push_str("\nA receita de restauracao:  arca restore --dry-run\n");
 
     saida
 }
@@ -585,9 +552,9 @@ pub fn montar(ensaio: &Ensaio) -> String {
 /// operacao esta certa; a segunda e o que de fato vai para o disco, com o
 /// aninhamento de aspas que C-2 existe para proteger. Conferir a receita numa
 /// forma e gravar a outra foi o que deixou o `--dry-run` mentir uma vez.
-fn secao(titulo: &str, receita: &Receita) -> String {
+fn secao(nome: &Nome, receita: &Receita) -> String {
     format!(
-        "{titulo}\n\n  O que o Clonezilla executa:\n\n    {}\n\n  Como entra na linha do grub.cfg:\n\n    {}\n",
+        "\nReceita de backup de {nome}, a que o comando sem --dry-run armaria:\n\n    {}\n\nNa linha do grub.cfg:\n\n    {}\n",
         receita.comando(),
         receita.parametros_do_grub()
     )
@@ -623,7 +590,6 @@ mod testes {
 
     /// O ensaio com o nome do disco vindo da fonte dada, ou de exemplo.
     fn ensaio_montado_com(origem: Option<blkdev::Origem>) -> String {
-        let dispositivo = dispositivo_conectado();
         let nome = Nome::novo("2026-08-22_Apps").unwrap();
         let disco = Disco::novo(DISCO_DE_EXEMPLO).unwrap();
         let backup = receita(Operacao::Backup);
@@ -635,7 +601,6 @@ mod testes {
         });
 
         montar(&Ensaio {
-            dispositivo: &dispositivo,
             nome: &nome,
             disco: &disco,
             origem: achado.as_ref(),
@@ -663,13 +628,15 @@ mod testes {
     }
 
     #[test]
-    fn o_ensaio_nomeia_a_imagem_e_o_dispositivo() {
+    fn o_ensaio_nomeia_a_imagem_antes_da_receita() {
         // Quem lê precisa saber sobre o que a receita fala antes de ler a
         // receita — nao depois, achando o nome no meio de uma linha de 700
-        // caracteres.
+        // caracteres. O dispositivo ja saiu no pre-voo, logo acima (WPC-670).
         let saida = ensaio_montado();
-        assert!(saida.contains("Imagem: 2026-08-22_Apps"), "{saida}");
-        assert!(saida.contains("ARCAVAULT (E:)"), "{saida}");
+        assert!(
+            saida.contains("Receita de backup de 2026-08-22_Apps"),
+            "{saida}"
+        );
     }
 
     #[test]
@@ -693,7 +660,7 @@ mod testes {
     fn o_ensaio_diz_que_e_ensaio_e_que_nada_foi_armado() {
         let saida = ensaio_montado();
         assert!(saida.contains("--dry-run"), "{saida}");
-        assert!(saida.contains("Nada foi armado"), "{saida}");
+        assert!(saida.contains("nada foi gravado, armado"), "{saida}");
 
         // O ensaio nao desarma, e diz isso. E a unica coisa que o §5.2 mostra
         // acontecendo antes do julgamento, e o `--dry-run` deste projeto ja
@@ -713,91 +680,52 @@ mod testes {
     }
 
     #[test]
-    fn o_ensaio_diz_de_onde_o_nome_do_disco_veio_nos_tres_casos() {
-        // O padrao da E3: uma receita destrutiva que nomeasse um disco sem
-        // dizer de onde ele veio e pior do que nao imprimir nada. A E6 tornou
-        // a distincao real — antes o disco era **sempre** suposto —, e a E12
-        // acrescentou a terceira fonte.
-        let da_imagem = ensaio_montado_com(Some(da_imagem()));
-        assert!(
-            da_imagem.contains("lido de 2026-08-21_WindowsCompleto"),
-            "{da_imagem}"
-        );
-        assert!(!da_imagem.contains("DE EXEMPLO"), "{da_imagem}");
-
-        let da_sondagem = ensaio_montado_com(Some(da_sondagem()));
-        assert!(da_sondagem.contains("lido da sondagem"), "{da_sondagem}");
-        assert!(!da_sondagem.contains("DE EXEMPLO"), "{da_sondagem}");
+    fn o_ensaio_so_fala_do_disco_quando_ele_e_de_exemplo() {
+        // O padrao da E3: uma receita que nomeasse um disco suposto sem dizer
+        // que e suposto seria pior do que nao imprimir nada. Descoberto, o
+        // disco ja saiu no pre-voo logo acima, e o ensaio nao o repete — nem a
+        // fonte do nome, que vai para o `arca.log` desde a WPC-670 e ja mentiu
+        // aqui uma vez, no marco da E12 (ver [`Ensaio`]).
+        for descoberto in [
+            ensaio_montado_com(Some(da_imagem())),
+            ensaio_montado_com(Some(da_sondagem())),
+        ] {
+            assert!(!descoberto.contains("exemplo"), "{descoberto}");
+            assert!(!descoberto.contains("lido d"), "{descoberto}");
+            assert!(!descoberto.contains("blkdev.list"), "{descoberto}");
+        }
 
         let de_exemplo = ensaio_montado_com(None);
-        assert!(de_exemplo.contains("DE EXEMPLO"), "{de_exemplo}");
         assert!(
-            de_exemplo.contains("nao serviria"),
+            de_exemplo.contains("O disco nvme0n1 na receita e so exemplo"),
             "faltou dizer que esta receita nao vale:\n{de_exemplo}"
         );
     }
 
     #[test]
-    fn o_ensaio_nao_afirma_a_fonte_do_nome_por_frase_fixa() {
-        // **O defeito que o marco da E12 imprimiu na tela**, e a suíte estava
-        // verde. A linha do ensaio era uma de duas frases fixas, e a do caso
-        // "descoberto" dizia `· lido do blkdev.list de uma imagem` — mesmo
-        // quando quem respondera fora a **sondagem**. Na mesma tela, quatro
-        // linhas acima, o pré-voo dizia `lido da sondagem de 24/08 11:58`.
-        //
-        // Duas linhas da mesma saída afirmando fontes diferentes para o mesmo
-        // nome, e a de baixo estava errada. Achado **rodando o comando de
-        // verdade**, como na E6, na E7, na E9, na E10 e na E11.
-        //
-        // O que este teste guarda é a propriedade que sobrou: a linha do ensaio
-        // e a do pré-voo **saem do mesmo lugar**, e não há frase fixa que possa
-        // divergir de novo.
-        let sondado = ensaio_montado_com(Some(da_sondagem()));
-
-        assert!(
-            !sondado.contains("lido do blkdev.list de uma imagem"),
-            "a frase fixa voltou, e ela mente quando quem respondeu foi a sondagem:\n{sondado}"
-        );
-
-        // A linha do ensaio é, literalmente, o que `NomeDoDisco` diz — que é o
-        // que o pré-voo imprime.
-        let dito = blkdev::NomeDoDisco {
-            disco: Disco::novo(DISCO_DE_EXEMPLO).unwrap(),
-            origem: da_sondagem(),
-            sobra: None,
+    fn o_ensaio_e_curto_e_sem_id_de_regra() {
+        // WPC-670: fora a receita, que e o que o ensaio existe para mostrar,
+        // nenhuma linha passa de 80 colunas nem traz o ID de uma regra.
+        let backup = receita(Operacao::Backup);
+        for saida in [ensaio_montado(), ensaio_montado_com(None)] {
+            for proibido in ["(B-", "(C-", "C-1 ", "P-7"] {
+                assert!(!saida.contains(proibido), "`{proibido}` na tela:\n{saida}");
+            }
+            for texto in saida.lines() {
+                if texto.trim() == backup.comando() || texto.trim() == backup.parametros_do_grub() {
+                    continue;
+                }
+                assert!(texto.chars().count() <= 80, "linha longa: {texto}");
+            }
         }
-        .to_string();
-        assert!(
-            sondado.contains(&format!("Disco de origem: {dito}")),
-            "a linha do ensaio deixou de ser a do pre-voo:\nesperava `{dito}`\n{sondado}"
-        );
     }
 
     #[test]
-    fn a_data_da_sondagem_sai_com_o_dono_do_relogio() {
-        // **O segundo defeito que o marco pegou, e ele estava na doc.** O campo
-        // `quando` sai do `mtime` do `blkdev.list`, e a primeira versão da doc
-        // dizia que ele vinha do relógio do **Windows**. Vem do Clonezilla —
-        // quem escreve o arquivo é o `lsblk`, do outro lado do reinício —, e o
-        // marco desmentiu em uma linha: sondagem armada às 14:56:55, arquivo
-        // carimbado `11:58`. Três horas atrás, que é P-7 pelo lado de sempre.
-        //
-        // Nada é corrigido: somar três horas fabricaria um instante que ninguém
-        // mediu. O que a tela faz é **dizer de quem é o carimbo**, para que
-        // ninguém o compare com o `armado_em` do `estado.json` e conclua que a
-        // sondagem é mais velha do que é — a conta que S-6 existe para não
-        // acontecer.
-        let sondado = ensaio_montado_com(Some(da_sondagem()));
-
-        assert!(sondado.contains("24/08 11:58"), "{sondado}");
-        assert!(sondado.contains("carimbo do Clonezilla"), "{sondado}");
-        assert!(sondado.contains("P-7"), "{sondado}");
-    }
-
-    #[test]
-    fn o_ensaio_avisa_que_o_selo_nao_e_de_verdade() {
+    fn o_ensaio_sai_com_o_selo_de_ensaio() {
+        // Ate a WPC-670 uma linha explicava que o selo era de ensaio; desde
+        // 08/12/2026 basta o cabecalho do ensaio, e o selo continua de zeros.
         let saida = ensaio_montado();
-        assert!(saida.contains("de ensaio"), "{saida}");
+        assert!(saida.contains("Ensaio (--dry-run)"), "{saida}");
         assert!(saida.contains("ARCA_SELO=0000000000000000"), "{saida}");
     }
 
@@ -822,6 +750,35 @@ mod testes {
         assert!(
             saida.contains("arca restore --dry-run"),
             "e o ensaio tem de dizer onde ela esta:\n{saida}"
+        );
+    }
+
+    #[test]
+    fn a_tela_de_armado_termina_no_aviso_de_c9() {
+        // C-9: remover o SSD antes de religar e a ultima coisa que a pessoa
+        // lê antes de a tela apagar. Desde a WPC-670 nada vem depois dele.
+        let armado = armar::Armado {
+            caminho_do_estado: std::path::PathBuf::from(r"R:\arca\estado.json"),
+            caminho_do_grub: std::path::PathBuf::from(r"R:\boot\grub\grub.cfg"),
+            selo: Selo::novo("a3f1c9e07b2d4856").unwrap(),
+            entrada: armar::Entrada::JaEraDoArca,
+            identificador: "{f4057bd0-65a4-11f1-b0f1-aa4ed9bd2b34}".to_string(),
+            alvo: crate::firmware::Alvo::ParticaoComLetra('R'),
+            caminho_do_desfecho: r"E:\ARCA-LOGS\backup-2026-08-22_Apps\arca-fim.txt".into(),
+            pasta_do_desfecho: "backup-2026-08-22_Apps".to_string(),
+        };
+
+        let saida = montar_o_armado(&armado);
+
+        assert!(
+            saida.ends_with(armar::montar_o_fim(Operacao::Backup)),
+            "{saida}"
+        );
+        assert!(saida.contains("remova o SSD antes de religar"), "{saida}");
+        assert!(saida.contains("NAO DESLIGUE"), "{saida}");
+        assert!(
+            !saida.contains("a3f1c9e07b2d4856"),
+            "o selo na tela: {saida}"
         );
     }
 
@@ -1220,23 +1177,24 @@ mod testes {
         // ...e o cabecalho ja tinha sido montado quando a recusa subiu. Isso
         // se prova pela ordem: o cabecalho nao depende do julgamento, e a
         // funcao que o monta e chamada antes dele.
+        let havia_receita = crate::desarme::Desarme {
+            caminho_do_grub: std::path::PathBuf::from(r"R:\boot\grub\grub.cfg"),
+            blocos_removidos: 1,
+            default_devolvido: true,
+            grub_regravado: true,
+            boot_unico: crate::desarme::MarcaDeBootUnico::NaoHavia,
+        };
         let cabecalho = crate::prevoo::montar_cabecalho(&crate::prevoo::Cabecalho {
             dispositivo: &dispositivo_conectado(),
             nome: &Nome::novo("2026-08-21_WindowsCompleto").unwrap(),
-            origem: &crate::duplos::discos_desta_mesa()[0],
             espaco: crate::espaco::avaliar(0, 1000, 1_000_000),
-            desarme: Some(&crate::desarme::Desarme {
-                caminho_do_grub: std::path::PathBuf::from(r"R:\boot\grub\grub.cfg"),
-                blocos_removidos: 1,
-                default_devolvido: true,
-                grub_regravado: true,
-                boot_unico: crate::desarme::MarcaDeBootUnico::NaoHavia,
-            }),
-            caminho_do_grub: r"R:\boot\grub\grub.cfg",
+            desarme: Some(&havia_receita),
         });
 
+        // A linha e a que `crate::desarme` monta para quando havia receita,
+        // e nao um texto copiado dela.
         assert!(
-            cabecalho.contains("havia receita armada"),
+            cabecalho.contains(&desarme::linha_do_desarme(Some(&havia_receita))),
             "o cabecalho nao conta que desarmou:\n{cabecalho}"
         );
     }

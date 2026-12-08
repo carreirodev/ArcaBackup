@@ -260,7 +260,7 @@ fn colher_o_job_de_outro(
     };
 
     contexto.registro.info(format!(
-        "colhido o job de {de} ({}): {} · selo {} · desfecho: {desfecho} · desarme: {} bloco(s), boot unico {:?} · job {encerramento:?}",
+        "colhido o job de {de} ({}): {} · selo {} · desfecho: {desfecho:?} · desarme: {} bloco(s), boot unico {:?} · job {encerramento:?}",
         estado_do_job.computador,
         estado_do_job.descricao(),
         estado_do_job.selo,
@@ -411,6 +411,11 @@ pub fn falha_do_job_de_outro(antes: &AntesDoComando) -> Option<String> {
 }
 
 /// O que sai na tela antes do comando pedido. Vazio quando nao houve nada.
+///
+/// A ordem devolvida sai so na linha `Ordem de boot` do `arca resultado`. Ate
+/// a WPC-670 uma frase antes dela contava que o ultimo job deste computador
+/// tinha sido colhido noutro; desde 08/12/2026 a tela diz so o que muda para
+/// quem religa, que e a mesma linha nos dois comandos.
 pub fn montar(antes: &AntesDoComando) -> String {
     let mut saida = String::new();
 
@@ -418,27 +423,22 @@ pub fn montar(antes: &AntesDoComando) -> String {
         Ok(None) => {}
         Ok(Some(job)) => saida.push_str(&linha_do_job(job)),
         Err(erro) => saida.push_str(&format!(
-            "Nao deu para conferir se ha job de outro computador sem colher: {erro}\n"
+            "Nao deu para conferir o job de outro computador: {erro}\n"
         )),
     }
 
     match &antes.ordem {
         // Sem conserto, nao ha o que dizer: uma linha sobre uma ordem que ja
         // estava certa sairia em todo comando do dono, e nao muda nada para
-        // quem a lê.
+        // quem a le. `linha_da_ordem` devolve vazio nesse caso.
         Ok(None) => {}
-        Ok(Some(OrdemDoDono::Devolvida(devolvida))) if !devolvida.houve_conserto() => {}
         Ok(Some(OrdemDoDono::Devolvida(devolvida))) => {
-            saida.push_str("O ultimo job deste computador foi colhido noutro computador.\n");
             saida.push_str(&resultado::linha_da_ordem(devolvida));
-            saida.push_str(&resultado::conselho_da_ordem(devolvida));
         }
-        Ok(Some(OrdemDoDono::Ensaio)) => saida.push_str(
-            "O ultimo job deste computador foi colhido noutro computador, e a ordem de boot daqui ficou para devolver. O ensaio nao a devolve.\n",
-        ),
-        Err(erro) => saida.push_str(&format!(
-            "Nao deu para devolver a ordem de boot deste computador: {erro}\n"
-        )),
+        Ok(Some(OrdemDoDono::Ensaio)) => {
+            saida.push_str("Ordem de boot a corrigir: o ensaio nao a corrige.\n");
+        }
+        Err(erro) => saida.push_str(&format!("Nao deu para corrigir a ordem de boot: {erro}\n")),
     }
 
     if !saida.is_empty() {
@@ -468,10 +468,10 @@ fn linha_do_job(job: &JobDeOutro) -> String {
             format!("Havia um job do {de} sem colher: {operacao} — {resumo}.\n")
         }
         Some(Encerramento::ContinuaPendente) => format!(
-            "Ha um job do {de} sem colher: {operacao} — {resumo}. Ele continua pendente, e o proximo comando tenta colher de novo.\n"
+            "Ha um job do {de} sem colher: {operacao} — {resumo}. O proximo comando tenta de novo.\n"
         ),
         Some(Encerramento::NaoDeuParaEncerrar { motivo }) => format!(
-            "Havia um job do {de} sem colher: {operacao} — {resumo}. Ele NAO pôde ser marcado como colhido, e o proximo comando tenta de novo: {motivo}\n"
+            "Havia um job do {de} sem colher: {operacao} — {resumo}. Nao deu para registrar a colheita ({motivo}); o proximo comando tenta de novo.\n"
         ),
     }
 }
@@ -479,24 +479,20 @@ fn linha_do_job(job: &JobDeOutro) -> String {
 /// O desfecho em poucas palavras, e o veredito quando ele desmente o
 /// `concluido` (S-5).
 ///
-/// A linha do `arca resultado` explica cada caso em uma frase longa, e ali ha
-/// tela inteira para isso. Aqui a linha vem antes do que o usuario pediu, e
-/// diz o bastante para ele saber se precisa ir olhar.
+/// A linha vem antes do que o usuario pediu, e diz o bastante para ele saber
+/// se precisa ir olhar. Ate a WPC-670 o `falhou` levava o caminho do log e o
+/// truncado dizia que a pasta era residuo; desde 08/12/2026 o resumo e so o
+/// desfecho.
 fn resumo(job: &JobDeOutro) -> String {
     match &job.desfecho {
         Encontrado::Arquivo(Julgamento::Concluida) => {
             format!("concluido{}", veredito_que_desmente(job))
         }
-        Encontrado::Arquivo(Julgamento::Falhou) => format!(
-            "falhou, e o log esta em ARCA-LOGS\\{}",
-            crate::desfecho::pasta_do_job(&job.estado)
-        ),
-        Encontrado::Arquivo(Julgamento::Truncado) => {
-            "interrompido no meio, e a pasta e residuo".to_string()
-        }
+        Encontrado::Arquivo(Julgamento::Falhou) => "falhou".to_string(),
+        Encontrado::Arquivo(Julgamento::Truncado) => "interrompido no meio".to_string(),
         Encontrado::Arquivo(Julgamento::JobFantasma { .. })
         | Encontrado::Arquivo(Julgamento::NaoPertenceAoArca(_)) => {
-            "o `arca-fim.txt` encontrado nao e deste job".to_string()
+            "o resultado achado nao e deste job".to_string()
         }
         // S-7: a frase inteira da recusa, porque e ela que diz onde o
         // dispositivo foi parar. O `CARR` que colhe o job do `WPC` lê aqui que
@@ -508,7 +504,7 @@ fn resumo(job: &JobDeOutro) -> String {
         ),
         Encontrado::SemArquivo => "o Clonezilla nao rodou".to_string(),
         Encontrado::NaoDeuParaLer { motivo } => {
-            format!("o `arca-fim.txt` esta la e nao se deixou lê ({motivo})")
+            format!("nao deu para ler o resultado ({motivo})")
         }
     }
 }
@@ -529,10 +525,10 @@ fn veredito_que_desmente(job: &JobDeOutro) -> String {
         }) => String::new(),
         Some(Especie::Imagem {
             veredito: Some(Veredito::Reprovada),
-        }) => ", e a imagem foi REPROVADA pelo ocs-chkimg".to_string(),
-        Some(Especie::Imagem { veredito: None }) => ", e a imagem esta sem veredito".to_string(),
-        Some(Especie::Residuo) => ", e a pasta nao tem `MD5SUMS`: e residuo".to_string(),
-        None => ", e nao ha pasta com esse nome no ARCAVAULT".to_string(),
+        }) => ", e a imagem foi REPROVADA".to_string(),
+        Some(Especie::Imagem { veredito: None }) => ", e a imagem ficou sem veredito".to_string(),
+        Some(Especie::Residuo) => ", e a pasta da imagem esta incompleta".to_string(),
+        None => ", e a imagem nao esta no ARCAVAULT".to_string(),
     }
 }
 
@@ -818,12 +814,9 @@ mod testes {
         // ...nem no WPC, que e o dono.
         assert!(matches!(antes.job_de_outro, Ok(None)), "{antes:?}");
         let saida = montar(&antes);
+        assert!(saida.contains("Ordem de boot"), "{saida}");
         assert!(
-            saida.contains("O ultimo job deste computador foi colhido noutro computador."),
-            "{saida}"
-        );
-        assert!(
-            saida.contains("devolvida · o Windows voltou ao topo, na frente de ARCA"),
+            saida.contains("corrigida: liga no Windows, com ou sem o SSD"),
             "{saida}"
         );
         assert_eq!(
@@ -874,7 +867,7 @@ mod testes {
         assert_eq!(
             montar(&antes),
             format!(
-                "Havia um job do WPC sem colher: backup {NOME} — recusada · o dispositivo deu boot em NOTE-TRABALHO, e este job foi armado em WPC. A receita nao rodou: nada foi lido nem gravado em disco nenhum.\n\n"
+                "Havia um job do WPC sem colher: backup {NOME} — recusada · o dispositivo deu boot em NOTE-TRABALHO, e este job foi armado em WPC. Nada foi feito em disco nenhum.\n\n"
             )
         );
         assert_eq!(mesa.estado().situacao, Situacao::Colhido);
@@ -1126,7 +1119,7 @@ mod testes {
 
         assert!(
             saida.starts_with(&format!(
-                "Havia um job do WPC sem colher: backup {NOME} — concluido, e a imagem foi REPROVADA pelo ocs-chkimg.\n"
+                "Havia um job do WPC sem colher: backup {NOME} — concluido, e a imagem foi REPROVADA.\n"
             )),
             "{saida}"
         );
@@ -1164,8 +1157,7 @@ mod testes {
 
         assert!(antes.job_de_outro.is_err(), "{antes:?}");
         assert!(
-            montar(&antes)
-                .starts_with("Nao deu para conferir se ha job de outro computador sem colher: "),
+            montar(&antes).starts_with("Nao deu para conferir o job de outro computador: "),
             "{}",
             montar(&antes)
         );

@@ -32,18 +32,21 @@
 //! o `ocs-chkimg` reprovou, e ele nem rodou.
 //!
 //! Entao V-1 imprime e **registra no `arca.log`** — o registro do lado Windows,
-//! que todo comando ja alimenta —, e nao toca no `arca-check.log`. Quando
-//! reprova, a tela diz que aquela reprovacao nao vai aparecer no `arca list`,
-//! porque quem lê precisa saber que a listagem vai continuar dizendo outra
-//! coisa. Quando aprova, o aviso nao aparece: conselho que sai sempre vira
-//! ruido, e a E10 ja pagou por essa licao no `arca resultado`.
+//! que todo comando ja alimenta —, e nao toca no `arca-check.log`.
+//!
+//! Ate a WPC-670, em 08/12/2026, a tela reprovada dizia isso num paragrafo, e a
+//! aprovada lembrava que a conferencia nao responde se a imagem restaura. Os
+//! dois sairam: a tela diz so o que aconteceu e o que fazer, e o porque mora
+//! aqui. Para nao misturar as duas palavras, a linha do fim se chama
+//! `Conferencia`, e nao `Veredito` — que e o nome do parecer do `ocs-chkimg`
+//! no glossario.
 
 use crate::app::Contexto;
 use crate::armar;
 use crate::desarme;
 use crate::dispositivo::{self, Dispositivo};
 use crate::erro::{Erro, Resultado};
-use crate::formato::{dia_e_mes, gigabytes, linha, tamanho};
+use crate::formato::{dia_e_mes, linha, tamanho};
 use crate::imagens::{self, Especie, Pasta, Veredito};
 use crate::md5sums;
 use crate::nome::Nome;
@@ -71,14 +74,15 @@ pub enum RecusaDaVerificacao {
 
 impl fmt::Display for RecusaDaVerificacao {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // WPC-670, 08/12/2026: o motivo numa frase, e o que fazer. Que o
+        // residuo e a pasta sem `MD5SUMS` (L-2) mora no comentario da variante.
         match self {
-            RecusaDaVerificacao::NaoExiste { nome } => write!(
-                f,
-                "nao ha imagem chamada `{nome}` no ARCAVAULT. Rode `arca list` para ver o que ha"
-            ),
+            RecusaDaVerificacao::NaoExiste { nome } => {
+                write!(f, "nao ha imagem `{nome}` no dispositivo. Rode: arca list")
+            }
             RecusaDaVerificacao::EResiduo { nome } => write!(
                 f,
-                "`{nome}` nao e imagem, e residuo: nao ha `MD5SUMS` na pasta, o que e o rastro de um backup interrompido (L-2). Nao ha o que conferir, porque nao ha contra o que conferir"
+                "`{nome}` e residuo de um backup interrompido: nao ha o que conferir"
             ),
             RecusaDaVerificacao::Md5sumsRecusado(recusa) => write!(f, "{recusa}"),
         }
@@ -100,7 +104,7 @@ pub fn executar(contexto: &Contexto, nome_bruto: &str, completo: bool) -> Result
     if completo {
         return armada(contexto, &dispositivo, &nome, pasta, &raiz_do_vault);
     }
-    aqui_mesmo(contexto, &dispositivo, &nome, pasta, &raiz_do_vault)
+    aqui_mesmo(contexto, &nome, pasta, &raiz_do_vault)
 }
 
 /// A imagem pedida, ou por que ela nao serve.
@@ -130,7 +134,6 @@ fn achar<'a>(pastas: &'a [Pasta], nome: &Nome) -> Result<&'a Pasta, RecusaDaVeri
 /// V-1: confere aqui mesmo, lendo os arquivos.
 fn aqui_mesmo(
     contexto: &Contexto,
-    dispositivo: &Dispositivo,
     nome: &Nome,
     pasta: &Pasta,
     raiz_do_vault: &Path,
@@ -148,19 +151,13 @@ fn aqui_mesmo(
     // sai a largura da coluna do andamento. Ver [`verificacao::Plano`].
     let plano = verificacao::planejar(contexto.arquivos, &pasta_da_imagem, &entradas)?;
 
-    print!(
-        "{}",
-        montar_cabecalho(dispositivo, pasta, &plano, &caminho_do_md5sums)
-    );
+    print!("{}", montar_cabecalho(pasta));
 
     // O `--dry-run` aqui nao tem o que ensaiar: este comando nao escreve nada
     // e nao arma nada. Ele diz o que faria e para — porque um `--dry-run` que
     // lê 39,7 GB seria a execucao inteira com outro nome.
     if contexto.dry_run {
-        println!(
-            "\nEnsaio: nada foi conferido. A conferencia lê os {} arquivos inteiros,\ne e a unica coisa que este comando faz.\n",
-            plano.quantos()
-        );
+        println!("\nEnsaio: nada foi conferido.");
         return Ok(());
     }
 
@@ -195,58 +192,32 @@ fn aqui_mesmo(
     Ok(())
 }
 
-/// O cabecalho de V-1, antes de a conferencia comecar.
-pub fn montar_cabecalho(
-    dispositivo: &Dispositivo,
-    pasta: &Pasta,
-    plano: &Plano,
-    caminho_do_md5sums: &Path,
-) -> String {
-    let mut saida = String::new();
-
-    saida.push_str(&format!(
-        "\nDispositivo ARCA: {} ({}) · {} livres\n",
-        dispositivo::ARCAVAULT,
-        dispositivo
-            .vault
-            .letra
-            .map_or("sem letra".to_string(), |letra| format!("{letra}:")),
-        gigabytes(dispositivo.vault.livre_bytes)
-    ));
-    saida.push_str(&format!(
-        "Imagem: {} · {} · {}\n\n",
-        pasta.nome,
-        dia_e_mes(pasta.modificado_em),
-        tamanho(pasta.tamanho_bytes)
-    ));
-
-    saida.push_str(&linha(
-        "MD5SUMS lido",
-        &format!(
-            "{} arquivos · {}",
-            plano.quantos(),
-            caminho_do_md5sums.to_string_lossy()
-        ),
-    ));
-    // O tamanho da pasta e o que se vai lê nao sao o mesmo numero, e a
-    // diferenca e exatamente `fora_do_md5sums`. Sao duas linhas de proposito:
-    // a de cima e a imagem, e esta e o trabalho.
-    saida.push_str(&linha("A conferir", &tamanho(plano.bytes_totais)));
-
-    saida
+/// O cabecalho de V-1, antes de a conferencia comecar: a imagem.
+///
+/// WPC-670, 08/12/2026: saíram o dispositivo e o espaco livre, que a
+/// conferencia nao usa, e o caminho do `MD5SUMS`, que e funcionamento
+/// interno. O que se vai ler, e quanto demora, diz o aviso logo abaixo.
+pub fn montar_cabecalho(pasta: &Pasta) -> String {
+    format!("\n{}", linha("Imagem", &a_imagem(pasta)))
 }
 
-/// O aviso de que a tela vai ficar parada, com quanto tempo.
+/// A imagem como a pessoa a reconhece: o nome e o dia.
+fn a_imagem(pasta: &Pasta) -> String {
+    format!("{} · {}", pasta.nome, dia_e_mes(pasta.modificado_em))
+}
+
+/// O aviso de quanto a conferencia vai levar.
 ///
 /// A estimativa sai da taxa medida em 23/08/2026 — ver
 /// [`verificacao::estimar`]. Ela nao precisa acertar o segundo; o que ela evita
 /// e a tela prometer o tempo desta imagem para qualquer imagem, que era o que
-/// a primeira versao fazia.
+/// a primeira versao fazia. A linha que dizia que tela parada nao e
+/// travamento saiu na WPC-670: o andamento ja se mexe a cada arquivo.
 pub fn montar_o_aviso_da_espera(plano: &Plano) -> String {
     let segundos = verificacao::estimar(plano.bytes_totais).as_secs();
 
     format!(
-        "\nConferindo {} arquivos · {}. Estimativa: {}.\nA tela vai andando um arquivo por vez — parada nao e travamento.\n\n",
+        "\nConferindo {} arquivos · {} · cerca de {}\n\n",
         plano.quantos(),
         tamanho(plano.bytes_totais),
         duracao(segundos)
@@ -306,73 +277,44 @@ pub fn montar_andamento(andamento: &Andamento) -> String {
     format!(
         "  {rotulo} {} {}\n",
         ".".repeat(pontos),
-        andamento.conferido.achado
+        andamento.conferido.achado.palavra()
     )
 }
 
-/// O fecho de V-1: o que se conferiu e o veredito.
+/// O fecho de V-1: a conferencia, e o que nao bateu.
+///
+/// # Uma linha, e a lista dos que nao bateram sem prosa em volta
+///
+/// WPC-670, 08/12/2026: a tela diz so o que aconteceu; o porque mora aqui.
+/// Sairam a contagem dos arquivos fora do `MD5SUMS` — que nunca e falha, ver
+/// [`Conferencia::fora_do_md5sums`], e por isso nao dizia nada a quem lia —, o
+/// paragrafo de que a reprovacao nao aparece no `arca list` e o lembrete de que
+/// aprovar aqui nao e restauravel. Ver o cabecalho deste modulo.
+///
+/// Todos os que nao bateram continuam listados, e nao so o primeiro (S-5).
 pub fn montar_o_veredito(conferencia: &Conferencia) -> String {
-    let mut saida = String::from("\n");
-
     let falhas = conferencia.falhas();
+    let batem = conferencia.quantos() - falhas.len();
 
+    let mut saida = String::from("\n");
     saida.push_str(&linha(
-        "Conferidos",
-        &format!(
-            "{} de {} · {} lidos",
-            conferencia.quantos() - falhas.len(),
-            conferencia.quantos(),
-            tamanho(conferencia.bytes_lidos)
-        ),
-    ));
-
-    // A contagem sai sempre, e nunca como problema: e a hora em que cada
-    // arquivo nasceu. Ver [`Conferencia::fora_do_md5sums`].
-    if conferencia.fora_do_md5sums > 0 {
-        saida.push_str(&linha(
-            "Fora do MD5SUMS",
-            &format!(
-                "{} arquivos · normal — o proprio MD5SUMS e o que nasce depois dele",
-                conferencia.fora_do_md5sums
+        "Conferencia",
+        &match conferencia.veredito() {
+            Veredito::Aprovada => {
+                format!("aprovada · {batem} de {} arquivos", conferencia.quantos())
+            }
+            Veredito::Reprovada => format!(
+                "REPROVADA · {batem} de {} arquivos batem",
+                conferencia.quantos()
             ),
-        ));
-    }
-
-    saida.push_str(&linha(
-        "Veredito",
-        match conferencia.veredito() {
-            Veredito::Aprovada => "APROVADA — os bytes sao os que o Clonezilla gravou",
-            Veredito::Reprovada => "REPROVADA",
         },
     ));
 
     if !falhas.is_empty() {
-        saida.push_str("\nO que nao bateu:\n");
+        saida.push_str("\nNao bateram:\n");
         for falha in &falhas {
             saida.push_str(&format!("  {} · {}\n", falha.arquivo, falha.achado));
         }
-
-        // O alcance desta reprovacao, dito onde ele importa. Ver o cabecalho
-        // deste modulo: a coluna do `arca list` e o parecer do `ocs-chkimg`, e
-        // esta conferencia respondeu outra pergunta.
-        saida.push_str(concat!(
-            "\n  ESTA REPROVACAO NAO APARECE NO `arca list`. A coluna de la e o veredito\n",
-            "  do `ocs-chkimg`, que responde `esta imagem e restauravel?`, e ele nao\n",
-            "  rodou agora — o que se conferiu aqui foi se os bytes no dispositivo sao\n",
-            "  os que o Clonezilla gravou. A imagem vai continuar aparecendo com o\n",
-            "  veredito do backup que a criou.\n",
-            "\n",
-            "  O ARCA nao apaga nada (B-10). Quem decide o que fazer com esta imagem e\n",
-            "  voce, e um backup novo e o caminho normal.\n"
-        ));
-    } else {
-        // O que V-1 **nao** respondeu, dito uma vez e sem alarme: a diferenca
-        // entre as duas verificacoes e o motivo de V-2 existir ao lado.
-        saida.push_str(concat!(
-            "\n  Isto conferiu que os bytes nao mudaram desde o backup. NAO conferiu que a\n",
-            "  imagem e restauravel — quem responde isso e o `ocs-chkimg`, e para isso ha\n",
-            "  `arca verify <nome> --completo`, que custa um reinicio.\n"
-        ));
     }
 
     saida
@@ -412,46 +354,22 @@ fn armada(
     // saida. E a armadilha que a revisao da E7 pegou no `arca backup` e a E9
     // cometeu de novo no `arca restore`: a recusa engolindo a noticia do
     // desarmar.
+    //
+    // WPC-670, 08/12/2026: o espaco livre e o veredito de hoje sairam. Nenhum
+    // dos dois muda o que a pessoa faz a seguir, e o veredito de hoje chega
+    // pelo `arca list`.
     print!(
-        "\nDispositivo ARCA: {} ({}) · {} livres\n\n",
-        dispositivo::ARCAVAULT,
-        dispositivo
-            .vault
-            .letra
-            .map_or("sem letra".to_string(), |letra| format!("{letra}:")),
-        gigabytes(dispositivo.vault.livre_bytes)
-    );
-    print!(
-        "{}",
-        desarme::linha_do_desarme(desarme.as_ref(), &caminho_do_grub.to_string_lossy())
-    );
-    print!(
-        "{}",
+        "\n{}",
         linha(
-            "Imagem",
-            &format!(
-                "{} · {} · {}",
-                pasta.nome,
-                dia_e_mes(pasta.modificado_em),
-                tamanho(pasta.tamanho_bytes)
-            )
+            "Dispositivo ARCA",
+            &dispositivo
+                .vault
+                .letra
+                .map_or("sem letra".to_string(), |letra| format!("{letra}:")),
         )
     );
-    print!(
-        "{}",
-        linha(
-            "Veredito de hoje",
-            match &pasta.especie {
-                Especie::Imagem {
-                    veredito: Some(Veredito::Aprovada),
-                } => "aprovada · o `ocs-chkimg` vai escrever o parecer novo ao lado",
-                Especie::Imagem {
-                    veredito: Some(Veredito::Reprovada),
-                } => "REPROVADA · e uma reprovacao antiga nao e apagada por uma aprovacao nova",
-                _ => "sem veredito · esta sera a primeira vez",
-            }
-        )
-    );
+    print!("{}", desarme::linha_do_desarme(desarme.as_ref()));
+    print!("{}", linha("Imagem", &a_imagem(pasta)));
 
     // C-6 e C-10, antes da confirmacao digitada: sao sobre o **dispositivo**,
     // e valem para toda operacao que arma. Ninguem digita o nome inteiro de uma
@@ -475,17 +393,10 @@ fn armada(
         return Ok(());
     }
 
-    println!(
-        concat!(
-            "\nA verificacao completa reinicia o computador, roda o `ocs-chkimg` e volta\n",
-            "ao Windows. Ela NAO substitui a verificacao de todo backup (B-9), e nao\n",
-            "destroi nada — mas o computador reinicia, e o que estiver aberto se perde.\n",
-            "Na imagem de 39,7 GB desta mesa o `ocs-chkimg` levou 5 min 12 s.\n",
-            "\n",
-            "Sem reiniciar, `arca verify {}` confere os MD5SUMS em 3 min 23 s."
-        ),
-        nome
-    );
+    // O aviso que protege o trabalho aberto, numa linha. Ate a WPC-670 ele
+    // vinha com o B-9, os tempos medidos nesta mesa e o comando sem reiniciar;
+    // a medida mora em [`crate::verificacao`].
+    println!("\nO computador reinicia e volta ao Windows sozinho. Salve o que estiver aberto.");
 
     // S-2: texto digitado, nunca `s`. Nao porque destrua — nao destroi —, mas
     // porque o computador vai reiniciar. Ver o cabecalho deste modulo.
@@ -516,19 +427,21 @@ fn armada(
 
     contexto.sistema.reiniciar().inspect_err(|_| {
         eprintln!(
-            "\nO dispositivo FICOU ARMADO e a maquina nao reiniciou. O proximo reinicio,\n\
-             seja qual for a causa, vai bootar no dispositivo e rodar a verificacao.\n\
-             Para desfazer:  arca desarmar"
+            "\nO computador nao reiniciou, e a verificacao ficou armada.\n\
+             Para cancelar:  arca desarmar"
         );
     })
 }
 
 /// O que se imprime depois de armado, com o aviso de C-9 no fim.
 ///
-/// As cinco linhas do meio sao as mesmas dos outros tres comandos que armam —
+/// As linhas do meio sao as mesmas dos outros comandos que armam —
 /// [`armar::montar_as_linhas`] —, e o que muda e o que vem depois. Aqui o
 /// aviso e mais curto do que o do `arca restore`: nada esta sendo apagado, e a
 /// janela do ADR-0009 leva a uma verificacao, e nao a uma restauracao.
+///
+/// A linha `arca resultado colhe o veredito` saiu na WPC-670, em 08/12/2026: o
+/// aviso de C-9 ja manda rodar o `arca resultado`.
 pub fn montar_o_armado(armado: &armar::Armado) -> String {
     let mut saida = String::from("\n");
     saida.push_str(&armar::montar_as_linhas(armado));
@@ -539,10 +452,6 @@ pub fn montar_o_armado(armado: &armar::Armado) -> String {
     saida.push_str(armar::montar_o_que_vem_pela_frente());
 
     saida.push_str(armar::montar_o_fim(Operacao::Verificacao));
-    saida.push_str(concat!(
-        "\n`arca resultado` colhe o veredito.\n",
-        "\nReiniciando...\n"
-    ));
 
     saida
 }
@@ -560,11 +469,7 @@ fn ensaio_da_receita(nome: &Nome, placa: &crate::computador::NumeroDaPlaca) -> R
     .map_err(Erro::ReceitaRecusada)?;
 
     Ok(format!(
-        concat!(
-            "\nEnsaio: nada foi armado e o dispositivo nao foi desarmado.\n",
-            "\nA receita da verificacao, como iria para o grub.cfg:\n\n{}\n",
-            "\nO selo acima e de ensaio — dezesseis zeros. O de verdade nasce ao armar.\n"
-        ),
+        "\nEnsaio: nada foi feito. A receita, com selo de ensaio:\n\n    {}\n",
         receita.comando()
     ))
 }
@@ -637,14 +542,30 @@ mod testes {
         let recusa = achar(&pastas, &nome("2026-08-99_Nada")).unwrap_err();
 
         assert!(matches!(recusa, RecusaDaVerificacao::NaoExiste { .. }));
-        assert!(recusa.to_string().contains("arca list"), "diz o que fazer");
+        assert!(
+            recusa.to_string().contains("Rode: arca list"),
+            "diz o que fazer"
+        );
     }
 
     #[test]
-    fn a_tela_de_aprovada_diz_o_que_nao_foi_conferido() {
-        // A diferenca entre V-1 e V-2 e o que justifica os dois existirem, e
-        // ela precisa estar na tela de quem acabou de lê `APROVADA` — senao a
-        // palavra promete mais do que a conferencia entregou.
+    fn a_recusa_do_residuo_nao_traz_o_id_da_regra() {
+        let recusa = RecusaDaVerificacao::EResiduo {
+            nome: "2026-08-23_Interrompido".to_string(),
+        }
+        .to_string();
+        assert!(!recusa.contains("(L-"), "{recusa}");
+        assert!(!recusa.contains("MD5SUMS"), "{recusa}");
+    }
+
+    #[test]
+    fn a_tela_de_aprovada_diz_so_o_resultado() {
+        // **Este teste mudou de sentido na WPC-670.** Ele se chamava
+        // `a_tela_de_aprovada_diz_o_que_nao_foi_conferido` e cobrava o
+        // lembrete de que aprovar aqui nao e restauravel, com o
+        // `--completo`, e a contagem dos arquivos fora do `MD5SUMS`. Os dois
+        // sairam da tela em 08/12/2026: o primeiro preve o que a pessoa nao
+        // perguntou, e o segundo nunca e falha.
         let conferencia = Conferencia {
             conferidos: vec![crate::verificacao::Conferido {
                 arquivo: "disk".to_string(),
@@ -656,18 +577,18 @@ mod testes {
         };
 
         let saida = montar_o_veredito(&conferencia);
-        assert!(saida.contains("APROVADA"));
-        assert!(saida.contains("NAO conferiu que a"));
-        assert!(saida.contains("--completo"));
-        assert!(saida.contains("4 arquivos · normal"), "{saida}");
+        assert_eq!(
+            saida,
+            "\n  Conferencia ..................... aprovada · 1 de 1 arquivos\n"
+        );
     }
 
     #[test]
-    fn a_tela_de_reprovada_diz_que_o_arca_list_nao_vai_mudar() {
-        // O alcance da reprovacao. Sem isto, quem reprovasse uma imagem aqui
-        // rodaria `arca list`, veria `aprovada` e concluiria que uma das duas
-        // telas esta errada — e as duas estao certas, sobre perguntas
-        // diferentes.
+    fn a_tela_de_reprovada_lista_o_que_nao_bateu_sem_prosa() {
+        // **Este teste mudou de sentido na WPC-670.** Ele se chamava
+        // `a_tela_de_reprovada_diz_que_o_arca_list_nao_vai_mudar` e cobrava o
+        // paragrafo sobre o alcance da reprovacao e o B-10. O que fica e o que
+        // a pessoa usa: quais arquivos nao bateram, todos (S-5).
         let conferencia = Conferencia {
             conferidos: vec![crate::verificacao::Conferido {
                 arquivo: "nvme0n1p3.ntfs-ptcl-img.zst.aa".to_string(),
@@ -690,13 +611,13 @@ mod testes {
         };
 
         let saida = montar_o_veredito(&conferencia);
-        assert!(saida.contains("REPROVADA"));
-        assert!(saida.contains("NAO APARECE NO `arca list`"));
-        assert!(saida.contains("nvme0n1p3.ntfs-ptcl-img.zst.aa"));
-        assert!(saida.contains("B-10"), "o ARCA nao apaga a imagem ruim");
-        assert!(
-            !saida.contains("NAO conferiu que a"),
-            "o conselho de aprovada nao aparece numa reprovacao"
+        assert_eq!(
+            saida,
+            concat!(
+                "\n  Conferencia ..................... REPROVADA · 0 de 1 arquivos batem\n",
+                "\nNao bateram:\n",
+                "  nvme0n1p3.ntfs-ptcl-img.zst.aa · NAO BATE\n",
+            )
         );
     }
 
@@ -717,6 +638,36 @@ mod testes {
             bytes_lidos: 8,
             bytes_totais: 100,
         })
+    }
+
+    #[test]
+    fn o_motivo_de_uma_leitura_que_falhou_sai_so_na_lista_do_fim() {
+        // WPC-670: a resposta do `certutil` saia no andamento e de novo na
+        // lista, e e longa. Fica na lista.
+        const MOTIVO: &str = "CertUtil: -hashfile comando FALHOU: 0x80070002";
+        let conferido = crate::verificacao::Conferido {
+            arquivo: "disk".to_string(),
+            achado: crate::verificacao::Achado::NaoDeuParaResumir {
+                motivo: crate::resumo::RecusaDoResumo::FerramentaRecusou {
+                    codigo: -2147024894,
+                    saida: MOTIVO.to_string(),
+                },
+            },
+            bytes: 8,
+        };
+        let linha = montar_andamento(&Andamento {
+            numero: 1,
+            total: 1,
+            arquivo: "disk",
+            conferido: &conferido,
+            largura_do_nome: 4,
+            bytes_lidos: 8,
+            bytes_totais: 8,
+        });
+
+        assert!(linha.ends_with(" NAO DEU PARA LER\n"), "{linha}");
+        assert!(!linha.contains(MOTIVO), "{linha}");
+        assert!(conferido.achado.to_string().contains(MOTIVO));
     }
 
     /// Em que coluna o valor comeca, contada como o console a desenha.
@@ -761,11 +712,9 @@ mod testes {
         };
         let aviso = montar_o_aviso_da_espera(&plano);
 
-        assert!(aviso.contains("3 min 23 s"), "{aviso}");
-        assert!(aviso.contains("39,7 GB"), "{aviso}");
-        assert!(
-            aviso.contains("parada nao e travamento"),
-            "a tela fica tres minutos sem se mexer"
+        assert_eq!(
+            aviso,
+            "\nConferindo 0 arquivos · 39,7 GB · cerca de 3 min 23 s\n\n"
         );
     }
 
@@ -787,7 +736,7 @@ mod testes {
         assert!(saida.contains("ocs-chkimg"));
         assert!(saida.contains("ARCA_VERIFY=OK"));
         assert!(saida.contains("0000000000000000"));
-        assert!(saida.contains("de ensaio"));
+        assert!(saida.contains("selo de ensaio"));
         assert!(
             !saida.contains("savedisk") && !saida.contains("restoredisk"),
             "a receita da verificacao nao toca em disco"

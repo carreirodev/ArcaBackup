@@ -201,13 +201,10 @@ pub fn executar(
     // ─────────── 2. o plano inteiro na tela (PR-4, 1º tempo) ───────────
 
     let imagens = ler_as_imagens(contexto, &preparacao.disco)?;
-    print!(
-        "{}",
-        montar_o_plano(&preparacao, &pacote, &firmware_antes, &imagens)
-    );
+    print!("{}", montar_o_plano(&preparacao, &firmware_antes, &imagens));
 
     if contexto.dry_run {
-        print!("{}", montar_o_ensaio(&preparacao));
+        print!("{}", montar_o_ensaio());
         return Ok(());
     }
 
@@ -223,39 +220,32 @@ pub fn executar(
     // evidência sobre o disco. Por isso o ARCA relê antes de agir — ver
     // [`preparacao::e_o_mesmo_disco`] para a medição que motiva isto.
     if !perguntar_se_pode(contexto)? {
-        println!("Nada foi tocado.\n");
+        println!("Nada foi apagado.\n");
         return Ok(());
     }
 
-    let relido = contexto
+    // A releitura não ganha linha na tela desde a WPC-670 (08/12/2026): quando
+    // ela passa, não há nada que a pessoa precise saber; quando não passa, a
+    // recusa diz.
+    let o_mesmo = contexto
         .particionador
         .descrever(indice)?
-        .filter(|relido| preparacao::e_o_mesmo_disco(&preparacao.disco, relido));
+        .is_some_and(|relido| preparacao::e_o_mesmo_disco(&preparacao.disco, &relido));
 
-    let Some(relido) = relido else {
+    if !o_mesmo {
         return Err(Erro::DiscoMudouEntreOPlanoEOSim {
             indice,
             modelo: preparacao.disco.modelo.clone(),
         });
-    };
-
-    print!(
-        "{}",
-        linha(
-            "Conferido antes de escrever",
-            &format!(
-                "ok · o disco {indice} continua sendo `{}` de {}",
-                relido.modelo,
-                tamanho(relido.tamanho_bytes)
-            ),
-        )
-    );
+    }
 
     // ─────────── 4. a confirmação digitada (S-2) ───────────
 
+    // O texto a digitar vai na própria pergunta (WPC-670): ele já estava no
+    // plano, e repeti-lo aqui não o torna mais barato de digitar, só de achar.
     confirmacao::pedir_texto(
         contexto,
-        "Digite o modelo do disco para confirmar",
+        &montar_a_confirmacao(&preparacao.disco.modelo),
         &preparacao.disco.modelo,
     )?;
 
@@ -290,10 +280,6 @@ pub fn executar(
             saida: extracao.resumo(3),
         });
     }
-    print!(
-        "{}",
-        linha("Extraindo", &format!("ok · {}", raiz_do_boot.display()))
-    );
 
     // ─────────── 9. o `grub.cfg` do pacote NÃO está inerte ───────────
 
@@ -306,17 +292,13 @@ pub fn executar(
             .arquivos
             .escrever_atomico(&caminho_do_grub, &desarmado.texto)?;
     }
-    print!(
-        "{}",
-        linha(
-            "Estado inerte",
-            &if desarmado.default_devolvido {
-                "ok · o `set default` do pacote era \"0\", e voltou para `live-default`".to_string()
-            } else {
-                "ok · o pacote ja veio inerte".to_string()
-            },
-        )
-    );
+
+    // Uma linha só para a cópia, a conferência, a extração e o estado inerte
+    // (WPC-670, 08/12/2026): eram quatro, com o SHA256 abreviado, os caminhos
+    // e o `set default`, e nenhuma pedia nada a quem lê. O `ok` vem depois do
+    // `grub.cfg` inerte, porque antes dele o Clonezilla instalado ainda não é
+    // o que o ARCA entrega.
+    print!("{}", linha("Instalando o Clonezilla", "ok"));
 
     // ─────────── 10. o ARCA e a cópia do pacote (§4.1, PR-3) ───────────
 
@@ -335,10 +317,7 @@ pub fn executar(
         .registro
         .info(montar_o_fim_no_registro(indice, &feitas, &entrada));
 
-    print!(
-        "{}",
-        montar_o_fim(&feitas, entrada.ordem_sem_alvo.as_deref())
-    );
+    print!("{}", montar_o_fim(entrada.ordem_sem_alvo.is_some()));
     Ok(())
 }
 
@@ -438,6 +417,10 @@ fn escolher_o_disco(contexto: &Contexto, discos: &[DiscoParaPreparar]) -> Result
 /// `[1]` passa a ser o `disco 2` e quem aprendeu a ler o número da esquerda
 /// como índice erra.
 ///
+/// Até 08/12/2026 uma nota de rodapé de três linhas explicava isso, e dizia
+/// que escolher ainda não apaga. Saiu na WPC-670: os colchetes já dizem o que
+/// se digita, e a pergunta seguinte é sobre o plano, e não sobre apagar.
+///
 /// # Os recusados aparecem, e a decisão é do `arca restore`
 ///
 /// [`crate::comandos::restore::montar_a_lista`] enfrentou esta escolha e a
@@ -451,7 +434,7 @@ fn escolher_o_disco(contexto: &Contexto, discos: &[DiscoParaPreparar]) -> Result
 /// doutrina: um número ao lado de um item não escolhível ocuparia um índice, e
 /// aí os números passariam a depender de coisas que não se pode digitar.
 pub fn montar_o_menu(oferta: &preparacao::Oferta) -> String {
-    let mut saida = String::from("\nDiscos desta maquina:\n\n");
+    let mut saida = String::from("\nDiscos deste computador:\n\n");
 
     // O preenchimento é contado a mão: `{:<n$}` conta bytes, e um modelo com
     // acento sairia desalinhado.
@@ -477,7 +460,7 @@ pub fn montar_o_menu(oferta: &preparacao::Oferta) -> String {
     }
 
     if !oferta.recusados.is_empty() {
-        saida.push_str("\n  Sem numero, e o `arca prepare` nao prepara:\n");
+        saida.push_str("\n  Nao podem ser preparados:\n");
         for (disco, porque) in &oferta.recusados {
             saida.push_str(&format!(
                 "       disco {:<2}  {}{}{}\n",
@@ -490,19 +473,11 @@ pub fn montar_o_menu(oferta: &preparacao::Oferta) -> String {
         }
     }
 
-    if !oferta.candidatos.is_empty() {
-        saida.push_str(
-            "\n  O numero entre colchetes e o que se digita; o `disco N` e o indice do\n\
-             \x20 Windows, que e o que o `--dispositivo` recebe. Escolher um numero so\n\
-             \x20 mostra o plano — nada e apagado antes da confirmacao digitada.\n",
-        );
-    }
-
     saida
 }
 
-/// A linha que descreve um disco na lista: tamanho, barramento, tabela e o que
-/// mora nele hoje.
+/// A linha que descreve um disco na lista: tamanho, barramento e o que mora
+/// nele hoje.
 ///
 /// O `ja e um dispositivo ARCA` no fim não é enfeite. Preparar por cima de um
 /// dispositivo apaga **as imagens dele**, e a tela do plano já diz isso — mas
@@ -512,6 +487,10 @@ pub fn montar_o_menu(oferta: &preparacao::Oferta) -> String {
 /// A marca sozinha não resolvia isso: os dois SSDs iguais saíam na mesma
 /// linha. Desde C-16 (27/09/2026), quando o `ARCABOOT` tem nome, ele vai
 /// entre parênteses no fim — o mesmo rótulo que o Explorer mostra.
+///
+/// O estilo de partição (`GPT`, `MBR`, `RAW`) saiu da linha na WPC-670
+/// (08/12/2026): ninguém escolhe um disco por ele, e o `RAW` só repetia o "sem
+/// particao nenhuma" que vem ao lado.
 fn descrever_o_disco(disco: &DiscoParaPreparar) -> String {
     let marca = if !e_um_dispositivo_arca(disco) {
         String::new()
@@ -522,16 +501,15 @@ fn descrever_o_disco(disco: &DiscoParaPreparar) -> String {
             .filter_map(|particao| particao.rotulo.as_deref())
             .find_map(dispositivo::nome_do_boot);
         match nome {
-            Some(nome) => format!(" · JA E UM DISPOSITIVO ARCA ({nome})"),
-            None => " · JA E UM DISPOSITIVO ARCA".to_string(),
+            Some(nome) => format!(" · ja e um dispositivo ARCA ({nome})"),
+            None => " · ja e um dispositivo ARCA".to_string(),
         }
     };
 
     format!(
-        "{} · {} · {} · {}{marca}",
+        "{} · {} · {}{marca}",
         tamanho(disco.tamanho_bytes),
         disco.barramento,
-        disco.estilo_de_particao,
         resumir_o_conteudo(disco),
     )
 }
@@ -709,15 +687,8 @@ fn obter_o_pacote_no_pre_voo(
         // guardado, e a cópia manual acontece uma vez por PC (WPC-220). O
         // preparo continua saindo do arquivo do `--iso`, e uma cópia que não
         // se faz é aviso, e não recusa: este preparo nunca dependeu dela.
-        let resumo = conferir_o_pacote_local(contexto, caminho)?;
-        tela(&linha(
-            "Pacote conferido",
-            &format!(
-                "ok · {} · {} · nada tocado ainda (PR-2)",
-                resumo.abreviado(),
-                caminho.display()
-            ),
-        ));
+        conferir_o_pacote_local(contexto, caminho)?;
+        tela(&montar_o_pacote_conferido());
         guardar_o_iso(contexto, caminho, tela);
         return Ok(PacoteDoPreVoo::DoIso(caminho.to_path_buf()));
     }
@@ -728,12 +699,12 @@ fn obter_o_pacote_no_pre_voo(
     let o_guardado_nao_bateu = match contexto.arquivos.o_que_ha(&guardado)? {
         OQueHa::Nada => false,
         OQueHa::Arquivo => match conferir_o_pacote(contexto, &guardado) {
-            Ok(resumo) => {
+            Ok(_) => {
                 contexto.registro.info(format!(
                     "pacote guardado usado sem rede · {}",
                     guardado.display()
                 ));
-                tela(&montar_o_pacote_guardado(&resumo, &guardado));
+                tela(&montar_o_pacote_conferido());
                 return Ok(PacoteDoPreVoo::Guardado(guardado));
             }
             // Só a divergência vira download: "não consegui medir" continua
@@ -756,32 +727,26 @@ fn obter_o_pacote_no_pre_voo(
     // O ensaio não baixa: ele diz o que o preparo de verdade faria. Nada é
     // escrito na pasta, nem o `.parcial`.
     if contexto.dry_run {
-        tela(&if o_guardado_nao_bateu {
-            linha(
-                "Pacote guardado",
-                "nao bate com o SHA256 deste ARCA · o preparo de verdade baixa de novo, do zero; o ensaio nao baixa",
-            )
-        } else {
-            linha(
-                "Pacote",
-                &format!(
-                    "nao esta neste PC · o preparo de verdade baixa {} antes de qualquer pergunta; o ensaio nao baixa",
+        tela(&linha(
+            ROTULO_DO_PACOTE,
+            &if o_guardado_nao_bateu {
+                "corrompido · o preparo baixa de novo".to_string()
+            } else {
+                format!(
+                    "nao baixado · o preparo baixa {}",
                     tamanho(pacote::TAMANHO_BYTES)
-                ),
-            )
-        });
+                )
+            },
+        ));
         return Ok(PacoteDoPreVoo::PorBaixar);
     }
 
     if o_guardado_nao_bateu {
-        tela(&linha(
-            "Pacote guardado",
-            "nao bate com o SHA256 deste ARCA · baixando de novo, do zero",
-        ));
+        tela(&linha(ROTULO_DO_PACOTE, "corrompido · baixando de novo"));
     }
 
-    let resumo = baixar_o_pacote_guardado(contexto, pasta, o_guardado_nao_bateu, tela)?;
-    tela(&montar_o_pacote_guardado(&resumo, &guardado));
+    baixar_o_pacote_guardado(contexto, pasta, o_guardado_nao_bateu, tela)?;
+    tela(&montar_o_pacote_conferido());
     Ok(PacoteDoPreVoo::Guardado(guardado))
 }
 
@@ -915,10 +880,15 @@ enum Tentativa {
 /// Uma fonte, numa volta: a linha `Fonte`, a linha viva enquanto ela corre, e
 /// o que ela respondeu.
 ///
-/// A versão, o rótulo e a retomada ficam na linha `Fonte`, e não na que se
-/// reescreve: com eles dentro, como a linha foi mostrada ao usuário em
-/// 23/10/2026, ela passaria de 120 colunas, e uma linha que quebra não se
-/// reescreve no lugar (Unresolved 2 da WPC-220).
+/// O rótulo e a retomada ficam na linha `Fonte`, e não na que se reescreve:
+/// com eles dentro, como a linha foi mostrada ao usuário em 23/10/2026, ela
+/// passaria de 120 colunas, e uma linha que quebra não se reescreve no lugar
+/// (Unresolved 2 da WPC-220).
+///
+/// Desde a WPC-670 (08/12/2026) a linha `Fonte` não diz a versão, a volta nem
+/// quanto já veio: a versão não muda de uma fonte para outra, a volta é
+/// mecânica interna, e quanto já veio a linha viva mostra logo abaixo. Com o
+/// tamanho, a linha passava de 80 colunas.
 fn tentar_a_fonte(
     contexto: &Contexto,
     pasta: &Path,
@@ -938,12 +908,9 @@ fn tentar_a_fonte(
     }
 
     let antes = *ja_veio;
-    let mut valor = format!("{} · {}", pacote::VERSAO, fonte.rotulo);
-    if volta == Volta::Segunda {
-        valor.push_str(" · segunda volta");
-    }
+    let mut valor = fonte.rotulo.to_string();
     if antes > 0 {
-        valor.push_str(&format!(" · retomando de {}", tamanho(antes)));
+        valor.push_str(" · retomando");
     }
     tela(&linha("Fonte", &valor));
 
@@ -953,17 +920,19 @@ fn tentar_a_fonte(
 
     // Quem julga a fonte lenta é código puro, sobre as amostras do
     // adaptador; o adaptador só encerra o `curl` (ADR-0029). A tela e o
-    // julgamento saem da mesma `medicao`, e por isso a linha que diz que a
-    // fonte saiu diz o que a linha viva dizia: os números, ou, se ela já
-    // dizia `parada`, há quanto tempo a fonte parou (`Lentidao::Parada`,
-    // decidido pelo usuário em 23/10/2026, na revisão do PR 1).
+    // julgamento saem da mesma `medicao`, e por isso o `arca.log` diz o que a
+    // linha viva dizia: os números, ou, se ela já dizia `parada`, há quanto
+    // tempo a fonte parou (`Lentidao::Parada`, decidido pelo usuário em
+    // 23/10/2026, na revisão do PR 1). Na tela, desde a WPC-670, a linha
+    // `Fonte abandonada` diz só `lenta`: os números são os da linha viva, que
+    // fica logo acima.
     let mut lentidao = None;
     let transferencia =
         contexto
             .sistema
             .baixar(fonte.url, &parcial, pacote::LIMITES, &mut |amostra| {
                 // Decidido, nada muda: uma amostra depois da decisão mudaria
-                // os números que a linha `Fonte abandonada` vai dizer.
+                // os números que o `arca.log` vai dizer.
                 if lentidao.is_some() {
                     return ControlFlow::Break(());
                 }
@@ -1021,7 +990,7 @@ fn tentar_a_fonte(
 
     tela(&linha(
         "Fonte abandonada",
-        &format!("{} · {resposta}", fonte.rotulo),
+        &format!("{} · {}", fonte.rotulo, resposta.na_tela()),
     ));
     Ok(Tentativa::Abandonada(resposta))
 }
@@ -1137,26 +1106,24 @@ fn guardar_o_iso(contexto: &Contexto, iso: &Path, tela: &mut dyn FnMut(&str)) {
     let guardado = pacote::guardado_em(pasta);
     let parcial = pacote::parcial_em(pasta);
 
-    let o_guardado_nao_batia = match contexto.arquivos.o_que_ha(&guardado) {
+    // Nada guardado, ou um guardado que não bate: os dois seguem para a cópia.
+    match contexto.arquivos.o_que_ha(&guardado) {
         Err(erro) => return nao_deu_para_medir(tela, &erro),
         Ok(OQueHa::Pasta) => {
             return nao_guardou(contexto, tela, format!("`{}` e uma pasta", pacote::ARQUIVO));
         }
-        Ok(OQueHa::Nada) => false,
+        Ok(OQueHa::Nada) => {}
         Ok(OQueHa::Arquivo) => match conferir_o_pacote(contexto, &guardado) {
             // O guardado que bate não é reescrito, e a tela é a de antes.
             Ok(_) => return,
-            Err(Erro::PacoteRecusado(pacote::RecusaDoPacote::ResumoDivergente { .. })) => true,
+            Err(Erro::PacoteRecusado(pacote::RecusaDoPacote::ResumoDivergente { .. })) => {}
             Err(erro) => return nao_deu_para_medir(tela, &erro),
         },
-    };
+    }
 
-    // O ensaio diz o que o preparo de verdade faria, e não escreve nada.
+    // O ensaio não escreve nada, e não diz que deixou de escrever: a cópia é
+    // conveniência do próximo preparo, e não muda nada no plano que se ensaia.
     if contexto.dry_run {
-        tela(&linha(
-            "Pacote guardado",
-            "o preparo de verdade copia o --iso para este PC; o ensaio nao escreve",
-        ));
         return;
     }
 
@@ -1189,46 +1156,38 @@ fn guardar_o_iso(contexto: &Contexto, iso: &Path, tela: &mut dyn FnMut(&str)) {
             contexto
                 .registro
                 .aviso("a copia do --iso nao bateu com o SHA256 · este preparo segue do --iso");
-            tela(&linha(
-                "Pacote guardado",
-                "a copia nao bateu com o SHA256 · este preparo segue do --iso",
-            ));
+            tela(&linha(ROTULO_DA_COPIA, "nao deu (a copia veio corrompida)"));
             return;
         }
         Err(erro) => return nao_guardou(contexto, tela, motivo_da_medida(&erro)),
     }
 
+    // A cópia que deu certo não ganha linha (WPC-670, 08/12/2026): ela não
+    // muda nada neste preparo, e o próximo diz `ok` do mesmo jeito.
     contexto.registro.info(format!(
         "pacote guardado copiado do --iso · {} · {}",
         iso.display(),
         guardado.display()
     ));
-    tela(&linha(
-        "Pacote guardado",
-        &if o_guardado_nao_batia {
-            "nao batia com o SHA256 deste ARCA · substituido pela copia do --iso".to_string()
-        } else {
-            format!(
-                "copiado do --iso para {} · o proximo preparo nao baixa (PR-2)",
-                guardado.display()
-            )
-        },
-    ));
 }
+
+/// O rótulo da linha da cópia do `--iso` que não se fez.
+const ROTULO_DA_COPIA: &str = "Copia neste PC";
 
 /// A linha do guardado que não se deixou medir, e que fica como está.
 fn nao_deu_para_medir(tela: &mut dyn FnMut(&str), erro: &Erro) {
     tela(&linha(
-        "Pacote guardado",
-        &format!(
-            "nao deu para medir o que ja esta guardado ({}) · deixado como esta",
-            motivo_da_medida(erro)
-        ),
+        ROTULO_DA_COPIA,
+        &format!("nao deu ({})", motivo_da_medida(erro)),
     ));
 }
 
 /// A linha da cópia que não se fez, e o aviso no `arca.log` — que o ensaio
 /// não escreve, porque ele só diz o que o preparo de verdade faria.
+///
+/// A tela não diz que o preparo segue do `--iso` nem onde fica a pasta
+/// (WPC-670, 08/12/2026): as linhas seguintes mostram o preparo seguindo, e a
+/// pasta está no `arca.log`.
 fn nao_guardou(contexto: &Contexto, tela: &mut dyn FnMut(&str), motivo: String) {
     let pasta = contexto.registro.pasta();
     if !contexto.dry_run {
@@ -1237,13 +1196,7 @@ fn nao_guardou(contexto: &Contexto, tela: &mut dyn FnMut(&str), motivo: String) 
             pasta.display()
         ));
     }
-    tela(&linha(
-        "Pacote guardado",
-        &format!(
-            "nao deu para guardar em {} ({motivo}) · este preparo segue do --iso",
-            pasta.display()
-        ),
-    ));
+    tela(&linha(ROTULO_DA_COPIA, &format!("nao deu ({motivo})")));
 }
 
 /// O motivo de uma medida que não se fez: o que o `certutil` respondeu, sem a
@@ -1261,16 +1214,18 @@ fn motivo_da_medida(erro: &Erro) -> String {
     }
 }
 
-/// A linha do pacote guardado que passou na conferência (PR-7).
-pub fn montar_o_pacote_guardado(resumo: &crate::resumo::Resumo, guardado: &Path) -> String {
-    linha(
-        "Pacote conferido",
-        &format!(
-            "ok · {} · guardado neste PC em {} · nada tocado ainda (PR-7)",
-            resumo.abreviado(),
-            guardado.display()
-        ),
-    )
+/// O rótulo das linhas do pacote no pré-voo.
+const ROTULO_DO_PACOTE: &str = "Pacote do Clonezilla";
+
+/// A linha do pacote que passou na conferência do pré-voo, venha ele do
+/// `--iso` ou do PC (PR-2, PR-7).
+///
+/// Até 08/12/2026 ela trazia o SHA256 abreviado, o caminho do arquivo e um
+/// "nada tocado ainda" com o ID da regra; saíram na WPC-670. O resumo
+/// abreviado não decide nada para quem lê, o caminho passava de 80 colunas, e
+/// que nada foi tocado a pergunta antes do ponto sem volta já mostra.
+pub fn montar_o_pacote_conferido() -> String {
+    linha(ROTULO_DO_PACOTE, "ok")
 }
 
 /// Confere o pacote de novo e guarda a cópia de PR-3 — os passos 6 e 7.
@@ -1291,28 +1246,15 @@ fn obter_o_pacote(contexto: &Contexto, local: &Path, raiz_do_vault: &Path) -> Re
     // que separa as duas é uma pessoa lendo o plano e digitando o modelo do
     // disco. É o mesmo intervalo que o terceiro tempo de PR-4 cobre relendo o
     // disco.
-    let resumo = conferir_o_pacote(contexto, local)?;
-
-    print!(
-        "{}",
-        linha(
-            "SHA256 conferido",
-            &format!("ok · {} · de {}", resumo.abreviado(), local.display()),
-        )
-    );
+    conferir_o_pacote(contexto, local)?;
 
     // PR-3: a cópia no `ARCAVAULT`, para que o dispositivo se reconstrua
     // sozinho. O pacote mora fora dele — no `--iso` ou no PC —, e o passo 5
-    // acabou de apagar o que havia lá.
+    // acabou de apagar o que havia lá. Nenhum dos dois passos tem linha
+    // própria desde a WPC-670: os dois somem dentro do `Instalando o
+    // Clonezilla`.
     let copia = raiz_do_vault.join(pacote::ARQUIVO);
     contexto.arquivos.copiar(local, &copia)?;
-    print!(
-        "{}",
-        linha(
-            "Copia do pacote em ARCAVAULT",
-            &format!("ok · {} (PR-3)", copia.display()),
-        )
-    );
 
     Ok(local.to_path_buf())
 }
@@ -1364,13 +1306,7 @@ fn instalar_o_arca(contexto: &Contexto, raiz_do_boot: &Path) -> Resultado<()> {
     let destino = pasta.join(eu.file_name().unwrap_or("arca.exe".as_ref()));
     contexto.arquivos.copiar(&eu, &destino)?;
 
-    print!(
-        "{}",
-        linha(
-            "Instalando o ARCA em ARCABOOT",
-            &format!("ok · {} (§4.1)", destino.display()),
-        )
-    );
+    print!("{}", linha("Instalando o ARCA", "ok"));
     Ok(())
 }
 
@@ -1381,14 +1317,30 @@ fn instalar_o_arca(contexto: &Contexto, raiz_do_boot: &Path) -> Resultado<()> {
 /// **Quem vai perder dados tem de poder reconhecê-los na tela.** Por isso as
 /// partições existentes saem com rótulo, sistema de arquivos e tamanho — e não
 /// só "2 partições": ninguém reconhece um disco por uma contagem.
+///
+/// # O que saiu na WPC-670, e por quê
+///
+/// Até 08/12/2026 o plano também tinha as linhas `Tipo de midia`, `Sistema`
+/// (`IsSystem`/`IsBoot`) e `Tabela de particao hoje`, e um bloco `E O QUE MAIS
+/// VAI ACONTECER` com a versão do Clonezilla, a cópia do pacote no
+/// `ARCAVAULT`, o `arca.exe` no `ARCABOOT` e o `grub.cfg` inerte, cada um com
+/// o ID da regra. Nenhuma dessas linhas pedia uma decisão a quem lê: as três
+/// primeiras eram o ARCA mostrando que conferiu, e quem confere é
+/// [`preparacao::julgar`], que recusa antes de o plano existir; o bloco era o
+/// funcionamento interno. Ficou o que a pessoa decide: o disco, o que vai ser
+/// apagado, o que fica no lugar e a mudança no firmware deste computador.
+///
+/// **O firmware fica no plano**, e não como surpresa depois da confirmação:
+/// criar ou reapontar a entrada de boot mexe na NVRAM, que é onde um erro
+/// deixa alguém sem bootar, e o plano diz qual dos dois vai acontecer porque o
+/// firmware já foi lido (PR-6).
 pub fn montar_o_plano(
     preparacao: &Preparacao,
-    pacote_do_pre_voo: &PacoteDoPreVoo,
     firmware_antes: &firmware::Leitura,
     imagens: &AsImagens,
 ) -> String {
     let disco = &preparacao.disco;
-    let mut saida = String::new();
+    let mut saida = String::from("\n");
 
     saida.push_str(&linha(
         &format!("Disco {}", disco.indice),
@@ -1399,36 +1351,10 @@ pub fn montar_o_plano(
             tamanho(disco.tamanho_bytes)
         ),
     ));
-    saida.push_str(&linha(
-        "Tipo de midia",
-        &format!("{} · nao e disco fixo (PR-5)", rotulo_da_midia(disco)),
-    ));
 
-    // **Diz o que foi lido, e não só que passou.** Um `nao e o disco do
-    // Windows` sozinho é o ARCA afirmando; com os três valores ao lado, quem
-    // lê pode conferir a afirmação em vez de acreditar nela. É a mesma razão
-    // pela qual a tela do §6.1 imprime os dois discos em setores em vez do
-    // veredito de R-7 resumido.
-    saida.push_str(&linha(
-        "Sistema",
-        &format!(
-            "IsSystem {} · IsBoot {} · nao carrega o {}",
-            disco.e_do_sistema,
-            disco.e_de_boot,
-            match letra_do_sistema() {
-                Some(letra) => format!("{letra}:"),
-                None => "volume do Windows".to_string(),
-            }
-        ),
-    ));
-    saida.push_str(&linha(
-        "Tabela de particao hoje",
-        &format!("{} · vai ser reescrita como GPT", disco.estilo_de_particao),
-    ));
-
-    saida.push_str("\nO QUE EXISTE NESTE DISCO HOJE, e vai ser APAGADO:\n");
+    saida.push_str("\nEste disco vai ser APAGADO. Hoje ele tem:\n");
     if disco.particoes.is_empty() {
-        saida.push_str("  (nenhuma particao — o disco esta em branco)\n");
+        saida.push_str("  nenhuma particao (o disco esta em branco)\n");
     } else {
         for particao in &disco.particoes {
             saida.push_str(&format!(
@@ -1451,99 +1377,36 @@ pub fn montar_o_plano(
     // **O caso que a execução real trouxe à tona.** Preparar por cima de um
     // dispositivo ARCA que já existe apaga **as imagens dele** — e os rótulos
     // na lista acima dizem isso a quem sabe lê-los, o que não é a mesma coisa
-    // que dizer.
-    //
-    // Este é exatamente o tipo de coisa que PR-4 existe para nomear: quem vai
-    // perder dados tem de poder reconhecê-los. Um `ARCAVAULT` de 445 GB na
-    // linha de cima é reconhecível para o ARCA e não para quem está com dois
-    // SSDs iguais na mesa.
+    // que dizer. Um `ARCAVAULT` de 445 GB é reconhecível para o ARCA, e não
+    // para quem está com dois SSDs iguais na mesa.
     if e_um_dispositivo_arca(disco) {
-        saida.push_str(
-            "\n  ESTE DISCO JA E UM DISPOSITIVO ARCA. Os rotulos acima sao os dele, e o\n\
-             \x20 que esta no ARCAVAULT sao AS IMAGENS — todas. Preparar por cima apaga\n\
-             \x20 cada uma, e o ARCA nunca apaga imagem em nenhum outro caminho (B-10).\n\
-             \x20 Se o que voce quer e reinstalar o Clonezilla sem perder as imagens,\n\
-             \x20 este comando NAO faz isso: ele comeca reescrevendo a tabela de particao.\n",
-        );
         saida.push_str(&montar_as_imagens(imagens));
     }
 
-    saida.push_str("\nO QUE VAI FICAR NO LUGAR:\n");
+    // Sem a coluna `GPT` e sem parágrafo sobre o esquema: o porquê dele é
+    // registro de projeto, e mora no
+    // [ADR-0025](../../docs/adr/0025-o-arca-particiona-em-gpt.md).
+    saida.push_str("\nDepois ele vai ter:\n");
     saida.push_str(&format!(
-        "  GPT  1  NTFS  {:>9}  {ARCAVAULT}   as imagens moram aqui\n",
+        "  1  NTFS   {:>9}  {ARCAVAULT}   as imagens\n",
         tamanho(preparacao.plano.vault_bytes)
     ));
     saida.push_str(&format!(
-        "       2  FAT32 {:>9}  {ARCABOOT}    o Clonezilla e o ARCA moram aqui\n",
-        tamanho(preparacao.plano.boot_bytes)
+        "  2  FAT32  {:>9}  {ARCABOOT}    o Clonezilla {} e o ARCA\n",
+        tamanho(preparacao.plano.boot_bytes),
+        pacote::VERSAO
     ));
 
-    // **Não há parágrafo explicando o esquema aqui, e a ausência é decisão.**
-    //
-    // Até o ADR-0025 havia um, e ele existia por uma razão que o próprio
-    // ADR-0014 escreveu: *"quem lê `MBR` num dispositivo novo em 2026 vai achar
-    // que e engano"*. Era texto para desfazer uma estranheza — e a estranheza
-    // era do MBR.
-    //
-    // Com GPT ela some. Ninguém para diante de `GPT` numa tela de 2026 achando
-    // que houve erro, e o que sobrava do parágrafo era a data de uma medição, o
-    // número de um ADR e a menção a uma partição que o comando remove sozinho.
-    // Nada disso é o que quem está prestes a apagar um disco precisa ler: essa
-    // pessoa quer saber **o que vai acontecer com o disco dela**, e as duas
-    // linhas acima já dizem.
-    //
-    // O porquê do esquema é registro de projeto, e o lugar dele é o
-    // [ADR-0025](../../docs/adr/0025-o-arca-particiona-em-gpt.md).
-    saida.push_str("\nE O QUE MAIS VAI ACONTECER:\n");
-
-    // O plano não promete download: desde PR-7 o pacote já está no PC quando
-    // ele é impresso. Só o ensaio sem pacote guardado chega aqui sem ele, e aí
-    // a linha diz o que o preparo de verdade faria, e quando.
-    saida.push_str(&format!(
-        "  Clonezilla {} · {}\n",
-        pacote::VERSAO,
-        match pacote_do_pre_voo {
-            PacoteDoPreVoo::DoIso(caminho) => format!("do arquivo local {} (PR-2)", caminho.display()),
-            PacoteDoPreVoo::Guardado(_) => "do pacote guardado neste PC, conferido contra o valor\n     compilado neste ARCA (PR-1)".to_string(),
-            PacoteDoPreVoo::PorBaixar => format!(
-                "o preparo de verdade o baixa antes do menu ({}) e o guarda\n     neste PC, com o SHA256 conferido contra o valor compilado neste ARCA (PR-1)",
-                tamanho(pacote::TAMANHO_BYTES)
-            ),
-        }
-    ));
-    saida.push_str(
-        "  Uma copia do pacote fica no ARCAVAULT, para o dispositivo se reconstruir\n     sozinho (PR-3)\n",
-    );
-
-    // **O firmware entra no plano**, e não como surpresa depois da
-    // confirmação. Criar entrada de boot mexe na NVRAM da máquina, que é o
-    // lugar onde um erro deixa alguém sem bootar — e quem lê um plano antes de
-    // apagar um disco tem o direito de saber que o plano não para no disco.
-    //
-    // E o plano diz **qual** dos dois vai acontecer — criar ou reusar —,
-    // porque o firmware ja foi lido (PR-6). Um plano que dissesse "criada"
-    // sobre uma entrada que existe seria a tela afirmando o que o comando nao
-    // vai fazer.
-    match firmware_antes.entrada_do_arca() {
-        Some(achada) => saida.push_str(&format!(
-            "  A entrada de boot `{}` que ja existe no firmware ({}) e REAPONTADA\n     \
-             para o ARCABOOT deste disco — o ARCA mantem uma entrada, e nao uma por\n     \
-             dispositivo (C-4) —, e fica **fora da ordem permanente**, para que\n     \
-             ligar a maquina continue subindo o Windows (C-5)\n",
-            achada.descricao, achada.entrada.identificador
-        )),
-        None => saida.push_str(&format!(
-            "  Uma entrada de boot chamada `{}` e criada no firmware, apontando para o\n     \
-             ARCABOOT — e **tirada da ordem permanente** logo em seguida, para que\n     \
-             ligar a maquina continue subindo o Windows (C-5)\n",
+    saida.push_str(&match firmware_antes.entrada_do_arca() {
+        Some(achada) => format!(
+            "\nA entrada de boot `{}` deste computador passa a apontar para este disco.\n",
+            achada.descricao
+        ),
+        None => format!(
+            "\nEste computador ganha uma entrada de boot `{}`.\n",
             firmware::ARCA
-        )),
-    }
-    saida.push_str(
-        "  O proprio `arca.exe` e instalado no ARCABOOT, porque o que julga uma\n     \
-         restauracao nao pode morar no disco que ela substitui (§4.1)\n\n  \
-         O `grub.cfg` fica INERTE: nada roda sozinho ate um `arca backup` (§4.4)\n",
-    );
+        ),
+    });
 
     saida
 }
@@ -1621,22 +1484,29 @@ fn ler_as_imagens(contexto: &Contexto, disco: &DiscoParaPreparar) -> Resultado<A
     })
 }
 
-/// O fim do aviso: as imagens que vão ser apagadas, ou por que elas não
-/// aparecem — e nos dois casos a frase de que preparar apaga todas.
+/// O aviso do disco que já é um dispositivo ARCA: as imagens que vão ser
+/// apagadas, ou por que elas não aparecem.
+///
+/// Até 08/12/2026 eram cinco linhas antes da lista, com o B-10 e um "se o que
+/// voce quer e reinstalar o Clonezilla", que é um caso que não está
+/// acontecendo. Saíram na WPC-670: fica a frase de que preparar apaga todas as
+/// imagens, e a lista delas, agrupadas por computador, porque um dispositivo
+/// serve a vários (ADR-0030) e as de outro computador também vão.
 fn montar_as_imagens(imagens: &AsImagens) -> String {
+    const TODAS: &str =
+        "\n  Ja e um dispositivo ARCA. Preparar por cima apaga TODAS as imagens dele";
     match imagens {
-        AsImagens::NaoSeAplica => String::new(),
+        // Só chega aqui quem montou o plano sem ler as imagens de um disco
+        // que é dispositivo: o aviso vale do mesmo jeito, sem a lista.
+        AsImagens::NaoSeAplica => format!("{TODAS}.\n"),
         AsImagens::SemLetra => {
-            "\n  O ARCAVAULT dele nao tem letra, e o ARCA nao tem como listar as imagens\n\
-             \x20 que estao la. Preparar por cima apaga todas elas.\n"
-                .to_string()
+            format!("{TODAS}.\n  (Nao deu para lista-las: o {ARCAVAULT} esta sem letra.)\n")
         }
-        AsImagens::Ilegiveis(motivo) => format!(
-            "\n  Nao deu para listar as imagens dele ({motivo}).\n\
-             \x20 Preparar por cima apaga todas elas.\n"
-        ),
+        AsImagens::Ilegiveis(motivo) => {
+            format!("{TODAS}.\n  (Nao deu para lista-las: {motivo}.)\n")
+        }
         AsImagens::Lidas(grupos) if grupos.is_empty() => {
-            "\n  O ARCAVAULT dele nao tem imagem nenhuma hoje.\n".to_string()
+            "\n  Ja e um dispositivo ARCA, ainda sem imagem.\n".to_string()
         }
         AsImagens::Lidas(grupos) => {
             // A lista do `arca list`, sem descrição e sem o espaço livre:
@@ -1653,7 +1523,7 @@ fn montar_as_imagens(imagens: &AsImagens) -> String {
                     }
                 })
                 .collect();
-            format!("\n  AS IMAGENS QUE VAO SER APAGADAS, de todos os computadores:\n\n{recuada}")
+            format!("{TODAS}:\n\n{recuada}")
         }
     }
 }
@@ -1681,141 +1551,84 @@ fn e_um_dispositivo_arca(disco: &DiscoParaPreparar) -> bool {
 /// O que o `--dry-run` diz no lugar da confirmação.
 ///
 /// **Aqui o ensaio vale mais do que em qualquer outro comando**: é a única
-/// forma de ver o plano de partições sem executá-lo (PR-5, defesa 6).
-pub fn montar_o_ensaio(preparacao: &Preparacao) -> String {
-    format!(
-        "\nEnsaio (--dry-run): NADA foi tocado. O disco {} continua com o que tem.\n\
-         O mesmo comando sem `--dry-run` APAGA esse disco inteiro.\n",
-        preparacao.plano.indice_do_disco
-    )
+/// forma de ver o plano de partições sem executá-lo (PR-5, defesa 6). Uma
+/// linha basta (WPC-670, 08/12/2026): o plano logo acima já diz o que o
+/// comando de verdade apaga.
+pub fn montar_o_ensaio() -> String {
+    "\nEnsaio (--dry-run): nada foi apagado.\n".to_string()
 }
 
-/// O que a releitura do disco mostrou (PR-5, defesa 7).
+/// O que o particionamento deixou (PR-5, defesa 7).
+///
+/// Até 08/12/2026 eram três linhas, com o GUID do tipo de partição, a MSR, o
+/// sistema de arquivos de cada uma e a releitura com o ID da regra. Ficaram
+/// duas, e a segunda só com as letras: são o que a pessoa vê no Explorer. A
+/// releitura continua acontecendo antes desta tela, em
+/// [`preparacao::conferir_o_que_saiu`], e quando falha é recusa.
 pub fn montar_as_particoes(feitas: &ParticoesFeitas) -> String {
-    let mut saida = String::new();
+    let mut saida = linha("Particionando", "ok");
     saida.push_str(&linha(
-        "Particionando",
+        "Formatando",
         &format!(
-            "ok · GPT, 2 particoes de dados basicos ({}) · sem a MSR que o Windows cria",
-            feitas.vault.tipo_gpt
+            "ok · {ARCAVAULT} em {}: · {ARCABOOT} em {}:",
+            feitas.vault.letra, feitas.boot.letra
         ),
-    ));
-    saida.push_str(&linha(
-        "Formatando e rotulando",
-        &format!(
-            "ok · {ARCAVAULT} ({}) em {}: · {ARCABOOT} ({}) em {}:",
-            feitas.vault.sistema_de_arquivos,
-            feitas.vault.letra,
-            feitas.boot.sistema_de_arquivos,
-            feitas.boot.letra
-        ),
-    ));
-    saida.push_str(&linha(
-        "Conferido apos escrever",
-        "ok · relido do disco · nenhuma particao ativa, unidade 4096 (C-3)",
     ));
     saida
 }
 
-/// A linha da entrada de firmware, e a da ordem permanente.
+/// A linha da entrada de firmware.
+///
+/// # Por que não há aviso quando a entrada é reusada
+///
+/// WPC-670, 08/12/2026: a tela diz só o que aconteceu e o que fazer; o porquê
+/// mora aqui. Reusar é C-4 na letra — uma entrada, e não uma por dispositivo,
+/// para a máquina não ficar com duas formas de bootar no Clonezilla —, e a
+/// consequência é que ela deixa de apontar para o dispositivo anterior. Não é
+/// perda: o `arca backup` reescreve o `device` a cada armar e relê (C-6), e o
+/// dispositivo antigo volta a ser alcançável no instante em que alguém armar
+/// com ele conectado. Até esta data um parágrafo de seis linhas explicava
+/// isso; não havia nada a fazer com ele, e o `reusada` já diz o que houve.
+///
+/// A linha `Ordem de boot` também saiu: a entrada fora da ordem permanente é
+/// o estado de toda entrada que este comando deixa, e quando não fica, é
+/// recusa ([`crate::erro::Erro::EntradaContinuaNaOrdem`]).
 pub fn montar_a_entrada(entrada: &EntradaCriada) -> String {
-    let mut saida = String::new();
-
-    saida.push_str(&linha(
-        "Entrada de firmware",
-        &format!(
-            "{} · {} · {} · {}",
-            if entrada.ja_existia {
-                "reusada e reapontada"
-            } else {
-                "criada"
-            },
-            firmware::ARCA,
-            entrada.identificador,
-            entrada.alvo.como_bcdedit_escreve()
-        ),
-    ));
-
-    // **Reusar é C-4 na letra, e tem uma consequência que precisa ser dita.**
-    // C-4 manda migrar a entrada que existe em vez de criar outra, para a
-    // máquina não ficar com duas formas de bootar no Clonezilla. Aqui isso
-    // significa que a entrada **deixou de apontar** para o dispositivo
-    // anterior e passou a apontar para este.
-    //
-    // Não é perda: o `arca backup` reescreve o `device` a cada armar e relê
-    // (C-6), então o dispositivo antigo volta a ser alcançável no instante em
-    // que alguém armar com ele conectado. Mas quem tem dois na gaveta merece
-    // saber o que mudou — a alternativa seria descobrir isso por um F12.
-    if entrada.ja_existia {
-        saida.push_str(
-            "\n  A entrada de firmware ja existia e passou a apontar para ESTE dispositivo.\n\
-             \x20 O ARCA mantem UMA entrada, e nao uma por dispositivo (C-4): duas seriam\n\
-             \x20 duas formas de bootar no Clonezilla, uma delas sem ninguem olhando.\n\
-             \x20 Se voce voltar a usar outro dispositivo ARCA, o `arca backup` reaponta a\n\
-             \x20 entrada para ele ao armar, e confere que reapontou (C-6). Nao ha nada a\n\
-             \x20 fazer a mao.\n",
-        );
-    }
-
-    saida.push_str(&linha(
-        "Ordem de boot",
-        &if entrada.saiu_da_ordem {
-            "ok · a entrada saiu da ordem permanente · o boot unico nao precisa dela la (C-5)"
-                .to_string()
+    linha(
+        "Entrada de boot",
+        if entrada.ja_existia {
+            "reusada"
         } else {
-            "ok · a entrada ja estava fora da ordem permanente".to_string()
+            "criada"
         },
-    ));
-
-    saida
+    )
 }
 
 /// O fim, com o que fazer em seguida.
 ///
+/// O texto parte da versão curta que o usuário propôs na WPC-670 em
+/// 07/12/2026, e entrou em 08/12/2026 no lugar das dezenove linhas de antes: o `grub.cfg` inerte, as letras e os rótulos, o
+/// aviso de outro dispositivo conectado e a explicação do `arca sondar`.
+///
 /// # A promessa do boot é sobre o que ficou na ordem, e não sobre o que saiu
 ///
-/// A tela dizia *"ligar a maquina continua subindo o Windows"* a partir de um
-/// fato só — a entrada do ARCA saiu da ordem permanente —, sem olhar quem
-/// ficou nela. As entradas que o firmware acrescenta no POST não declaram alvo
-/// (C-14, P-28), e uma delas à frente do `{bootmgr}` faria dessa frase uma promessa
-/// que este repositório não pode mostrar tendo acontecido. Ver o
+/// As entradas que o firmware acrescenta no POST não declaram alvo (C-14,
+/// P-28), e uma delas à frente do `{bootmgr}` faria de "ligar continua subindo
+/// o Windows" uma promessa que este repositório não pode mostrar tendo
+/// acontecido. Ver o
 /// [ADR-0021](../../docs/adr/0021-uma-entrada-sem-alvo-na-ordem-nao-e-seguranca.md).
-pub fn montar_o_fim(feitas: &ParticoesFeitas, ordem_sem_alvo: Option<&str>) -> String {
-    let promessa = match ordem_sem_alvo {
-        None => concat!(
-            "\x20 A entrada de firmware existe e esta FORA da ordem permanente — ligar a\n",
-            "\x20 maquina continua subindo o Windows, com ou sem este dispositivo conectado.\n",
-        )
-        .to_string(),
-        Some(nome) => format!(
-            concat!(
-                "\x20 A entrada de firmware existe e esta FORA da ordem permanente. Mas a\n",
-                "\x20 ordem tem `{}`, que NAO DIZ para onde aponta — quem a\n",
-                "\x20 resolve e o firmware, no POST, pelo que estiver conectado —, e por\n",
-                "\x20 isso o ARCA nao afirma o que ligar a maquina vai subir. Remova o SSD\n",
-                "\x20 antes de religar se quiser certeza (P-28).\n",
-            ),
-            nome
-        ),
-    };
-
-    format!(
-        "\nDispositivo pronto.\n\n\
-         \x20 O `grub.cfg` esta INERTE: bootar neste dispositivo abre o menu do\n\
-         \x20 Clonezilla e espera alguem (§4.4). Nada roda sozinho ate um `arca backup`.\n\
-         {promessa}\n\
-         \x20 O {ARCAVAULT} esta em {}: e o {ARCABOOT} em {}:. As letras mudam de uma\n\
-         \x20 conexao para outra; os rotulos, nao — e e por rotulo que o ARCA acha o\n\
-         \x20 dispositivo (B-1, S-3).\n\n\
-         \x20 SE VOCE TEM OUTRO DISPOSITIVO ARCA CONECTADO, desconecte um dos dois: o\n\
-         \x20 ARCA opera um por vez, e com dois `arca backup` e `arca restore` recusam\n\
-         \x20 por rotulo repetido (C-10).\n\n\
-         \x20 ANTES DO PRIMEIRO BACKUP, RODE:  arca sondar\n\n\
-         \x20 Ele reinicia o computador, roda no Clonezilla e volta ao Windows — nao\n\
-         \x20 faz backup nem restauracao. Depois dele, `arca resultado`. Sem isso,\n\
-         \x20 `arca backup` recusa.\n",
-        feitas.vault.letra, feitas.boot.letra
-    )
+/// Por isso, quando há uma, a tela manda remover o SSD antes de religar; e
+/// quando não há, ela não promete nada, porque não há o que fazer.
+pub fn montar_o_fim(ha_entrada_sem_alvo_na_ordem: bool) -> String {
+    let mut saida = String::from("\nDispositivo pronto.\n");
+    if ha_entrada_sem_alvo_na_ordem {
+        saida.push_str("Ao religar, remova o SSD para ter certeza de que o Windows sobe.\n");
+    }
+    saida.push_str(
+        "\nProximo passo:  arca sondar\n  \
+         Reinicia, lista os discos e volta ao Windows. Depois: arca resultado\n",
+    );
+    saida
 }
 
 /// A linha do `arca.log` que diz que o dispositivo ficou pronto.
@@ -1848,13 +1661,9 @@ pub fn montar_o_fim_no_registro(
     )
 }
 
-fn rotulo_da_midia(disco: &DiscoParaPreparar) -> &'static str {
-    match disco.tipo_de_midia {
-        crate::portas::TipoDeMidia::DiscoExterno => "External hard disk media",
-        crate::portas::TipoDeMidia::Removivel => "Removable Media",
-        crate::portas::TipoDeMidia::DiscoFixo => "Fixed hard disk media",
-        crate::portas::TipoDeMidia::Desconhecido => "desconhecido",
-    }
+/// A pergunta da confirmação digitada (S-2), com o texto a digitar dentro.
+pub fn montar_a_confirmacao(modelo: &str) -> String {
+    format!("Para APAGAR o disco, digite `{modelo}`")
 }
 
 /// O segundo tempo de PR-4: *"Podemos continuar?"*
@@ -2314,13 +2123,9 @@ mod testes {
 
     // ─────────── o pacote guardado (PR-7) ───────────
 
-    /// A linha que o pré-voo escreve quando o pacote guardado passa.
-    fn linha_do_guardado(guardado: &Path) -> String {
-        format!(
-            "  Pacote conferido ................ ok · 6383d08d78a9 · guardado neste PC em {} · nada tocado ainda (PR-7)\n",
-            guardado.display()
-        )
-    }
+    /// A linha que o pré-voo escreve quando o pacote passa, venha ele do PC
+    /// ou do `--iso` (WPC-670).
+    const LINHA_DO_PACOTE: &str = "  Pacote do Clonezilla ............ ok\n";
 
     /// 120,0 MB, o que já tinha vindo nos testes de retomada.
     const CENTO_E_VINTE_MB: u64 = 125_829_120;
@@ -2438,7 +2243,7 @@ mod testes {
             PacoteDoPreVoo::Guardado(bancada.guardado())
         );
         assert!(bancada.sistema.baixados.borrow().is_empty(), "usou a rede");
-        assert_eq!(tela, linha_do_guardado(&bancada.guardado()));
+        assert_eq!(tela, LINHA_DO_PACOTE);
         assert!(
             bancada.registrado().contains(&format!(
                 "pacote guardado usado sem rede · {}",
@@ -2465,7 +2270,7 @@ mod testes {
         let (pacote, tela) = bancada.pre_voo(false, None);
 
         assert_eq!(pacote.unwrap(), PacoteDoPreVoo::Guardado(guardado.clone()));
-        let aviso = "  Pacote guardado ................. nao bate com o SHA256 deste ARCA · baixando de novo, do zero\n";
+        let aviso = "  Pacote do Clonezilla ............ corrompido · baixando de novo\n";
         let baixando = tela.find("  Baixando Clonezilla").expect("nao baixou");
         assert_eq!(tela.find(aviso), Some(0), "{tela}");
         assert!(aviso.len() <= baixando, "{tela}");
@@ -2528,14 +2333,15 @@ mod testes {
         let (pacote, escritas) = bancada.pre_voo_escrita_a_escrita(false, None);
 
         // O critério 2 da WPC-220. Até ela, a retomada ia dentro da linha
-        // viva, `3.3.3-15 · retomando de 120,0 MB · <rotulo>`; a versão, o
-        // rótulo e a retomada passaram para a linha `Fonte`, e a linha viva
-        // começa na barra, no ponto em que o `.parcial` está.
+        // viva, `3.3.3-15 · retomando de 120,0 MB · <rotulo>`; o rótulo e a
+        // retomada passaram para a linha `Fonte`, e a linha viva começa na
+        // barra, no ponto em que o `.parcial` está. Desde a WPC-670 a linha
+        // `Fonte` não repete a versão nem quanto já veio: a barra mostra.
         assert!(pacote.is_ok(), "{pacote:?}");
         assert_eq!(
             escritas[..2],
             [
-                "  Fonte ........................... 3.3.5-3 · free.nchc.org.tw (oldstable) · retomando de 120,0 MB\n",
+                "  Fonte ........................... free.nchc.org.tw (oldstable) · retomando\n",
                 "  Baixando Clonezilla ............. [████░░░░░░░░░░░░░░░░]  24% · 120,0 de 488,6 MB · medindo",
             ],
             "{escritas:?}"
@@ -2616,13 +2422,10 @@ mod testes {
         );
         assert_eq!(
             erro.to_string(),
-            "nao deu para baixar o Clonezilla 3.3.5-3 de nenhuma das 3 fontes:\n  \
-             free.nchc.org.tw (oldstable) — nao respondeu em 30 s\n  \
-             free.nchc.org.tw (stable) — parou de mandar por 60 s, com 120,0 MB de 488,6 MB\n  \
-             downloads.sourceforge.net — HTTP 404\n\
-             O que ja veio fica guardado, e a proxima tentativa continua de onde parou. Para nao depender do download do ARCA, baixe pelo navegador\n  \
+            "nao deu para baixar o Clonezilla. Confira a internet e rode de novo: o download continua de onde parou.\n\
+             Ou baixe pelo navegador\n  \
              https://downloads.sourceforge.net/project/clonezilla/clonezilla_live_stable/3.3.5-3/clonezilla-live-3.3.5-3-amd64.zip\n\
-             e passe o arquivo com --iso. Nada foi apagado (PR-7)"
+             e passe o arquivo com --iso. Nada foi apagado"
         );
         assert_eq!(
             *bancada.sistema.baixados.borrow(),
@@ -2718,7 +2521,7 @@ mod testes {
         let (_, tela) = bancada.pre_voo(false, None);
         assert!(
             tela.starts_with(
-                "  Fonte ........................... 3.3.5-3 · free.nchc.org.tw (oldstable)\n  \
+                "  Fonte ........................... free.nchc.org.tw (oldstable)\n  \
                  Baixando Clonezilla ............. [░░░░░░░░░░░░░░░░░░░░]   0% · 0,0 de 488,6 MB · medindo"
             ),
             "a execucao seguinte retomou a pagina: {tela}"
@@ -2788,7 +2591,7 @@ mod testes {
         assert_eq!(
             erro.to_string(),
             format!(
-                "nao deu para guardar o pacote em {} (curl: (23) Failed writing received data to disk/application). Nada foi apagado (PR-7)",
+                "nao deu para guardar o pacote em {} (curl: (23) Failed writing received data to disk/application). Nada foi apagado",
                 bancada.registro.pasta().display()
             )
         );
@@ -2836,7 +2639,7 @@ mod testes {
             assert_eq!(
                 erro.to_string(),
                 format!(
-                    "nao deu para guardar o pacote em {} (Acesso negado. (os error 5)). Nada foi apagado (PR-7)",
+                    "nao deu para guardar o pacote em {} (Acesso negado. (os error 5)). Nada foi apagado",
                     pasta.display()
                 )
             );
@@ -2862,7 +2665,7 @@ mod testes {
         assert_eq!(pacote.unwrap(), PacoteDoPreVoo::PorBaixar);
         assert_eq!(
             tela,
-            "  Pacote guardado ................. nao bate com o SHA256 deste ARCA · o preparo de verdade baixa de novo, do zero; o ensaio nao baixa\n"
+            "  Pacote do Clonezilla ............ corrompido · o preparo baixa de novo\n"
         );
         assert!(
             bancada.sistema.baixados.borrow().is_empty(),
@@ -2890,7 +2693,7 @@ mod testes {
         assert_eq!(
             erro.to_string(),
             format!(
-                "nao deu para guardar o pacote em {} (`clonezilla-live-3.3.5-3-amd64.zip` e uma pasta). Nada foi apagado (PR-7)",
+                "nao deu para guardar o pacote em {} (`clonezilla-live-3.3.5-3-amd64.zip` e uma pasta). Nada foi apagado",
                 bancada.registro.pasta().display()
             )
         );
@@ -2918,7 +2721,7 @@ mod testes {
         assert_eq!(
             erro.to_string(),
             format!(
-                "faltam 489 MB para baixar o pacote, e {} tem 100 MB livres. Nada foi apagado (PR-7)",
+                "faltam 489 MB para baixar o pacote, e {} tem 100 MB livres. Libere espaco e rode de novo. Nada foi apagado",
                 bancada.registro.pasta().display()
             )
         );
@@ -2961,21 +2764,7 @@ mod testes {
         );
         assert_eq!(
             tela,
-            "  Pacote .......................... nao esta neste PC · o preparo de verdade baixa 488,6 MB antes de qualquer pergunta; o ensaio nao baixa\n"
-        );
-
-        let plano = montar_o_plano(
-            &preparacao_da_mesa(),
-            &PacoteDoPreVoo::PorBaixar,
-            &sem_entrada(),
-            &AsImagens::NaoSeAplica,
-        );
-        assert!(
-            plano.contains(
-                "  Clonezilla 3.3.5-3 · o preparo de verdade o baixa antes do menu (488,6 MB) e o guarda\n     \
-                 neste PC, com o SHA256 conferido contra o valor compilado neste ARCA (PR-1)\n"
-            ),
-            "{plano}"
+            "  Pacote do Clonezilla ............ nao baixado · o preparo baixa 488,6 MB\n"
         );
     }
 
@@ -2988,7 +2777,7 @@ mod testes {
             pacote.unwrap(),
             PacoteDoPreVoo::Guardado(bancada.guardado())
         );
-        assert_eq!(tela, linha_do_guardado(&bancada.guardado()));
+        assert_eq!(tela, LINHA_DO_PACOTE);
         assert_eq!(bancada.sistema.resumidos(), vec![bancada.guardado()]);
 
         let bancada = Bancada::nova("ensaio-com-guardado-inteiro", ConsoleDeMentira::mudo());
@@ -2998,21 +2787,16 @@ mod testes {
     }
 
     #[test]
-    fn o_plano_com_pacote_guardado_nao_promete_download() {
+    fn o_plano_nao_promete_download() {
+        // Desde PR-7 o pacote já está no PC quando o plano sai; desde a
+        // WPC-670 o plano nem fala de onde ele veio.
         let plano = montar_o_plano(
             &preparacao_da_mesa(),
-            &guardado_da_mesa(),
             &sem_entrada(),
             &AsImagens::NaoSeAplica,
         );
 
-        assert!(
-            plano.contains(
-                "  Clonezilla 3.3.5-3 · do pacote guardado neste PC, conferido contra o valor\n     \
-                 compilado neste ARCA (PR-1)\n"
-            ),
-            "{plano}"
-        );
+        assert!(plano.contains("o Clonezilla 3.3.5-3 e o ARCA"), "{plano}");
         assert!(!plano.contains("baixa"), "{plano}");
     }
 
@@ -3077,24 +2861,10 @@ mod testes {
             bancada.arquivos.escritos()
         );
         assert!(bancada.sistema.baixados.borrow().is_empty());
+        assert_eq!(tela, "  Pacote do Clonezilla ............ ok\n");
         assert_eq!(
-            tela,
-            format!(
-                "  Pacote conferido ................ ok · 6383d08d78a9 · {NA_PASTA_DE_DOWNLOADS} · nada tocado ainda (PR-2)\n"
-            )
-        );
-
-        let plano = montar_o_plano(
-            &preparacao_da_mesa(),
-            &pacote.unwrap(),
-            &sem_entrada(),
-            &AsImagens::NaoSeAplica,
-        );
-        assert!(
-            plano.contains(&format!(
-                "  Clonezilla 3.3.5-3 · do arquivo local {NA_PASTA_DE_DOWNLOADS} (PR-2)\n"
-            )),
-            "{plano}"
+            pacote.unwrap(),
+            PacoteDoPreVoo::DoIso(PathBuf::from(NA_PASTA_DE_DOWNLOADS))
         );
     }
 
@@ -3103,11 +2873,20 @@ mod testes {
     /// A outra versão, para o guardado e a cópia que não batem.
     const OUTRA_VERSAO: &str = "1d76439d27aa20ec74a8e22c486dcfab67473b6fd6bbc7376a806fede0293b10";
 
-    /// A linha `Pacote conferido` do `--iso`, a de antes da WPC-220.
+    /// A linha do pacote do `--iso` que passou: a mesma do pacote guardado.
     fn linha_do_iso() -> String {
-        format!(
-            "  Pacote conferido ................ ok · 6383d08d78a9 · {NA_PASTA_DE_DOWNLOADS} · nada tocado ainda (PR-2)\n"
-        )
+        LINHA_DO_PACOTE.to_string()
+    }
+
+    /// A linha da cópia do `--iso` que não se fez.
+    fn linha_da_copia(motivo: &str) -> String {
+        format!("  Copia neste PC .................. nao deu ({motivo})\n")
+    }
+
+    /// O que o `certutil` respondeu sobre um arquivo que ele não resumiu,
+    /// como a recusa de [`crate::resumo`] o diz.
+    fn nao_resumiu(codigo: i32, saida: &str) -> String {
+        format!("o Windows nao calculou o resumo do arquivo (codigo {codigo}): {saida}")
     }
 
     /// Uma bancada com o `--iso` que passa, sem pacote guardado, e o
@@ -3178,14 +2957,8 @@ mod testes {
             "o `--iso` mudou"
         );
         assert!(bancada.sistema.baixados.borrow().is_empty());
-        assert_eq!(
-            tela,
-            format!(
-                "{}  Pacote guardado ................. copiado do --iso para {} · o proximo preparo nao baixa (PR-2)\n",
-                linha_do_iso(),
-                guardado.display()
-            )
-        );
+        // A cópia que deu certo não ganha linha (WPC-670).
+        assert_eq!(tela, linha_do_iso());
     }
 
     #[test]
@@ -3229,13 +3002,7 @@ mod testes {
                     bancada.arquivos.escritos(),
                     vec![pasta, parcial.clone(), parcial, guardado]
                 );
-                assert_eq!(
-                    tela,
-                    format!(
-                        "{}  Pacote guardado ................. nao batia com o SHA256 deste ARCA · substituido pela copia do --iso\n",
-                        linha_do_iso()
-                    )
-                );
+                assert_eq!(tela, linha_do_iso());
             }
         }
     }
@@ -3256,8 +3023,7 @@ mod testes {
         bancada.sistema = SistemaDeMentira::novo()
             .com_resumo(NA_PASTA_DE_DOWNLOADS, pacote::SHA256)
             .com_resposta_do_certutil(&guardado.to_string_lossy(), -2147024864, recusa);
-        let motivo = "o `certutil` saiu com codigo -2147024864 e nao resumiu o arquivo: \
-                      CertUtil: -hashfile comando FALHOU: 0x80070020 (WIN32: 32 ERROR_SHARING_VIOLATION)";
+        let motivo = nao_resumiu(-2147024864, recusa);
 
         let (pacote, tela) = bancada.pre_voo(false, Some(&iso));
 
@@ -3272,10 +3038,7 @@ mod testes {
         );
         assert_eq!(
             tela,
-            format!(
-                "{}  Pacote guardado ................. nao deu para medir o que ja esta guardado ({motivo}) · deixado como esta\n",
-                linha_do_iso()
-            )
+            format!("{}{}", linha_do_iso(), linha_da_copia(&motivo))
         );
 
         // O Windows não deixa olhar o guardado.
@@ -3301,8 +3064,9 @@ mod testes {
         assert_eq!(
             tela,
             format!(
-                "{}  Pacote guardado ................. nao deu para medir o que ja esta guardado (Acesso negado. (os error 5)) · deixado como esta\n",
-                linha_do_iso()
+                "{}{}",
+                linha_do_iso(),
+                linha_da_copia("Acesso negado. (os error 5)")
             )
         );
     }
@@ -3310,16 +3074,11 @@ mod testes {
     #[test]
     fn uma_copia_do_iso_que_nao_se_faz_vira_aviso_e_o_preparo_segue() {
         let iso = PathBuf::from(NA_PASTA_DE_DOWNLOADS);
-        let linha_de = |pasta: &Path, motivo: &str| {
-            format!(
-                "{}  Pacote guardado ................. nao deu para guardar em {} ({motivo}) · este preparo segue do --iso\n",
-                linha_do_iso(),
-                pasta.display()
-            )
-        };
         let cobrar = |bancada: &Bancada, tela: &str, motivo: &str| {
-            let pasta = bancada.registro.pasta();
-            assert_eq!(tela, linha_de(pasta, motivo));
+            assert_eq!(
+                tela,
+                format!("{}{}", linha_do_iso(), linha_da_copia(motivo))
+            );
             let registrado = bancada.registrado();
             assert!(
                 registrado
@@ -3380,7 +3139,11 @@ mod testes {
         let mut bancada = com_um_iso_que_passa("copia-no-limite", pacote::SHA256);
         bancada.arquivos.espaco_livre = pacote::TAMANHO_BYTES;
         let (_, tela) = bancada.pre_voo(false, Some(&iso));
-        assert!(tela.contains("copiado do --iso para"), "{tela}");
+        assert_eq!(tela, linha_do_iso());
+        assert!(
+            bancada.arquivos.foi_escrito(bancada.guardado()),
+            "nao copiou"
+        );
 
         // (4) Uma pasta com o nome do pacote, e nada é copiado.
         let mut bancada = com_um_iso_que_passa("copia-sobre-pasta", pacote::SHA256);
@@ -3460,12 +3223,7 @@ mod testes {
             );
         let (pacote, tela) = bancada.pre_voo(false, Some(&iso));
         assert_eq!(pacote.unwrap(), PacoteDoPreVoo::DoIso(iso.clone()));
-        cobrar(
-            &bancada,
-            &tela,
-            "o pacote foi extraido e nao tem o que faz um dispositivo bootar: falta EFI/boot/bootx64.efi. \
-             O `bsdtar` ter saido com codigo zero nao e prova de que o conteudo esta la",
-        );
+        cobrar(&bancada, &tela, "o pacote esta incompleto. Baixe de novo");
         assert_eq!(
             bancada.arquivos.conteudo_de(bancada.parcial()).as_deref(),
             Some("o zip, de mentira"),
@@ -3476,7 +3234,7 @@ mod testes {
     /// O que o `certutil` responde, pelo `resumo_padrao` do duplo, sobre um
     /// arquivo que ele não acha — o texto medido em 23/08/2026 —, como a
     /// recusa de PR-1 o cita.
-    const CERTUTIL_SEM_O_ARQUIVO: &str = "o `certutil` saiu com codigo -2147024894 e nao resumiu o arquivo: \
+    const CERTUTIL_SEM_O_ARQUIVO: &str = "o Windows nao calculou o resumo do arquivo (codigo -2147024894): \
          CertUtil: -hashfile comando FALHOU: 0x80070002 (WIN32: 2 ERROR_FILE_NOT_FOUND) · \
          CertUtil: O sistema nao pode encontrar o arquivo especificado.";
 
@@ -3575,8 +3333,9 @@ mod testes {
         assert_eq!(
             tela,
             format!(
-                "{}  Pacote guardado ................. a copia nao bateu com o SHA256 · este preparo segue do --iso\n",
-                linha_do_iso()
+                "{}{}",
+                linha_do_iso(),
+                linha_da_copia("a copia veio corrompida")
             )
         );
     }
@@ -3699,12 +3458,11 @@ mod testes {
     }
 
     #[test]
-    fn o_ensaio_com_iso_nao_copia_e_diz_que_o_preparo_copia() {
+    fn o_ensaio_com_iso_nao_copia_nem_fala_da_copia() {
         let iso = PathBuf::from(NA_PASTA_DE_DOWNLOADS);
-        let copia_no_preparo = format!(
-            "{}  Pacote guardado ................. o preparo de verdade copia o --iso para este PC; o ensaio nao escreve\n",
-            linha_do_iso()
-        );
+        // Desde a WPC-670 a cópia que daria certo não ganha linha, no ensaio
+        // nem no preparo de verdade.
+        let copia_no_preparo = linha_do_iso();
 
         // Sem guardado, e com um que não bate: o preparo de verdade copiaria.
         for guardado_resume in [None, Some(OUTRA_VERSAO)] {
@@ -3757,8 +3515,9 @@ mod testes {
         assert_eq!(
             tela,
             format!(
-                "{}  Pacote guardado ................. nao deu para medir o que ja esta guardado ({CERTUTIL_SEM_O_ARQUIVO}) · deixado como esta\n",
-                linha_do_iso()
+                "{}{}",
+                linha_do_iso(),
+                linha_da_copia(CERTUTIL_SEM_O_ARQUIVO)
             )
         );
         assert_eq!(bancada.arquivos.escritos(), Vec::<PathBuf>::new());
@@ -3772,9 +3531,9 @@ mod testes {
         assert_eq!(
             tela,
             format!(
-                "{}  Pacote guardado ................. nao deu para guardar em {} (`clonezilla-live-3.3.5-3-amd64.zip` e uma pasta) · este preparo segue do --iso\n",
+                "{}{}",
                 linha_do_iso(),
-                bancada.registro.pasta().display()
+                linha_da_copia("`clonezilla-live-3.3.5-3-amd64.zip` e uma pasta")
             )
         );
         assert_eq!(bancada.arquivos.escritos(), Vec::<PathBuf>::new());
@@ -3971,7 +3730,7 @@ mod testes {
         assert_eq!(
             escritas[..2],
             [
-                "  Fonte ........................... 3.3.5-3 · free.nchc.org.tw (oldstable)\n",
+                "  Fonte ........................... free.nchc.org.tw (oldstable)\n",
                 "  Baixando Clonezilla ............. [░░░░░░░░░░░░░░░░░░░░]   0% · 0,0 de 488,6 MB · medindo",
             ],
             "{escritas:?}"
@@ -4098,7 +3857,7 @@ mod testes {
         assert!(pacote.is_ok(), "{pacote:?}");
         assert!(
             tela.contains(
-                "\n  Fonte abandonada ................ free.nchc.org.tw (oldstable) · nao respondeu em 30 s\n"
+                "\n  Fonte abandonada ................ free.nchc.org.tw (oldstable) · sem resposta\n"
             ),
             "{tela}"
         );
@@ -4124,14 +3883,14 @@ mod testes {
         assert!(pacote.is_ok(), "{pacote:?}");
         assert!(
             tela.contains(
-                "\n  Fonte abandonada ................ free.nchc.org.tw (oldstable) · parou de mandar por 60 s, com 120,0 MB de 488,6 MB\n"
+                "\n  Fonte abandonada ................ free.nchc.org.tw (oldstable) · parou de mandar\n"
             ),
             "{tela}"
         );
         // A retomada saiu da linha viva para a linha `Fonte` (WPC-220).
         assert!(
             tela.contains(
-                "  Fonte ........................... 3.3.5-3 · free.nchc.org.tw (stable) · retomando de 120,0 MB\n"
+                "  Fonte ........................... free.nchc.org.tw (stable) · retomando\n"
             ),
             "{tela}"
         );
@@ -4158,7 +3917,7 @@ mod testes {
         assert!(pacote.is_ok(), "{pacote:?}");
         assert!(
             tela.contains(
-                "\n  Fonte abandonada ................ free.nchc.org.tw (oldstable) · HTTP 404\n"
+                "\n  Fonte abandonada ................ free.nchc.org.tw (oldstable) · erro HTTP 404\n"
             ),
             "{tela}"
         );
@@ -4285,7 +4044,7 @@ mod testes {
         assert_eq!(*bancada.sistema.encerrados.borrow(), vec![oldstable.url]);
         assert!(
             tela.contains(
-                "\n  Fonte abandonada ................ free.nchc.org.tw (oldstable) · lenta: faltariam 2 h 10 min a 64,0 KB/s\n"
+                "\n  Fonte abandonada ................ free.nchc.org.tw (oldstable) · lenta\n"
             ),
             "{tela}"
         );
@@ -4293,7 +4052,7 @@ mod testes {
         assert!(tela.contains(" · 64,0 KB/s · faltam 2 h 10 min"), "{tela}");
         assert!(
             tela.contains(
-                "  Fonte ........................... 3.3.5-3 · free.nchc.org.tw (stable) · retomando de 1,2 MB\n"
+                "  Fonte ........................... free.nchc.org.tw (stable) · retomando\n"
             ),
             "{tela}"
         );
@@ -4380,7 +4139,7 @@ mod testes {
         assert!(pacote.is_ok(), "{pacote:?}");
         assert!(
             tela.contains(
-                "\n  Fonte abandonada ................ free.nchc.org.tw (oldstable) · lenta: nada veio nos ultimos 20 s\n"
+                "\n  Fonte abandonada ................ free.nchc.org.tw (oldstable) · lenta\n"
             ),
             "{tela}"
         );
@@ -4424,7 +4183,7 @@ mod testes {
         );
         assert!(
             tela.contains(
-                "  Fonte ........................... 3.3.5-3 · downloads.sourceforge.net · segunda volta · retomando de 3,8 MB\n"
+                "  Fonte ........................... downloads.sourceforge.net · retomando\n"
             ),
             "{tela}"
         );
@@ -4501,11 +4260,20 @@ mod testes {
                 stable.url
             ]
         );
-        let segunda_volta = &tela[tela.find("segunda volta").expect("nao houve segunda volta")..];
+        // A segunda volta começa na quarta linha `Fonte`: desde a WPC-670 a
+        // linha não diz mais em que volta está.
+        let (inicio, _) = tela
+            .match_indices("  Fonte .")
+            .nth(3)
+            .expect("nao houve segunda volta");
+        let segunda_volta = &tela[inicio..];
         let linhas = [
-            "  Fonte abandonada ................ downloads.sourceforge.net · parou de mandar por 60 s, com 3,8 MB de 488,6 MB\n".to_string(),
-            "  Fonte abandonada ................ free.nchc.org.tw (oldstable) · nao respondeu em 30 s\n".to_string(),
-            "  Fonte abandonada ................ free.nchc.org.tw (stable) · HTTP 404\n".to_string(),
+            "  Fonte abandonada ................ downloads.sourceforge.net · parou de mandar\n"
+                .to_string(),
+            "  Fonte abandonada ................ free.nchc.org.tw (oldstable) · sem resposta\n"
+                .to_string(),
+            "  Fonte abandonada ................ free.nchc.org.tw (stable) · erro HTTP 404\n"
+                .to_string(),
         ];
         let posicoes: Vec<usize> = linhas
             .iter()
@@ -4561,7 +4329,7 @@ mod testes {
     }
 
     #[test]
-    fn a_recusa_lista_cada_fonte_com_a_ultima_resposta() {
+    fn a_recusa_guarda_cada_fonte_com_a_ultima_resposta() {
         let mut bancada =
             Bancada::nova("recusa-por-fonte", ConsoleDeMentira::mudo()).sem_pacote_guardado();
         bancada.sistema = tres_lentas(
@@ -4575,25 +4343,29 @@ mod testes {
 
         let erro = executar(&bancada.contexto(false), Some(1), None).unwrap_err();
 
-        assert!(
-            matches!(
-                erro,
-                Erro::PacoteRecusado(pacote::RecusaDoPacote::NenhumaFonteEntregou { .. })
-            ),
-            "{erro}"
-        );
-        // Uma linha por fonte, na ordem de `FONTES`, com a resposta da
-        // segunda volta — e não uma por tentativa, que seriam seis.
-        assert_eq!(
-            erro.to_string(),
-            "nao deu para baixar o Clonezilla 3.3.5-3 de nenhuma das 3 fontes:\n  \
-             free.nchc.org.tw (oldstable) — nao respondeu em 30 s\n  \
-             free.nchc.org.tw (stable) — HTTP 404\n  \
-             downloads.sourceforge.net — parou de mandar por 60 s, com 3,8 MB de 488,6 MB\n\
-             O que ja veio fica guardado, e a proxima tentativa continua de onde parou. Para nao depender do download do ARCA, baixe pelo navegador\n  \
-             https://downloads.sourceforge.net/project/clonezilla/clonezilla_live_stable/3.3.5-3/clonezilla-live-3.3.5-3-amd64.zip\n\
-             e passe o arquivo com --iso. Nada foi apagado (PR-7)"
-        );
+        // Uma entrada por fonte, na ordem de `FONTES`, com a resposta da
+        // segunda volta — e não uma por tentativa, que seriam seis. Desde a
+        // WPC-670 a lista não vai para o texto da recusa: cada fonte já saiu
+        // na tela numa linha `Fonte abandonada`.
+        let [oldstable, stable, sourceforge] = pacote::FONTES;
+        match erro {
+            Erro::PacoteRecusado(pacote::RecusaDoPacote::NenhumaFonteEntregou { tentativas }) => {
+                assert_eq!(
+                    tentativas,
+                    vec![
+                        (oldstable.rotulo, pacote::Resposta::NaoRespondeu),
+                        (stable.rotulo, pacote::Resposta::Http(404)),
+                        (
+                            sourceforge.rotulo,
+                            pacote::Resposta::Parou {
+                                recebido: DEPOIS_DAS_TRES_LENTAS
+                            }
+                        ),
+                    ]
+                );
+            }
+            outro => panic!("esperava NenhumaFonteEntregou, veio {outro:?}"),
+        }
         assert_eq!(bancada.particionador.enumeracoes.get(), 0);
     }
 
@@ -4687,7 +4459,7 @@ mod testes {
         assert!(tela.contains(" · 0 B/s · parada ha 19 s"), "{tela}");
         assert!(
             tela.contains(
-                "\n  Fonte abandonada ................ free.nchc.org.tw (oldstable) · lenta: parada ha 19 s\n"
+                "\n  Fonte abandonada ................ free.nchc.org.tw (oldstable) · lenta\n"
             ),
             "{tela}"
         );
@@ -4765,7 +4537,7 @@ mod testes {
             r"C:\Users\Ana Paula\Downloads",
             "e uma pasta",
             "clonezilla-live-3.3.5-3-amd64.zip",
-            "nao esta nesta pasta",
+            "nao esta nela",
             "Nada foi apagado",
         ] {
             assert!(dito.contains(trecho), "falta `{trecho}`: {dito}");
@@ -4870,7 +4642,7 @@ mod testes {
             ),
             "{erro}"
         );
-        assert!(erro.to_string().contains("nao esta nesta pasta"), "{erro}");
+        assert!(erro.to_string().contains("nao esta nela"), "{erro}");
     }
 
     #[test]
@@ -4980,7 +4752,7 @@ mod testes {
             Erro::PacoteRecusado(recusa @ pacote::RecusaDoPacote::NaoDeuParaOlhar { .. }) => {
                 assert_eq!(
                     recusa.to_string(),
-                    r"nao deu para saber se `C:\Users\Ana Paula\Downloads\clonezilla-live-3.3.5-3-amd64.zip` esta la (Acesso negado. (os error 5)). Isto NAO e o mesmo que ele nao estar la. Nada foi apagado (PR-2)"
+                    r"nao deu para abrir `C:\Users\Ana Paula\Downloads\clonezilla-live-3.3.5-3-amd64.zip` (Acesso negado. (os error 5)). Nada foi apagado"
                 );
             }
             outro => panic!("o `--iso` que nao se deixou olhar virou {outro}"),
@@ -5025,7 +4797,7 @@ mod testes {
             outro => panic!("o pacote que nao se deixou olhar virou {outro}"),
         }
         let dito = erro.to_string();
-        assert!(!dito.contains("nao esta nesta pasta"), "{dito}");
+        assert!(!dito.contains("nao esta nela"), "{dito}");
         assert!(dito.contains("Nada foi apagado"), "{dito}");
         assert!(
             !bancada.particionador.particionou(),
@@ -5187,14 +4959,6 @@ mod testes {
         firmware::ler(&ordem_desta_mesa())
     }
 
-    /// O pacote de um preparo sem `--iso` quando o plano sai: guardado neste
-    /// PC e conferido (PR-7).
-    fn guardado_da_mesa() -> PacoteDoPreVoo {
-        PacoteDoPreVoo::Guardado(PathBuf::from(
-            r"C:\Users\Ana Paula\AppData\Local\ARCA\clonezilla-live-3.3.5-3-amd64.zip",
-        ))
-    }
-
     // ─────────────────── a tela do plano (PR-4) ───────────────────
 
     #[test]
@@ -5204,7 +4968,6 @@ mod testes {
         // disco por uma contagem.
         let saida = montar_o_plano(
             &preparacao_da_mesa(),
-            &guardado_da_mesa(),
             &sem_entrada(),
             &AsImagens::NaoSeAplica,
         );
@@ -5220,43 +4983,43 @@ mod testes {
     fn o_plano_mostra_as_duas_particoes_que_vao_ficar() {
         let saida = montar_o_plano(
             &preparacao_da_mesa(),
-            &guardado_da_mesa(),
             &sem_entrada(),
             &AsImagens::NaoSeAplica,
         );
 
-        assert!(saida.contains("ARCAVAULT"), "{saida}");
-        assert!(saida.contains("ARCABOOT"), "{saida}");
-        assert!(saida.contains("GPT"), "{saida}");
+        assert!(saida.contains("ARCAVAULT   as imagens"), "{saida}");
+        assert!(saida.contains("ARCABOOT    o Clonezilla"), "{saida}");
         assert!(saida.contains("1,6 GB"), "o tamanho do ARCABOOT: {saida}");
     }
 
     #[test]
-    fn o_plano_nao_explica_o_esquema_nem_cita_adr() {
+    fn o_plano_nao_explica_o_funcionamento_nem_cita_regra() {
         // **A tela do plano diz o que vai acontecer com o disco, e mais nada.**
         //
-        // Até o ADR-0025 ela trazia um parágrafo justificando o esquema, e ele
-        // existia por uma razão que o ADR-0014 escreveu: quem lesse `MBR` num
-        // dispositivo novo em 2026 acharia que era engano. Com GPT a estranheza
-        // some, e o que sobrava era a data de uma medição, o número de um ADR e
-        // a menção a uma partição que o comando remove sozinho — nota de
-        // desenvolvimento na tela de quem só quer preparar um disco.
-        //
-        // O porquê do esquema é registro de projeto, e mora no ADR.
+        // Até o ADR-0025 ela trazia um parágrafo justificando o esquema; até
+        // a WPC-670, as linhas do que o ARCA conferiu (`IsSystem`, `IsBoot`,
+        // `MediaType`) e um bloco com a cópia do pacote, o `arca.exe` e o
+        // `grub.cfg` inerte, cada um com o ID da regra. O porquê disso tudo é
+        // registro de projeto, e mora nos ADRs e no código.
         let saida = montar_o_plano(
             &preparacao_da_mesa(),
-            &guardado_da_mesa(),
             &sem_entrada(),
             &AsImagens::NaoSeAplica,
         );
 
         for vazamento in [
             "ADR-",
-            "BOOTOU",
+            "(PR-",
+            "(C-",
+            "§",
+            "IsSystem",
+            "IsBoot",
+            "hard disk media",
+            "grub.cfg",
+            "arca.exe",
+            "SHA256",
             "Microsoft Reserved",
-            "nao e uma ESP",
             "25/08/2026",
-            "efibootmgr",
         ] {
             assert!(
                 !saida.contains(vazamento),
@@ -5264,28 +5027,10 @@ mod testes {
             );
         }
 
-        // O que ela **tem** de dizer continua lá: o esquema e as duas
-        // partições, com tamanho e para que serve cada uma.
-        assert!(saida.contains("GPT  1  NTFS"), "{saida}");
-        assert!(saida.contains(ARCAVAULT), "{saida}");
-        assert!(saida.contains(ARCABOOT), "{saida}");
-    }
-
-    #[test]
-    fn a_linha_do_sistema_diz_o_que_foi_lido_e_nao_so_que_passou() {
-        // Um `nao e o disco do Windows` sozinho e o ARCA afirmando; com os
-        // valores ao lado, quem lê pode conferir a afirmacao. E a mesma razao
-        // pela qual o §6.1 imprime os dois discos em setores em vez do
-        // veredito de R-7 resumido.
-        let saida = montar_o_plano(
-            &preparacao_da_mesa(),
-            &guardado_da_mesa(),
-            &sem_entrada(),
-            &AsImagens::NaoSeAplica,
-        );
-
-        assert!(saida.contains("IsSystem false"), "{saida}");
-        assert!(saida.contains("IsBoot false"), "{saida}");
+        // E nenhuma linha passa de 80 colunas.
+        for linha in saida.lines() {
+            assert!(linha.chars().count() <= 80, "{linha}");
+        }
     }
 
     #[test]
@@ -5295,15 +5040,14 @@ mod testes {
         // tem o direito de saber que o plano nao para no disco.
         let saida = montar_o_plano(
             &preparacao_da_mesa(),
-            &guardado_da_mesa(),
             &sem_entrada(),
             &AsImagens::NaoSeAplica,
         );
 
-        assert!(saida.contains("entrada de boot"), "{saida}");
-        assert!(saida.contains("tirada da ordem permanente"), "{saida}");
-        assert!(saida.contains("§4.1"), "o binario no ARCABOOT: {saida}");
-        assert!(saida.contains("PR-3"), "a copia do pacote: {saida}");
+        assert!(
+            saida.contains("Este computador ganha uma entrada de boot `ARCA`."),
+            "{saida}"
+        );
     }
 
     #[test]
@@ -5318,15 +5062,14 @@ mod testes {
         let preparacao = preparacao::julgar(2, dispositivo, &[0, 1, 2], Some('C'))
             .expect("ele passa as defesas");
 
-        let saida = montar_o_plano(
-            &preparacao,
-            &guardado_da_mesa(),
-            &sem_entrada(),
-            &AsImagens::NaoSeAplica,
+        let saida = montar_o_plano(&preparacao, &sem_entrada(), &AsImagens::NaoSeAplica);
+        assert!(
+            saida.contains(
+                "Ja e um dispositivo ARCA. Preparar por cima apaga TODAS as imagens dele"
+            ),
+            "{saida}"
         );
-        assert!(saida.contains("JA E UM DISPOSITIVO ARCA"), "{saida}");
-        assert!(saida.contains("AS IMAGENS"), "{saida}");
-        assert!(saida.contains("B-10"), "{saida}");
+        assert!(!saida.contains("B-10"), "{saida}");
     }
 
     #[test]
@@ -5339,17 +5082,9 @@ mod testes {
         let preparacao = preparacao::julgar(2, dispositivo, &[0, 1, 2], Some('C'))
             .expect("ele passa as defesas");
 
-        let saida = montar_o_plano(
-            &preparacao,
-            &guardado_da_mesa(),
-            &sem_entrada(),
-            &AsImagens::NaoSeAplica,
-        );
-        assert!(
-            saida.contains("ESTE DISCO JA E UM DISPOSITIVO ARCA"),
-            "{saida}"
-        );
-        assert!(saida.contains("AS IMAGENS"), "{saida}");
+        let saida = montar_o_plano(&preparacao, &sem_entrada(), &AsImagens::NaoSeAplica);
+        assert!(saida.contains("Ja e um dispositivo ARCA"), "{saida}");
+        assert!(saida.contains("TODAS as imagens"), "{saida}");
     }
 
     // ───────────── as imagens de cada computador, no aviso (WPC-666) ─────────────
@@ -5449,11 +5184,11 @@ mod testes {
         let preparacao = preparacao_do_dispositivo();
         let imagens = ler_as_imagens(&bancada.contexto(false), &preparacao.disco).unwrap();
 
-        let saida = montar_o_plano(&preparacao, &guardado_da_mesa(), &sem_entrada(), &imagens);
+        let saida = montar_o_plano(&preparacao, &sem_entrada(), &imagens);
 
         assert!(
             saida.contains(
-                "  AS IMAGENS QUE VAO SER APAGADAS, de todos os computadores:\n\
+                "  Ja e um dispositivo ARCA. Preparar por cima apaga TODAS as imagens dele:\n\
                  \n\
                  \x20   WPC (este computador):\n\
                  \x20     2026-08-22_Apps       "
@@ -5478,32 +5213,23 @@ mod testes {
     fn o_aviso_diz_quando_nao_deu_para_listar_as_imagens() {
         let preparacao = preparacao_do_dispositivo();
 
-        let sem_letra = montar_o_plano(
-            &preparacao,
-            &guardado_da_mesa(),
-            &sem_entrada(),
-            &AsImagens::SemLetra,
-        );
+        let sem_letra = montar_o_plano(&preparacao, &sem_entrada(), &AsImagens::SemLetra);
         assert!(
-            sem_letra.contains("O ARCAVAULT dele nao tem letra"),
+            sem_letra.contains("(Nao deu para lista-las: o ARCAVAULT esta sem letra.)"),
             "{sem_letra}"
         );
+        assert!(sem_letra.contains("TODAS as imagens"), "{sem_letra}");
 
         let ilegiveis = montar_o_plano(
             &preparacao,
-            &guardado_da_mesa(),
             &sem_entrada(),
             &AsImagens::Ilegiveis("acesso negado".to_string()),
         );
         assert!(ilegiveis.contains("acesso negado"), "{ilegiveis}");
 
-        let vazio = montar_o_plano(
-            &preparacao,
-            &guardado_da_mesa(),
-            &sem_entrada(),
-            &AsImagens::Lidas(Vec::new()),
-        );
-        assert!(vazio.contains("nao tem imagem nenhuma"), "{vazio}");
+        let vazio = montar_o_plano(&preparacao, &sem_entrada(), &AsImagens::Lidas(Vec::new()));
+        assert!(vazio.contains("ainda sem imagem"), "{vazio}");
+        assert!(!vazio.contains("TODAS"), "{vazio}");
     }
 
     #[test]
@@ -5512,11 +5238,10 @@ mod testes {
         // `arca resultado` e a E11 repetiu em V-1.
         let saida = montar_o_plano(
             &preparacao_da_mesa(),
-            &guardado_da_mesa(),
             &sem_entrada(),
             &AsImagens::NaoSeAplica,
         );
-        assert!(!saida.contains("JA E UM DISPOSITIVO ARCA"), "{saida}");
+        assert!(!saida.contains("dispositivo ARCA"), "{saida}");
     }
 
     #[test]
@@ -5537,12 +5262,7 @@ mod testes {
         let mut preparacao = preparacao_da_mesa();
         preparacao.disco.particoes.clear();
 
-        let saida = montar_o_plano(
-            &preparacao,
-            &guardado_da_mesa(),
-            &sem_entrada(),
-            &AsImagens::NaoSeAplica,
-        );
+        let saida = montar_o_plano(&preparacao, &sem_entrada(), &AsImagens::NaoSeAplica);
         assert!(saida.contains("o disco esta em branco"), "{saida}");
     }
 
@@ -5556,66 +5276,46 @@ mod testes {
         preparacao.disco.particoes[0].sistema_de_arquivos = None;
         preparacao.disco.particoes[0].letra = None;
 
-        let saida = montar_o_plano(
-            &preparacao,
-            &guardado_da_mesa(),
-            &sem_entrada(),
-            &AsImagens::NaoSeAplica,
-        );
+        let saida = montar_o_plano(&preparacao, &sem_entrada(), &AsImagens::NaoSeAplica);
         assert!(saida.contains("crua"), "{saida}");
         assert!(saida.contains("(sem rotulo)"), "{saida}");
         assert!(saida.contains("(sem letra)"), "{saida}");
     }
 
     #[test]
-    fn com_iso_a_tela_nao_promete_download() {
-        let saida = montar_o_plano(
-            &preparacao_da_mesa(),
-            &PacoteDoPreVoo::DoIso(PathBuf::from(r"D:\cz.zip")),
-            &sem_entrada(),
-            &AsImagens::NaoSeAplica,
-        );
-
-        assert!(saida.contains(r"D:\cz.zip"), "{saida}");
-        assert!(!saida.contains("baixado de"), "{saida}");
-        assert!(saida.contains("PR-2"), "{saida}");
-    }
-
-    #[test]
     fn o_ensaio_nao_diz_que_fez_nada() {
         // A mentira que o `--dry-run` deste projeto ja contou uma vez (§11).
-        let saida = montar_o_ensaio(&preparacao_da_mesa());
+        let saida = montar_o_ensaio();
 
-        assert!(saida.contains("NADA foi tocado"), "{saida}");
-        assert!(!saida.contains("ok ·"), "{saida}");
+        assert!(saida.contains("nada foi apagado"), "{saida}");
+        assert!(!saida.contains("ok"), "{saida}");
     }
 
     // ─────────────────── as telas de depois ───────────────────
 
     #[test]
-    fn a_tela_das_particoes_mostra_o_esquema_e_o_tipo_relidos() {
-        // O GptType e **um** e nao dois, porque em GPT o tipo nao distingue as
-        // duas particoes (ADR-0025). E a linha nomeia a MSR: ela e o passo que
-        // o GPT trouxe, e um `prepare` que a tivesse deixado em pe teria
-        // parado na releitura — quem le a tela merece saber que aquele passo
-        // existe e deu certo.
+    fn a_tela_das_particoes_diz_ok_e_as_letras() {
+        // Até a WPC-670 ela trazia o GptType, a MSR e a releitura com o ID da
+        // regra. A releitura continua — é [`preparacao::conferir_o_que_saiu`],
+        // e quando falha é recusa —; a tela diz só que deu certo e onde cada
+        // partição apareceu.
         let saida = montar_as_particoes(&o_que_o_particionamento_deixou());
 
-        assert!(saida.contains("GPT, 2 particoes"), "{saida}");
+        assert_eq!(
+            saida,
+            "  Particionando ................... ok\n  \
+             Formatando ...................... ok · ARCAVAULT em D: · ARCABOOT em E:\n"
+        );
         assert!(
-            saida.contains(crate::preparacao::TIPO_GPT_DADOS_BASICOS),
+            !saida.contains(crate::preparacao::TIPO_GPT_DADOS_BASICOS),
             "{saida}"
         );
-        assert!(saida.contains("sem a MSR"), "{saida}");
-        assert!(!saida.contains("MbrType"), "{saida}");
-        assert!(saida.contains("nenhuma particao ativa"), "{saida}");
-        assert!(saida.contains("relido do disco"), "{saida}");
     }
 
     #[test]
     fn a_entrada_criada_e_a_reusada_dizem_coisas_diferentes() {
-        // Um `ok · criada` sobre uma entrada que ja existia e a mesma mentira
-        // que a E4 pegou no desarmar e a E10 pegou na ordem de boot.
+        // Um `criada` sobre uma entrada que ja existia e a mesma mentira que a
+        // E4 pegou no desarmar e a E10 pegou na ordem de boot.
         let criada = EntradaCriada {
             identificador: "{f4057bd1-65a4-11f1-b0f1-aa4ed9bd2b34}".to_string(),
             ja_existia: false,
@@ -5623,11 +5323,9 @@ mod testes {
             saiu_da_ordem: true,
             ordem_sem_alvo: None,
         };
-        assert!(montar_a_entrada(&criada).contains("criada"));
-        assert!(
-            montar_a_entrada(&criada).contains("saiu da ordem permanente"),
-            "{}",
-            montar_a_entrada(&criada)
+        assert_eq!(
+            montar_a_entrada(&criada),
+            "  Entrada de boot ................. criada\n"
         );
 
         let reusada = EntradaCriada {
@@ -5635,16 +5333,18 @@ mod testes {
             saiu_da_ordem: false,
             ..criada
         };
-        let saida = montar_a_entrada(&reusada);
-        assert!(saida.contains("reusada e reapontada"), "{saida}");
-        assert!(saida.contains("ja estava fora"), "{saida}");
+        assert_eq!(
+            montar_a_entrada(&reusada),
+            "  Entrada de boot ................. reusada\n"
+        );
     }
 
     #[test]
-    fn reusar_a_entrada_diz_que_ela_deixou_de_apontar_para_o_outro_dispositivo() {
-        // C-4 mantem **uma** entrada, e nao uma por dispositivo. Quem tem dois
-        // na gaveta merece saber que a entrada mudou de alvo — a alternativa e
-        // descobrir isso por um F12 que nao acha o que se esperava.
+    fn reusar_a_entrada_diz_reusada_e_nao_traz_o_paragrafo() {
+        // Até a WPC-670 a entrada reusada ganhava seis linhas sobre o C-4 e o
+        // C-6: que ela deixou de apontar para o dispositivo anterior, e que não
+        // havia nada a fazer. Sem nada a fazer, o `reusada` basta; o porquê
+        // está em [`montar_a_entrada`].
         let reusada = EntradaCriada {
             identificador: "{f4057bd0-65a4-11f1-b0f1-aa4ed9bd2b34}".to_string(),
             ja_existia: true,
@@ -5654,80 +5354,44 @@ mod testes {
         };
 
         let saida = montar_a_entrada(&reusada);
-        assert!(
-            saida.contains("passou a apontar para ESTE dispositivo"),
-            "{saida}"
-        );
-        assert!(saida.contains("C-4"), "{saida}");
-
-        // O aviso tem de dizer que **nao ha o que fazer** — sem isso ele
-        // descreve um problema e deixa quem lê com ele na mao. A frase quebra
-        // de linha na tela, entao o teste procura as duas metades.
-        assert!(saida.contains("reaponta a"), "{saida}");
-        assert!(saida.contains("Nao ha nada a"), "{saida}");
-        assert!(saida.contains("fazer a mao"), "{saida}");
+        assert!(saida.contains("reusada"), "{saida}");
+        assert_eq!(saida.lines().count(), 1, "{saida}");
+        for vazamento in ["(C-", "passou a apontar", "{f4057bd0", "partition="] {
+            assert!(!saida.contains(vazamento), "{vazamento}: {saida}");
+        }
     }
 
     #[test]
-    fn criar_a_entrada_nao_gera_o_aviso_do_reaponte() {
-        // Conselho que aparece sempre vira ruido. Num dispositivo criado do
-        // zero nao havia entrada para deixar de apontar para lugar nenhum.
-        let criada = EntradaCriada {
-            identificador: "{f4057bd1-65a4-11f1-b0f1-aa4ed9bd2b34}".to_string(),
-            ja_existia: false,
-            alvo: Alvo::ParticaoComLetra('F'),
-            saiu_da_ordem: true,
-            ordem_sem_alvo: None,
-        };
-
-        assert!(!montar_a_entrada(&criada).contains("passou a apontar"));
-    }
-
-    #[test]
-    fn o_fim_diz_que_o_dispositivo_esta_inerte_e_fora_da_ordem() {
-        // As duas coisas que separam este dispositivo de um que roda alguma
-        // coisa sozinho. Quem acabou de preparar um disco precisa saber que
-        // religar a maquina continua subindo o Windows.
-        let saida = montar_o_fim(&o_que_o_particionamento_deixou(), None);
-
-        assert!(saida.contains("INERTE"), "{saida}");
-        assert!(saida.contains("FORA da ordem permanente"), "{saida}");
-        assert!(saida.contains("continua subindo o Windows"), "{saida}");
-        assert!(
-            saida.contains("C-10"),
-            "o aviso dos dois dispositivos: {saida}"
+    fn o_fim_e_o_texto_curto() {
+        // O texto que entrou na WPC-670, em 08/12/2026, a partir da versão
+        // curta que o usuário propôs no issue, no lugar das dezenove linhas.
+        assert_eq!(
+            montar_o_fim(false),
+            "\nDispositivo pronto.\n\
+             \n\
+             Proximo passo:  arca sondar\n  \
+             Reinicia, lista os discos e volta ao Windows. Depois: arca resultado\n"
         );
     }
 
     #[test]
-    fn o_fim_nao_promete_o_windows_por_cima_de_uma_entrada_que_nao_diz_para_onde_aponta() {
+    fn o_fim_manda_remover_o_ssd_quando_a_ordem_tem_uma_entrada_sem_alvo() {
         // **P-28.** A promessa é sobre onde a máquina vai bootar, e quem
         // decide isso é o que **ficou** na ordem permanente — não o que saiu
         // dela. As entradas que o firmware acrescenta no POST não declaram
-        // alvo, e uma delas à frente do `{bootmgr}` faria da frase anterior
-        // uma promessa que ninguém pode mostrar tendo acontecido.
-        //
-        // Tirar a entrada do ARCA da ordem continua sendo dito: é o que este
-        // comando fez, e continua verdade.
-        let saida = montar_o_fim(
-            &o_que_o_particionamento_deixou(),
-            Some("UEFI:Removable Device"),
-        );
+        // alvo, e uma delas à frente do `{bootmgr}` deixa o ARCA sem poder
+        // dizer o que sobe: a tela manda remover o SSD, numa linha.
+        let saida = montar_o_fim(true);
 
-        assert!(saida.contains("FORA da ordem permanente"), "{saida}");
         assert!(
-            !saida.contains("continua subindo o Windows"),
-            "a tela prometeu o boot por cima de uma entrada opaca:\n{saida}"
+            saida.contains("Ao religar, remova o SSD para ter certeza de que o Windows sobe.\n"),
+            "{saida}"
         );
-        assert!(saida.contains("`UEFI:Removable Device`"), "{saida}");
-        assert!(saida.contains("NAO DIZ para onde aponta"), "{saida}");
-        assert!(saida.contains("P-28"), "{saida}");
+        assert!(saida.contains("Proximo passo:  arca sondar"), "{saida}");
+        assert!(!saida.contains("P-28"), "{saida}");
 
-        // O resto da tela continua inteiro — a troca é de um parágrafo, e não
-        // de uma tela.
-        assert!(saida.contains("INERTE"), "{saida}");
-        assert!(saida.contains("ANTES DO PRIMEIRO BACKUP"), "{saida}");
-        assert!(saida.contains("C-10"), "{saida}");
+        // Sem a entrada opaca, não há o que fazer, e a linha não aparece.
+        assert!(!montar_o_fim(false).contains("remova o SSD"));
     }
 
     #[test]
@@ -5739,24 +5403,14 @@ mod testes {
         // no Linux sai do `blkdev.list` de dentro de uma imagem (§4.5), e um
         // dispositivo que acabou de nascer não tem imagem nenhuma.
         //
-        // É o padrão de sempre: peça nova (esta tela, da E10) encaixada em peça
-        // antiga (§4.5, decidida na E6 e na E7) que ninguém releu ao encaixar.
-        // E fere o critério que o próprio projeto usa — *nenhuma tela afirma o
-        // que o repositório não pode mostrar tendo acontecido*.
         // **E a terceira versao desta tela, que a E12 previu e produziu.** A
         // segunda mandava para o menu do Clonezilla — F12, backup manual pelo
-        // §6.4 — e nao estava errada sobre os fatos; ela era *exatamente aquilo
-        // que este app existe para nao precisar*, cobrado logo na primeira vez
-        // que alguem usa um dispositivo novo. O `arca sondar` da E12 resolve o
-        // mesmo buraco num reinicio, e a tela passou a mandar isso.
-        //
-        // O plano de etapas registrou a troca **antes** de ela acontecer, para
-        // que a segunda versao nao sobrevivesse ao motivo dela — a primeira
-        // quase sobreviveu.
-        let saida = montar_o_fim(&o_que_o_particionamento_deixou(), None);
+        // §6.4 —; o `arca sondar` da E12 resolve o mesmo buraco num reinicio,
+        // e a tela passou a mandar isso.
+        let saida = montar_o_fim(false);
 
         assert!(
-            !saida.contains("Primeiro backup:  arca backup"),
+            !saida.contains("arca backup"),
             "a tela voltou a prometer um backup que o ARCA recusaria:\n{saida}"
         );
         assert!(
@@ -5764,65 +5418,45 @@ mod testes {
             "a tela tem de mandar sondar: {saida}"
         );
         assert!(
-            !saida.contains("menu do Clonezilla, faca um backup"),
+            !saida.contains("menu do Clonezilla"),
             "a tela voltou a mandar para o menu do Clonezilla:\n{saida}"
-        );
-        assert!(
-            !saida.contains("§6.4"),
-            "o §6.4 e o caminho de quando o Windows nao boota, e nao o do primeiro backup:\n{saida}"
         );
     }
 
     #[test]
     fn o_fim_manda_sondar_sem_explicar_o_projeto() {
-        // **Este teste já foi o contrário, e a troca foi deliberada.**
-        //
-        // Ele se chamava `o_fim_explica_a_razao_em_vez_de_so_mandar_fazer` e
-        // cobrava o oposto: que a tela dissesse `blkdev.list`, `nvme1n1`, o
-        // §4.5 e o P-26. O argumento era que *"um aviso que só diz `rode arca
-        // sondar` empurra o problema de volta para quem não sabe por que ele
-        // existe"*.
-        //
-        // Quem opera o comando decidiu que não: aquilo é coisa de
-        // desenvolvimento, e não tem que aparecer para quem acabou de preparar
-        // um disco. A tela diz **o que fazer**, **o que vai acontecer** — ele
-        // reinicia a máquina — e **o que acontece se não fizer**. Isso é o que
-        // a pessoa precisa para se organizar. O resto é registro de projeto, e
-        // mora no §4.5 e no ADR-0019.
-        //
-        // Está escrito aqui para a próxima pessoa não "consertar" de volta
-        // achando que foi descuido.
-        let saida = montar_o_fim(&o_que_o_particionamento_deixou(), None);
+        // **Este teste já foi o contrário, e a troca foi deliberada.** Ele
+        // cobrava que a tela dissesse `blkdev.list`, `nvme1n1`, o §4.5 e o
+        // P-26; quem opera o comando decidiu que aquilo é coisa de
+        // desenvolvimento. A tela diz **o que fazer** e **o que vai
+        // acontecer** — ele reinicia a máquina. O resto é registro de
+        // projeto, e mora no §4.5 e no ADR-0019.
+        let saida = montar_o_fim(true);
 
         assert!(saida.contains("arca sondar"), "o que fazer: {saida}");
         assert!(
-            saida.contains("reinicia o computador"),
+            saida.contains("Reinicia, lista os discos"),
             "o que vai acontecer, que e o que muda o dia de quem le: {saida}"
         );
-        assert!(
-            saida.contains("recusa"),
-            "o que acontece se nao fizer: {saida}"
-        );
 
-        for vazamento in ["blkdev.list", "nvme1n1", "§4.5", "P-26", "lsblk"] {
+        for vazamento in [
+            "blkdev.list",
+            "nvme1n1",
+            "§",
+            "P-2",
+            "(C-",
+            "(B-",
+            "(S-",
+            "lsblk",
+            "grub.cfg",
+            "INERTE",
+            "UEFI:",
+        ] {
             assert!(
                 !saida.contains(vazamento),
                 "a tela do fim vazou `{vazamento}`, que e coisa de registro de projeto:\n{saida}"
             );
         }
-    }
-
-    #[test]
-    fn o_fim_nomeia_as_letras_e_diz_que_elas_mudam() {
-        // Medido: o `ARCAVAULT` deste projeto ja apareceu em `E:`, em `F:` e em
-        // `D:`, e o dispositivo ja foi o disco 1 e o disco 2. A tela diz isso
-        // em vez de deixar alguem anotar a letra — e as letras deste fixture
-        // sao as do marco em GPT de 25/08/2026, que sairam `D:` e `E:`.
-        let saida = montar_o_fim(&o_que_o_particionamento_deixou(), None);
-
-        assert!(saida.contains("em D:"), "{saida}");
-        assert!(saida.contains("em E:"), "{saida}");
-        assert!(saida.contains("As letras mudam"), "{saida}");
     }
 
     // ─────────────────── o menu, e o que ele continua não deduzindo ───────────────────
@@ -5856,11 +5490,12 @@ mod testes {
         let saida = menu_da_mesa();
 
         assert!(saida.contains("KINGSTON SNV3S500G"), "{saida}");
-        assert!(saida.contains("Sem numero"), "{saida}");
+        assert!(saida.contains("Nao podem ser preparados:"), "{saida}");
         assert!(
-            saida.contains("disco do sistema"),
+            saida.contains("e o disco do Windows"),
             "a lista nao diz por que: {saida}"
         );
+        assert!(!saida.contains("(PR-"), "{saida}");
     }
 
     #[test]
@@ -5869,25 +5504,14 @@ mod testes {
         // o que o `--dispositivo` recebe e o que o `Get-Disk` mostra. Eles
         // batem nesta mesa por acidente, e deixar a coincidencia ensinar seria
         // preparar o erro do dia em que ela acabar.
+        //
+        // A nota de rodape que explicava os dois numeros saiu na WPC-670: os
+        // colchetes ja dizem o que se digita.
         let saida = menu_da_mesa();
 
         assert!(saida.contains("[1]  disco 1"), "{saida}");
         assert!(saida.contains("[2]  disco 2"), "{saida}");
-        assert!(
-            saida.contains("`disco N` e o indice do"),
-            "a tela nao explica os dois numeros: {saida}"
-        );
-    }
-
-    #[test]
-    fn o_menu_diz_que_escolher_ainda_nao_apaga() {
-        // Quem esta na frente de uma lista de discos e sabe que o comando
-        // apaga um deles hesita em digitar qualquer numero. A tela responde a
-        // hesitacao com o que e verdade: entre o numero e o `Clear-Disk` ainda
-        // ha o plano inteiro, o `(s/N)` e o modelo digitado.
-        let saida = menu_da_mesa();
-
-        assert!(saida.contains("nada e apagado"), "{saida}");
+        assert!(!saida.contains("`disco N`"), "{saida}");
     }
 
     #[test]
@@ -5918,34 +5542,32 @@ mod testes {
             .find(|linha| linha.contains("disco 1 "))
             .expect("o disco 1 esta no menu");
         assert!(
-            linha_do_disco.ends_with("· JA E UM DISPOSITIVO ARCA (ARCA-CASA)"),
+            linha_do_disco.ends_with("· ja e um dispositivo ARCA (ARCA-CASA)"),
             "{linha_do_disco}"
         );
     }
 
     #[test]
-    fn o_menu_do_dispositivo_sem_nome_sai_como_antes() {
+    fn o_menu_do_dispositivo_sem_nome_e_o_literal() {
         // C-16 (28/09/2026) acrescenta o nome à marca so quando o `ARCABOOT`
         // tem um. O disco 2 desta mesa se chama `ARCABOOT`, e o menu inteiro
-        // continua o de antes — comparado com o literal, e nao com um texto
-        // remontado pelo codigo que esta sendo testado.
-        const ANTES: &str = "\nDiscos desta maquina:\n\n  \
-            [1]  disco 1   JMicron Generic      447,1 GB · USB · MBR · 1 particao (E:)\n  \
-            [2]  disco 2   KGSSE100 256         238,5 GB · USB · MBR · 2 particoes (D:, R:) \
-            · JA E UM DISPOSITIVO ARCA\n\n  \
-            Sem numero, e o `arca prepare` nao prepara:\n       \
-            disco 0   KINGSTON SNV3S500G   465,8 GB · NVMe · GPT · 1 particao (C:)\n                 \
-            e o disco do sistema E o disco de boot desta maquina (PR-5)\n\n  \
-            O numero entre colchetes e o que se digita; o `disco N` e o indice do\n  \
-            Windows, que e o que o `--dispositivo` recebe. Escolher um numero so\n  \
-            mostra o plano — nada e apagado antes da confirmacao digitada.\n";
+        // sai como abaixo — comparado com o literal, e nao com um texto
+        // remontado pelo codigo que esta sendo testado. Desde a WPC-670 sem o
+        // estilo de particao, sem o ID da regra e sem a nota de rodape.
+        const MENU: &str = "\nDiscos deste computador:\n\n  \
+            [1]  disco 1   JMicron Generic      447,1 GB · USB · 1 particao (E:)\n  \
+            [2]  disco 2   KGSSE100 256         238,5 GB · USB · 2 particoes (D:, R:) \
+            · ja e um dispositivo ARCA\n\n  \
+            Nao podem ser preparados:\n       \
+            disco 0   KINGSTON SNV3S500G   465,8 GB · NVMe · 1 particao (C:)\n                 \
+            e o disco do Windows\n";
 
         assert_eq!(
             montar_o_menu(&preparacao::Oferta::de(
                 &discos_para_preparar_desta_mesa(),
                 Some('C')
             )),
-            ANTES
+            MENU
         );
     }
 
@@ -5974,7 +5596,7 @@ mod testes {
 
         let saida = montar_o_menu(&preparacao::Oferta::de(&discos, Some('C')));
 
-        assert!(saida.contains("JA E UM DISPOSITIVO ARCA"), "{saida}");
+        assert!(saida.contains("ja e um dispositivo ARCA"), "{saida}");
         assert!(saida.contains("(E:, F:)"), "as letras dele: {saida}");
     }
 
@@ -5990,7 +5612,6 @@ mod testes {
         let saida = montar_o_menu(&preparacao::Oferta::de(&discos, Some('C')));
 
         assert!(saida.contains("[1]  disco 1"), "{saida}");
-        assert!(saida.contains("RAW"), "{saida}");
         assert!(saida.contains("sem particao nenhuma"), "{saida}");
     }
 
@@ -6198,7 +5819,8 @@ mod testes {
             matches!(erro, Erro::EntradaNaoNasceDeLeituraRecusada { codigo: 1 }),
             "{erro:?}"
         );
-        assert!(erro.to_string().contains("C-15"), "{erro}");
+        // O texto da recusa mora em `erro.rs`, e é de lá que ele é cobrado;
+        // aqui fica só a garantia que tira o medo de quem viu o plano.
         assert!(erro.to_string().contains("Nada foi apagado"), "{erro}");
         assert!(!bancada.particionador.particionou(), "apagou o disco");
         assert_eq!(bancada.console.lidas.get(), 0, "chegou a perguntar");
@@ -6240,25 +5862,25 @@ mod testes {
             ordem_desta_mesa(),
             entrada_com(firmware::ARCA, "partition=X:", CAMINHO_DO_EFI)
         ));
-        let saida = montar_o_plano(
-            &preparacao_da_mesa(),
-            &guardado_da_mesa(),
-            &com_entrada,
-            &AsImagens::NaoSeAplica,
+        let saida = montar_o_plano(&preparacao_da_mesa(), &com_entrada, &AsImagens::NaoSeAplica);
+        assert!(
+            saida.contains(
+                "A entrada de boot `ARCA` deste computador passa a apontar para este disco."
+            ),
+            "{saida}"
         );
-        assert!(saida.contains("REAPONTADA"), "{saida}");
-        assert!(saida.contains(GUID_DA_ENTRADA), "{saida}");
-        assert!(saida.contains("C-4"), "{saida}");
-        assert!(!saida.contains("e criada no firmware"), "{saida}");
+        // O GUID e o ID da regra ficam fora da tela (WPC-670).
+        assert!(!saida.contains(GUID_DA_ENTRADA), "{saida}");
+        assert!(!saida.contains("C-4"), "{saida}");
+        assert!(!saida.contains("ganha uma entrada"), "{saida}");
 
         let saida = montar_o_plano(
             &preparacao_da_mesa(),
-            &guardado_da_mesa(),
             &sem_entrada(),
             &AsImagens::NaoSeAplica,
         );
-        assert!(saida.contains("e criada no firmware"), "{saida}");
-        assert!(!saida.contains("REAPONTADA"), "{saida}");
+        assert!(saida.contains("ganha uma entrada de boot"), "{saida}");
+        assert!(!saida.contains("passa a apontar"), "{saida}");
     }
 
     #[test]

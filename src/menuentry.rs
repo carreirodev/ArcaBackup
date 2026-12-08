@@ -131,20 +131,22 @@ pub enum RecusaDoMenuentry {
     SemAncora { parametro: &'static str },
 }
 
+// WPC-670, 08/12/2026: a tela diz so o que aconteceu; o porque de cada recusa
+// mora no comentario da variante, e o nome dela vai para o `arca.log`.
 impl fmt::Display for RecusaDoMenuentry {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             RecusaDoMenuentry::SemModelo => write!(
                 f,
-                "o grub.cfg do dispositivo nao tem `menuentry --id {ID_DO_MODELO}` inteiro, e e dele que o bloco do ARCA e derivado. O ARCA nao monta a linha de comando do kernel por conta propria: ela carrega a configuracao deste dispositivo e desta versao do Clonezilla, e escrever uma de memoria e como uma maquina deixa de bootar"
+                "o menu de boot do dispositivo nao tem a entrada do Clonezilla que serve de modelo"
             ),
             RecusaDoMenuentry::ModeloSemLinhaDeComando => write!(
                 f,
-                "o `menuentry --id {ID_DO_MODELO}` do grub.cfg nao tem linha `{LINUX_CMD}`, e e nela que a receita entra"
+                "a entrada modelo do menu de boot nao tem a linha do kernel"
             ),
             RecusaDoMenuentry::SemAncora { parametro } => write!(
                 f,
-                "o parametro `{parametro}` precisa entrar na linha do kernel e o modelo nao tem `{ANCORA}=`, que e o unico ponto de insercao medido nas capturas"
+                "a entrada modelo do menu de boot nao tem onde por `{parametro}`"
             ),
         }
     }

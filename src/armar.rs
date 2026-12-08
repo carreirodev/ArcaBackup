@@ -265,21 +265,20 @@ pub fn executar(
 /// O aviso é comum aos **quatro** comandos que armam, e por isso mora aqui: o
 /// que se vê na tela do outro lado do reinício é o mesmo nos quatro, e quatro
 /// cópias divergiriam.
+///
+/// # Uma linha, desde a WPC-670
+///
+/// WPC-670, 08/12/2026: a tela diz só o que aconteceu e o que fazer; o porquê
+/// mora aqui. Até então eram dez linhas: as três fases numeradas e o rastro
+/// que o desligamento deixa (C-12). O que protege o job cabe numa linha — o
+/// menu espera, é normal, e não se desliga —, e o número continua sendo o do
+/// `set timeout`, que o teste ao lado confere contra o `grub.cfg`.
 pub fn montar_o_que_vem_pela_frente() -> &'static str {
     // O que acontece ao terminar saiu daqui na WPC-671: deixou de ser igual
     // nos quatro, e mora em [`montar_o_fim`].
     concat!(
         "\nO computador vai reiniciar agora.\n",
-        "\n",
-        "O QUE VOCE VAI VER, e nada disso e erro:\n",
-        "  1. o menu do Clonezilla, com onze linhas, PARADO POR 30 SEGUNDOS.\n",
-        "     Ele aparece sempre, e a entrada do ARCA ja esta escolhida.\n",
-        "  2. a tela enchendo de texto enquanto o sistema carrega para a memoria.\n",
-        "  3. so entao a operacao comeca — e ate ai nao ha nada a colher.\n",
-        "\n",
-        "NAO DESLIGUE NESSA ESPERA. Desligar antes do passo 3 deixa o job\n",
-        "pendente sem desfecho nenhum, e o rastro disso e igual ao de uma\n",
-        "receita que o Clonezilla recusou (C-12).\n",
+        "O menu do Clonezilla espera 30 segundos e depois carrega: NAO DESLIGUE.\n",
     )
 }
 
@@ -299,76 +298,68 @@ pub fn montar_o_que_vem_pela_frente() -> &'static str {
 /// sem causa achada (§5.2). A trava 1 de S-7 recusa, e a recusa desliga: e
 /// dali que a pessoa sai removendo o SSD, como antes.
 ///
+/// WPC-670, 08/12/2026: a tela diz só o que aconteceu e o que fazer; o porquê
+/// mora aqui. "Desliga sem refazer nada" é a trava 1 de S-7 dita do lado de
+/// quem olha — a receita vê o `arca-fim.txt` deste selo e não roda de novo —,
+/// e a tela não explica como ela sabe. A primeira linha diz "reinicia", e não
+/// "volta ao Windows": uma entrada sem alvo à frente da ordem permanente decide
+/// no POST para onde o reinício vai (P-28, ADR-0021), e a tela não promete o
+/// que o ARCA não tem como mostrar — a segunda linha é o caminho quando não vai.
+///
 /// [`Operacao::reinicia_ao_terminar`]: crate::receita::Operacao::reinicia_ao_terminar
 pub fn montar_o_fim(operacao: Operacao) -> &'static str {
     if operacao.reinicia_ao_terminar() {
         concat!(
-            "\nAO TERMINAR o computador reinicia sozinho e volta ao Windows. Rode entao\n",
-            "`arca resultado`.\n",
-            "  Se em vez do Windows ele bootar de novo no Clonezilla, a receita ve que\n",
-            "  este job ja rodou, nao faz nada e desliga. Ai remova o SSD, religue, e so\n",
-            "  entao reconecte para `arca resultado`.\n",
+            "\nAO TERMINAR, o computador reinicia sozinho. No Windows, rode: arca resultado\n",
+            "Se o Clonezilla voltar, ele desliga sem refazer nada: remova o SSD e religue.\n",
         )
     } else {
-        "\nAO TERMINAR o computador desliga sozinho: remova o SSD antes de religar.\n"
+        "\nAO TERMINAR, o computador desliga sozinho: remova o SSD antes de religar.\n"
     }
 }
 
-/// As cinco linhas que contam o que armar fez, para a tela.
+/// As três linhas que contam o que armar fez, para a tela.
 ///
 /// # Elas moram aqui, e não em cada comando
 ///
 /// São a **releitura de C-3 impressa**: cada uma é algo que o ARCA mandou fazer
 /// e conferiu perguntando de novo, porque o sucesso do `bcdedit` nunca é prova.
-/// O `arca backup` e o `arca restore` mostram as mesmas cinco, e é isso que
-/// justifica elas serem uma função só: duas cópias divergiriam na primeira
-/// mudança, e uma delas passaria a dizer sobre a releitura algo que não é
-/// verdade.
+/// Os quatro comandos que armam mostram as mesmas três, e é isso que justifica
+/// elas serem uma função só: cópias divergiriam na primeira mudança, e uma
+/// delas passaria a dizer sobre a releitura algo que não é verdade.
 ///
 /// O que **não** vem daqui é o que vem depois — o aviso de C-9 e o reinício.
-/// Ali os dois comandos são diferentes de propósito: um perde um backup, o
-/// outro apaga um disco. Ver
+/// Ali os comandos são diferentes de propósito: um perde um backup, o outro
+/// apaga um disco. Ver
 /// [`crate::comandos::backup::montar_o_armado`] e
 /// [`crate::comandos::restore::montar_o_armado`].
+///
+/// # Três `ok`, desde a WPC-670
+///
+/// WPC-670, 08/12/2026: a tela diz só o que aconteceu e o que fazer; o porquê
+/// mora aqui. Até então eram cinco linhas com o GUID da entrada, o
+/// `partition=`, o caminho do `grub.cfg`, o selo e o caminho do desfecho — nada
+/// que quem está na frente da tela reconheça ou use. O selo e a pasta do
+/// desfecho continuam no `arca.log`, que cada comando escreve logo antes desta
+/// tela. A migração da
+/// entrada legada (C-4) fica dita, porque é a única destas três coisas que
+/// muda algo que a pessoa vê fora do ARCA: o nome no menu de boot do firmware.
 pub fn montar_as_linhas(armado: &Armado) -> String {
     use crate::formato::linha;
 
     let mut saida = String::new();
 
     saida.push_str(&linha(
-        "Entrada de firmware",
+        "Entrada de boot",
         &match &armado.entrada {
-            Entrada::JaEraDoArca => format!(
-                "{} · {} · {}",
-                firmware::ARCA,
-                armado.identificador,
-                armado.alvo.como_bcdedit_escreve()
-            ),
-            Entrada::MigradaDaLegada { de } => format!(
-                "migrada de `{de}` para {} (C-4) · {} · {}",
-                firmware::ARCA,
-                armado.identificador,
-                armado.alvo.como_bcdedit_escreve()
-            ),
+            Entrada::JaEraDoArca => "ok".to_string(),
+            Entrada::MigradaDaLegada { de } => {
+                format!("ok · renomeada de {de} para {}", firmware::ARCA)
+            }
         },
     ));
-    saida.push_str(&linha(
-        "Receita armada",
-        &format!("ok · {}", armado.caminho_do_grub.display()),
-    ));
-    saida.push_str(&linha(
-        "Boot unico",
-        &format!("ok · relido no bcdedit · {}", armado.identificador),
-    ));
-    saida.push_str(&linha("Selo do job", armado.selo.como_texto()));
-
-    // O caminho inteiro, e nao so o nome da pasta. A revisao da E7 pegou isto:
-    // a linha dizia "Desfecho esperado em backup-2026-08-22_Apps", que nao e um
-    // lugar — nada ali diz que aquilo mora sob `ARCA-LOGS\` no `ARCAVAULT`.
-    saida.push_str(&linha(
-        "Desfecho esperado em",
-        &armado.caminho_do_desfecho.to_string_lossy(),
-    ));
+    saida.push_str(&linha("Receita armada", "ok"));
+    saida.push_str(&linha("Boot unico", "ok"));
 
     saida
 }
@@ -604,7 +595,7 @@ mod testes {
 
         assert_eq!(timeout, "30", "o timeout do dispositivo mudou");
         assert!(
-            montar_o_que_vem_pela_frente().contains(&format!("PARADO POR {timeout} SEGUNDOS")),
+            montar_o_que_vem_pela_frente().contains(&format!("espera {timeout} segundos")),
             "o aviso nao diz o timeout de verdade:\n{}",
             montar_o_que_vem_pela_frente()
         );
@@ -619,7 +610,7 @@ mod testes {
         let backup = montar_o_fim(Operacao::Backup);
         assert!(backup.contains("desliga sozinho"), "{backup}");
         assert!(backup.contains("remova o SSD antes de religar"), "{backup}");
-        assert!(!backup.contains("reinicia"), "{backup}");
+        assert!(!backup.contains("Windows"), "{backup}");
 
         for operacao in [
             Operacao::Restauracao,
@@ -627,17 +618,15 @@ mod testes {
             Operacao::Sondagem,
         ] {
             let aviso = montar_o_fim(operacao);
-            assert!(
-                aviso.contains("reinicia sozinho e volta ao Windows"),
-                "{aviso}"
-            );
-            assert!(aviso.contains("`arca resultado`"), "{aviso}");
+            // Ele nao afirma que o reinicio vai para o Windows: uma entrada
+            // sem alvo a frente da ordem decide no POST (P-28), e a linha de
+            // baixo e o que fazer quando nao vai.
+            assert!(aviso.contains("reinicia sozinho"), "{aviso}");
+            assert!(!aviso.contains("volta ao Windows"), "{aviso}");
+            assert!(aviso.contains("arca resultado"), "{aviso}");
             // O caminho de quando o firmware escolhe o HD: a trava 1 de S-7
             // recusa e desliga, e dali a pessoa sai removendo o SSD.
-            assert!(
-                aviso.contains("ja rodou, nao faz nada e desliga"),
-                "{aviso}"
-            );
+            assert!(aviso.contains("desliga sem refazer nada"), "{aviso}");
             assert!(aviso.contains("remova o SSD"), "{aviso}");
             assert!(!aviso.contains("antes de religar"), "{aviso}");
         }
@@ -646,14 +635,14 @@ mod testes {
     #[test]
     fn o_aviso_da_espera_nao_diz_como_a_operacao_termina() {
         // Desde a WPC-671 o fim depende da operacao, e o aviso da espera e
-        // comum aos quatro comandos: dizer "desligar" ali mentiria para tres.
+        // comum aos quatro comandos: dizer "desliga" ali mentiria para tres.
         let aviso = montar_o_que_vem_pela_frente();
-        assert!(!aviso.contains("desligar sozinha"), "{aviso}");
+        assert!(!aviso.contains("desliga sozinho"), "{aviso}");
         assert!(!aviso.contains("AO TERMINAR"), "{aviso}");
     }
 
     #[test]
-    fn o_aviso_da_espera_nomeia_o_menu_e_o_que_desligar_nele_custa() {
+    fn o_aviso_da_espera_nomeia_o_menu_e_manda_nao_desligar() {
         // Nasceu de uma operação real que foi desligada no meio, em 23/08/2026:
         // o menu apareceu, quem estava na frente viu que não era o Windows e
         // desligou. Não havia defeito — a tela é que não dizia o que ia
@@ -662,7 +651,79 @@ mod testes {
 
         assert!(aviso.contains("menu do Clonezilla"), "{aviso}");
         assert!(aviso.contains("NAO DESLIGUE"), "{aviso}");
-        assert!(aviso.contains("C-12"), "diz o que fica para trás: {aviso}");
+    }
+
+    #[test]
+    fn as_telas_de_armar_sao_curtas_e_sem_id_de_regra() {
+        // WPC-670: nenhuma linha passa de 80 colunas, e nenhum identificador
+        // de regra, GUID, `partition=` ou caminho chega a quem está na frente.
+        let armado = Armado {
+            caminho_do_estado: PathBuf::from(ESTADO),
+            caminho_do_grub: PathBuf::from(GRUB),
+            selo: Selo::novo(SELO).unwrap(),
+            entrada: Entrada::MigradaDaLegada {
+                de: firmware::LEGADA.to_string(),
+            },
+            identificador: GUID.to_string(),
+            alvo: Alvo::ParticaoComLetra('R'),
+            caminho_do_desfecho: PathBuf::from(r"E:\ARCA-LOGS\backup-x\arca-fim.txt"),
+            pasta_do_desfecho: "backup-x".to_string(),
+        };
+
+        let mut telas = vec![
+            montar_as_linhas(&armado),
+            montar_o_que_vem_pela_frente().to_string(),
+        ];
+        for operacao in [
+            Operacao::Backup,
+            Operacao::Restauracao,
+            Operacao::Verificacao,
+            Operacao::Sondagem,
+        ] {
+            telas.push(montar_o_fim(operacao).to_string());
+        }
+
+        for tela in telas {
+            for proibido in ["(C-", "(S-", "{", "partition=", "grub.cfg", "bcdedit", SELO] {
+                assert!(!tela.contains(proibido), "`{proibido}` na tela:\n{tela}");
+            }
+            for linha in tela.lines() {
+                assert!(linha.chars().count() <= 80, "linha longa: {linha}");
+            }
+        }
+    }
+
+    #[test]
+    fn as_linhas_de_armar_dizem_ok_e_a_migracao_quando_houve() {
+        let mut armado = Armado {
+            caminho_do_estado: PathBuf::from(ESTADO),
+            caminho_do_grub: PathBuf::from(GRUB),
+            selo: Selo::novo(SELO).unwrap(),
+            entrada: Entrada::JaEraDoArca,
+            identificador: GUID.to_string(),
+            alvo: Alvo::ParticaoComLetra('R'),
+            caminho_do_desfecho: PathBuf::from(r"E:\ARCA-LOGS\backup-x\arca-fim.txt"),
+            pasta_do_desfecho: "backup-x".to_string(),
+        };
+
+        let linhas = montar_as_linhas(&armado);
+        assert!(
+            linhas.contains(&crate::formato::linha("Entrada de boot", "ok")),
+            "{linhas}"
+        );
+        assert!(
+            linhas.contains(&crate::formato::linha("Boot unico", "ok")),
+            "{linhas}"
+        );
+
+        armado.entrada = Entrada::MigradaDaLegada {
+            de: "Clonezilla".to_string(),
+        };
+        let migrada = montar_as_linhas(&armado);
+        assert!(
+            migrada.contains("renomeada de Clonezilla para ARCA"),
+            "{migrada}"
+        );
     }
     const LEGADO: &str = include_str!("../recursos/capturas/bcdedit-enum-firmware-legado-pt.txt");
 

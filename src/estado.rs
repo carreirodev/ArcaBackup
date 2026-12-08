@@ -762,12 +762,14 @@ pub enum RecusaDoEstado {
     },
 }
 
+// WPC-670, 08/12/2026: a tela diz so o que aconteceu; o porque de cada recusa
+// mora no comentario da variante, e o nome dela vai para o `arca.log`.
 impl fmt::Display for RecusaDoEstado {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             RecusaDoEstado::Truncado => write!(
                 f,
-                "o arquivo termina no meio: e o rastro de um desligamento durante a gravacao. Nao da para saber o que estava armado, e o ARCA nao lê estado pela metade"
+                "o arquivo esta cortado, como fica num desligamento durante a gravacao"
             ),
             RecusaDoEstado::CaractereInesperado {
                 posicao,
@@ -779,7 +781,7 @@ impl fmt::Display for RecusaDoEstado {
             ),
             RecusaDoEstado::EscapeNoTexto => write!(
                 f,
-                "ha uma barra invertida num valor, e o ARCA nunca escreve uma: os cinco campos deste arquivo nao alcancam caractere que precise de escape. Este arquivo nao foi escrito pelo ARCA"
+                "ha uma barra invertida num valor, e o ARCA nunca escreve uma"
             ),
             RecusaDoEstado::CaractereDeControle { codigo } => write!(
                 f,
@@ -792,7 +794,7 @@ impl fmt::Display for RecusaDoEstado {
             ),
             RecusaDoEstado::ChaveDesconhecida { chave } => write!(
                 f,
-                "o arquivo traz a chave `{chave}`, que esta versao do ARCA nao conhece. Agir sobre metade de um estado seria pior do que recusar"
+                "o arquivo traz a chave `{chave}`, que esta versao do ARCA nao conhece"
             ),
             RecusaDoEstado::ChaveRepetida { chave } => {
                 write!(f, "a chave `{chave}` aparece mais de uma vez")
@@ -812,36 +814,29 @@ impl fmt::Display for RecusaDoEstado {
                 comando,
                 nomeia_disco: true,
                 ..
-            } => write!(
-                f,
-                "o estado diz `{comando}`, que nomeia um disco na receita, e o campo `disco` esta vazio. Nao se arma uma operacao sobre um disco que o arquivo nao diz qual e"
-            ),
+            } => write!(f, "o job e `{comando}` e nao diz o disco"),
             RecusaDoEstado::DiscoIncoerente { comando, tem, .. } => write!(
                 f,
-                "o estado diz `{comando}`, que nao nomeia disco nenhum na receita, e o campo `disco` tras `{tem}`. Um disco guardado por uma operacao que nao o usa e um valor que ninguem confere"
+                "o job e `{comando}`, que nao usa disco, e traz o disco `{tem}`"
             ),
             RecusaDoEstado::NomeIncoerente {
                 comando,
                 nomeia_imagem: true,
                 ..
-            } => write!(
-                f,
-                "o estado diz `{comando}`, que opera sobre uma imagem, e o campo `nome` esta vazio. E do nome que sai a pasta do desfecho, e sem ele o desfecho iria para o lugar de outra operacao"
-            ),
+            } => write!(f, "o job e `{comando}` e nao diz a imagem"),
             RecusaDoEstado::NomeIncoerente { comando, tem, .. } => write!(
                 f,
-                "o estado diz `{comando}`, que nao opera sobre imagem nenhuma — ela lê os discos da maquina —, e o campo `nome` tras `{tem}`. Um nome guardado por uma operacao que nao o usa e um valor que ninguem confere"
+                "o job e `{comando}`, que nao usa imagem, e traz a imagem `{tem}`"
             ),
             RecusaDoEstado::NomeInvalido(recusa) => {
-                write!(f, "o nome gravado nao passa por B-2: {recusa}")
+                write!(f, "o nome de imagem gravado nao serve: {recusa}")
             }
             RecusaDoEstado::DiscoInvalido { tem } => {
                 write!(f, "`{tem}` nao e nome de disco do Linux")
             }
-            RecusaDoEstado::SemComputador { comando } => write!(
-                f,
-                "o estado diz `{comando}` e o campo `computador` esta vazio. Todo job diz de qual computador e, e sem isso nao se sabe quem o armou"
-            ),
+            RecusaDoEstado::SemComputador { comando } => {
+                write!(f, "o job e `{comando}` e nao diz de qual computador e")
+            }
             RecusaDoEstado::ComputadorInvalido { tem } => {
                 write!(f, "`{tem}` nao e numero de placa-mae que o ARCA aceite")
             }
@@ -861,7 +856,7 @@ impl fmt::Display for RecusaDoEstado {
             ),
             RecusaDoEstado::ValorPrecisaEscape { chave, caractere } => write!(
                 f,
-                "o valor de `{chave}` tem `{caractere}`, que precisaria de escape no JSON. Nenhum dos seis campos deveria alcancar esse caractere, e escrever o arquivo assim produziria um estado que nem o proprio ARCA leria"
+                "o valor de `{chave}` tem `{caractere}`, que o ARCA nao grava"
             ),
         }
     }

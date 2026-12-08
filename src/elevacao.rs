@@ -141,6 +141,7 @@ mod testes {
         let erro = garantir(&privilegios, &brutos(&["arca.exe", "list"])).unwrap_err();
 
         assert!(matches!(erro, Erro::ElevacaoRecusada));
-        assert!(erro.to_string().contains("elevacao recusada"));
+        assert!(erro.to_string().contains("permissao de administrador"));
+        assert!(erro.to_string().contains("Rode de novo"));
     }
 }

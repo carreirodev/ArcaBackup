@@ -16,7 +16,7 @@ use crate::desfecho::{self, Encontrado};
 use crate::dispositivo::{self, Dispositivo};
 use crate::erro::Resultado;
 use crate::estado::{self, Estado};
-use crate::firmware::{self, Alvo, Leitura, Procedencia};
+use crate::firmware::{self, Alvo, Leitura};
 use crate::formato::{linha, tamanho};
 use crate::imagens::{self, Pasta};
 use crate::portas::{Arquivos, TipoDeMidia, Volume};
@@ -112,7 +112,7 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
         match &estado_do_job {
             EstadoDoJob::Nenhum => "nenhum".to_string(),
             EstadoDoJob::Pendente { estado, desfecho } => format!(
-                "{} · selo {} · desfecho: {desfecho}",
+                "{} · selo {} · desfecho: {desfecho:?}",
                 estado.descricao(),
                 estado.selo
             ),
@@ -233,30 +233,16 @@ fn ler_o_job(
 }
 
 /// O diagnostico inteiro, em texto.
-/// A linha `Disco alvo`, que nem todo job tem.
 ///
-/// A verificacao armada da E11 nao nomeia disco nenhum — o `ocs-chkimg` opera
-/// sobre a imagem —, e o campo vem vazio do `estado.json`. Uma linha em branco
-/// ali faria quem lê procurar o que se perdeu; a linha diz o que aconteceu, que
-/// e nao haver disco a nomear.
-fn disco_alvo(estado: &Estado) -> String {
-    match (&estado.disco, estado.comando) {
-        (Some(disco), _) => disco.to_string(),
-
-        // **A frase da E11 nao servia para a quarta operacao**, e dizer
-        // `sondagem lê a imagem` seria falso duas vezes: a sondagem nao lê
-        // imagem nenhuma, e ela existe justamente para o dispositivo que nao
-        // tem uma. E o padrao de sempre — peca nova encaixada em peca antiga
-        // —, e aqui a peca antiga e um `format!` que supunha haver so um
-        // motivo para nao haver disco.
-        (None, crate::receita::Operacao::Sondagem) => {
-            "nenhum · a sondagem lê TODOS os discos, e nao nomeia nenhum".to_string()
-        }
-
-        (None, comando) => format!("nenhum · `{}` lê a imagem, e nao um disco", comando.nome()),
-    }
-}
-
+/// # Curto desde a WPC-670
+///
+/// WPC-670, 08/12/2026: a tela diz so o que aconteceu e o que fazer; o porque
+/// mora aqui. Sairam o identificador da entrada, o `partition=R:`, o `.efi`,
+/// o selo, o momento do armar e a pasta do desfecho: nenhum deles muda o que
+/// quem esta na frente da tela faz, e todos continuam no `arca.log` ou no
+/// proprio dispositivo. Ficou o que responde as perguntas do comando — qual
+/// dispositivo, se ha algo armado e o que fazer — e os avisos que protegem o
+/// disco, numa linha cada.
 pub fn montar(diagnostico: &Diagnostico) -> String {
     let mut saida = String::new();
 
@@ -272,7 +258,7 @@ pub fn montar(diagnostico: &Diagnostico) -> String {
     ));
     saida.push('\n');
 
-    saida.push_str(&secao_do_firmware(
+    saida.push_str(&secao_do_boot(
         diagnostico.firmware,
         diagnostico.dispositivo,
     ));
@@ -308,21 +294,19 @@ fn secao_do_dispositivo(dispositivo: &Dispositivo) -> String {
             Some(boot) => descrever(boot),
             // Sem `ARCABOOT` da para listar imagens, e nao da para armar: a
             // receita e o estado do job moram nele (§4.1).
-            None => "ausente — sem ele nao ha onde gravar receita nem estado".to_string(),
+            None => "ausente · sem ele nao da para armar".to_string(),
         },
     ));
 
+    // C-6: o Windows chama o `ARCABOOT` de midia removivel, e o `bcdedit`
+    // recusa esse alvo em silencio — responde "exito" e mantem o valor
+    // antigo. O que a pessoa precisa saber e so a consequencia.
     if dispositivo
         .boot
         .as_ref()
         .is_some_and(|boot| boot.tipo_de_midia == TipoDeMidia::Removivel)
     {
-        saida.push_str(concat!(
-            "\n  AVISO (C-6): o Windows classifica o ARCABOOT como midia removivel.\n",
-            "  O bcdedit recusa esse alvo em silencio — responde \"exito\" e mantem o\n",
-            "  valor antigo. Um dispositivo assim boota por F12, nunca por entrada de\n",
-            "  firmware.\n"
-        ));
+        saida.push_str("  Midia removivel: este dispositivo so boota pelo menu do F12.\n");
     }
 
     saida
@@ -343,61 +327,33 @@ fn descrever(volume: &Volume) -> String {
     )
 }
 
-/// A entrada do ARCA no firmware, e para onde ela aponta de verdade.
-fn secao_do_firmware(leitura: &Leitura, dispositivo: &Dispositivo) -> String {
-    let mut saida = String::from("Entrada de firmware\n");
+/// A entrada do ARCA no firmware, e por onde o computador boota quando
+/// ninguem pede nada.
+fn secao_do_boot(leitura: &Leitura, dispositivo: &Dispositivo) -> String {
+    let mut saida = String::from("Boot deste computador\n");
 
     let Some(achado) = leitura.entrada_do_arca() else {
-        saida.push_str(&linha(&format!("Entrada {}", firmware::ARCA), "nenhuma"));
-        saida.push_str(&linha(&format!("Entrada {}", firmware::LEGADA), "nenhuma"));
-        // Esta frase dizia "a etapa E7 cria a entrada", e a E7 chegou fazendo
+        // Esta linha dizia "a etapa E7 cria a entrada", e a E7 chegou fazendo
         // o contrario: ela **recusa** em vez de criar (C-4). Depois mandou
         // para o `arca prepare`, que apaga o disco; desde a WPC-664 manda para
         // o `arca sondar`, que cria a entrada sem apagar nada — o caso comum
         // desta linha e um dispositivo pronto num computador que nunca o viu.
-        // Uma linha de diagnostico que promete uma saida que nao existe e pior
-        // do que uma que so descreve.
-        saida.push_str(&format!(
-            "  Nao ha por onde bootar no dispositivo sem passar pelo F12, e `arca backup`\n\
-             \x20 recusa sem uma delas — armar migra a entrada que existe, e nao cria\n\
-             \x20 entrada de boot (C-4). `arca sondar` cria a entrada neste computador\n\
-             \x20 sem apagar nada do dispositivo. Ha {} entrada(s) de boot no\n\
-             \x20 firmware deste computador.\n",
-            leitura.entradas.len()
-        ));
+        saida.push_str(&linha("Entrada de boot", "nenhuma · crie com: arca sondar"));
         return saida;
     };
 
+    // A legada (C-4) aparece pelo nome que tem, sem nota: e a entrada certa
+    // com o nome antigo, e quem a renomeia e o armar, sozinho. A pessoa nao
+    // tem nada a fazer com isso.
+    let destino = match (&achado.entrada.caminho, &achado.entrada.alvo) {
+        // Sem `.efi` a entrada nao boota em nada, aponte para onde apontar.
+        (None, _) => "incompleta".to_string(),
+        (Some(_), Some(alvo)) => confere_com_o_arcaboot(alvo, dispositivo),
+        (Some(_), None) => "sem destino".to_string(),
+    };
     saida.push_str(&linha(
-        "Descricao",
-        &match achado.procedencia {
-            Procedencia::Propria => achado.descricao.to_string(),
-            // C-4: a legada nao e um problema, e a entrada certa com o nome
-            // antigo. Quem a renomeia e a E7, ao armar.
-            Procedencia::Legada => format!("{} · legada, a migrar (C-4)", achado.descricao),
-        },
-    ));
-    saida.push_str(&linha("Identificador", &achado.entrada.identificador));
-
-    saida.push_str(&linha(
-        "Aponta para",
-        &match &achado.entrada.alvo {
-            Some(alvo) => format!(
-                "{} · {}",
-                alvo.como_bcdedit_escreve(),
-                confere_com_o_arcaboot(alvo, dispositivo)
-            ),
-            None => "nada — a entrada existe e nao diz para onde ir".to_string(),
-        },
-    ));
-
-    saida.push_str(&linha(
-        "Carrega",
-        achado
-            .entrada
-            .caminho
-            .as_deref()
-            .unwrap_or("nada — a entrada nao diz que .efi carregar"),
+        "Entrada de boot",
+        &format!("{} · {destino}", achado.descricao),
     ));
 
     saida.push_str(&secao_da_ordem_de_boot(leitura, dispositivo));
@@ -528,19 +484,34 @@ pub fn lugar_do_dispositivo(leitura: &Leitura, dispositivo: &Dispositivo) -> Lug
     }
 }
 
+/// O aviso de quando religar pode bootar no dispositivo sem ninguem pedir.
+///
+/// Uma linha so desde a WPC-670 (08/12/2026), a mesma que o fim do
+/// `arca prepare` usa. O porque — a entrada que nao diz para onde aponta e
+/// que o firmware resolve no POST (P-28), e o ciclo de boot que poe o
+/// dispositivo em primeiro (ADR-0009) — mora nos comentarios de
+/// [`secao_da_ordem_de_boot`].
+const AVISO_DA_ENTRADA_SEM_ALVO: &str =
+    "  Ao religar, remova o SSD para ter certeza de que o Windows sobe.\n";
+
+/// O aviso de quando o dispositivo esta em primeiro na ordem permanente.
+const AVISO_DO_DISPOSITIVO_EM_PRIMEIRO: &str =
+    "  Remova o SSD antes de religar: com ele conectado, o computador boota nele.\n";
+
 /// Por onde a maquina boota quando ninguem pede nada, e o que isso muda no
 /// proximo reinicio.
 ///
 /// **Le, e nunca escreve.** C-5 proibe o ARCA de mexer na ordem permanente, e
 /// a proibicao nao tem clausula para o caso de ele achar que esta arrumando. O
-/// que o ARCA pode fazer e dizer o que leu.
+/// que o ARCA pode fazer e dizer o que leu — e pedir para tirar o SSD.
 ///
 /// A linha existe desde o
 /// [ADR-0009](../../docs/adr/0009-a-ordem-permanente-muda-no-ciclo-de-boot.md),
 /// e o que a motivou foi uma medicao: **o ciclo de boot pelo dispositivo poe a
 /// entrada de volta na ordem**, e depois de um backup ela costuma estar em
-/// primeiro. O dado ja vinha sendo lido em todo comando — o `{fwbootmgr}` sai
-/// inteiro do `bcdedit` — e nao estava sendo dito a ninguem.
+/// primeiro. Inerte, o dispositivo para no menu do Clonezilla e espera
+/// alguem; armado, a receita roda. Remover o SSD antes de religar resolve os
+/// dois, e e o que o aviso de C-9 ja pedia.
 ///
 /// # A pergunta e sobre o dispositivo, e nao sobre a entrada do ARCA
 ///
@@ -556,6 +527,14 @@ pub fn lugar_do_dispositivo(leitura: &Leitura, dispositivo: &Dispositivo) -> Lug
 ///
 /// O que decide o boot e **para onde a entrada aponta**, e nao como ela se
 /// chama — que e a mesma licao de C-4 e de C-6, aplicada a ordem.
+///
+/// # A entrada sem alvo (P-28)
+///
+/// Uma entrada que o `bcdedit` imprime so com o nome, sem `device` nem
+/// `path`, e resolvida pelo firmware no POST, pelo que estiver conectado. O
+/// ARCA nao tem contra o que conferi-la: com uma dessas a frente do
+/// dispositivo, a tela **nao afirma** que religar sobe o Windows — ninguem
+/// mediu que nao sobe, e ninguem mediu que sobe.
 fn secao_da_ordem_de_boot(leitura: &Leitura, dispositivo: &Dispositivo) -> String {
     // Sem o bloco do `{fwbootmgr}`, `ordem_permanente` vem vazia — e vazia e
     // indistinguivel de "o dispositivo esta fora da ordem", que e a resposta
@@ -563,123 +542,64 @@ fn secao_da_ordem_de_boot(leitura: &Leitura, dispositivo: &Dispositivo) -> Strin
     // que `viu_o_gerenciador` existe: "nao entendi a resposta" nao pode virar
     // uma afirmacao de seguranca. Mesma guarda que `armar` e `desarme` fazem.
     if !leitura.viu_o_gerenciador {
-        return linha(
-            "Ordem de boot",
-            "nao foi possivel ler o {fwbootmgr} — nada a afirmar sobre ela",
-        );
+        return linha("Ordem de boot", "nao deu para ler");
     }
 
-    let total = leitura.ordem_permanente.len();
     let LugarNaOrdem {
         posicao,
-        quantas,
         sem_alvo_a_frente,
+        ..
     } = lugar_do_dispositivo(leitura, dispositivo);
 
-    let Some(posicao) = posicao else {
-        // "Nenhuma leva ao dispositivo" e uma afirmacao, e ela nao pode ser
-        // feita por cima de uma entrada que nao diz para onde aponta — P-28.
-        let Some(sem_alvo) = &sem_alvo_a_frente else {
-            return linha(
-                "Ordem de boot",
-                &format!(
-                    "{total} entrada(s), nenhuma para o dispositivo · so o boot unico leva a ele"
-                ),
-            );
-        };
-        let mut saida = linha(
-            "Ordem de boot",
-            &format!("{total} entrada(s), nenhuma que se saiba levar ao dispositivo"),
-        );
-        saida.push_str(&aviso_da_entrada_sem_alvo(sem_alvo));
-        return saida;
-    };
-
-    // O que vem antes decide. Se ha alguma coisa a frente da primeira entrada
-    // do dispositivo, e ela que boota — e o aviso nao se aplica.
-    if posicao > 0 {
-        let (identificador, entrada) = leitura
-            .ordem_resolvida()
-            .next()
-            .expect("a ordem tem o dispositivo depois do primeiro");
-        let nome = firmware::nome_na_ordem(identificador, entrada);
-        let mut saida = linha(
-            "Ordem de boot",
-            &format!(
-                "dispositivo em {}o de {total} · `{nome}` vem antes",
-                posicao + 1
-            ),
-        );
-        // Nomear quem vem antes so tranquiliza se aquilo que vem antes disser
-        // para onde vai. P-28: o aviso mora no ramo do dispositivo em
-        // primeiro, e sem isto ele seria engolido aqui.
-        if let Some(sem_alvo) = &sem_alvo_a_frente {
-            saida.push_str(&aviso_da_entrada_sem_alvo(sem_alvo));
-        }
+    // "Nao leva ao dispositivo" e uma afirmacao, e ela nao pode ser feita por
+    // cima de uma entrada que nao diz para onde aponta — P-28. Isso vale com
+    // o dispositivo fora da ordem e com ele atras de outra entrada.
+    if sem_alvo_a_frente.is_some() {
+        let mut saida = linha("Ordem de boot", "incerta");
+        saida.push_str(AVISO_DA_ENTRADA_SEM_ALVO);
         return saida;
     }
 
-    let quais = if quantas > 1 {
-        format!(" · {quantas} entradas levam a ele")
-    } else {
-        String::new()
-    };
-    let mut saida = linha(
-        "Ordem de boot",
-        &format!("dispositivo em 1o de {total} · todo reinicio boota nele{quais}"),
-    );
-    saida.push_str(concat!(
-        "\n  Enquanto o SSD estiver conectado, a maquina boota nele sem boot unico\n",
-        "  nenhum. Inerte, ele para no menu do Clonezilla e espera alguem;\n",
-        "  armado, a receita roda. O ARCA nao pos a entrada ai e nao a tira —\n",
-        "  mexer na ordem permanente e o que C-5 proibe. Quem a pos foi o proprio\n",
-        "  ciclo de boot pelo dispositivo (ADR-0009). Remover o SSD antes de\n",
-        "  religar resolve, e e o que o aviso de C-9 ja pedia.\n"
-    ));
-    saida
-}
-
-/// O que a tela diz quando ha, a frente do dispositivo, uma entrada que nao
-/// declara alvo — P-28.
-///
-/// **Ele nao afirma que a maquina boota no dispositivo**, porque isso ninguem
-/// mediu; ele deixa de afirmar o contrario, que era o que a tela fazia de
-/// graca. E a mesma forma da guarda de `viu_o_gerenciador` logo acima: nao
-/// entendi a resposta, entao nao ha o que garantir.
-fn aviso_da_entrada_sem_alvo(nome: &str) -> String {
-    format!(
-        concat!(
-            "\n  A entrada `{}` esta na frente do dispositivo na\n",
-            "  ordem permanente e NAO DIZ para onde aponta: o `bcdedit` imprime dela\n",
-            "  so o nome, sem `device` nem `path`, e quem a resolve e o firmware, no\n",
-            "  POST, pelo que estiver conectado. O ARCA nao tem contra o que\n",
-            "  conferi-la, entao ele nao afirma que ligar a maquina sobe o Windows —\n",
-            "  trate como se ela pudesse levar ao dispositivo. Remover o SSD antes de\n",
-            "  religar tira a duvida (P-28).\n"
-        ),
-        nome
-    )
+    match posicao {
+        None => linha("Ordem de boot", "ok · o dispositivo nao esta nela"),
+        Some(0) => {
+            let mut saida = linha("Ordem de boot", "o dispositivo vem primeiro");
+            saida.push_str(AVISO_DO_DISPOSITIVO_EM_PRIMEIRO);
+            saida
+        }
+        // O que vem antes decide, e o nome dele fica porque e o que a pessoa
+        // reconhece no menu do firmware.
+        Some(_) => {
+            let (identificador, entrada) = leitura
+                .ordem_resolvida()
+                .next()
+                .expect("a ordem tem o dispositivo depois do primeiro");
+            let nome = firmware::nome_na_ordem(identificador, entrada);
+            linha("Ordem de boot", &format!("ok · `{nome}` em primeiro"))
+        }
+    }
 }
 
 /// Se a entrada de firmware aponta para o `ARCABOOT` que esta na mesa.
 ///
 /// Esta e a pergunta que o `status` existe para responder. A entrada guarda uma
-/// letra, e letra muda de uma conexao para outra: uma entrada armada apontando
-/// para a letra de ontem manda a maquina bootar em outra coisa — ou em nada.
+/// letra, e letra muda de uma conexao para outra: uma entrada apontando para a
+/// letra de ontem manda a maquina bootar em outra coisa — ou em nada. Armar
+/// reaponta a entrada (C-6), e por isso a tela so diz o que viu.
 fn confere_com_o_arcaboot(alvo: &Alvo, dispositivo: &Dispositivo) -> String {
     let Some(boot) = &dispositivo.boot else {
-        return "sem ARCABOOT conectado para conferir".to_string();
+        return "nao da para conferir sem o ARCABOOT".to_string();
     };
 
     match (alvo.letra(), boot.letra) {
         (Some(apontada), Some(atual)) if apontada.eq_ignore_ascii_case(&atual) => {
-            "o ARCABOOT deste dispositivo".to_string()
+            "aponta para este dispositivo".to_string()
         }
-        (Some(_), Some(atual)) => format!("NAO e o ARCABOOT, que esta em {atual}:"),
+        (Some(_), Some(_)) => "aponta para outro volume".to_string(),
         // Uma entrada por caminho de dispositivo (`\Device\HarddiskVolume1`)
         // nao da para conferir por letra, e inventar uma correspondencia aqui
         // seria pior do que admitir que nao se sabe.
-        _ => "nao da para conferir por letra".to_string(),
+        _ => "nao da para conferir".to_string(),
     }
 }
 
@@ -691,92 +611,55 @@ fn confere_com_o_arcaboot(alvo: &Alvo, dispositivo: &Dispositivo) -> String {
 /// Um `arca desarmar` limpa a marca de boot unico e **nao toca no
 /// `estado.json`** — desarmar nao consulta estado nenhum (C-1) e nao escreve
 /// nele. Depois dele esta secao mostra "Boot unico: nao armado" ao lado de um
-/// job pendente, e isso e exatamente o que aconteceu: o dispositivo esta
-/// inerte, e o job continua registrado por colher. Quem encerra o job e o
-/// `arca resultado`, ao colher o desfecho.
+/// job por colher, e isso e exatamente o que aconteceu: o dispositivo esta
+/// inerte, e o job continua registrado. Quem encerra o job e o
+/// `arca resultado`, ao colher o desfecho — e e o que a tela manda rodar.
 ///
-/// # O titulo varia com o estado, e a revisao explicou por que
+/// # O rotulo e `Ultimo job` em todo caso
 ///
-/// Ele era `Job pendente` fixo. Com a linha nova da E8, um job **colhido**
-/// saia sob esse titulo — "Job pendente / Estado no ARCABOOT: ja colhido,
-/// nada esperando" —, que e uma versao menor exatamente da contradicao que a
-/// E8 existia para fechar. Uma peca nova encaixada numa peca antiga que
-/// ninguem releu ao encaixar, pela quarta vez neste projeto.
+/// O titulo ja foi `Job pendente` fixo, e um job **colhido** saia debaixo
+/// dele — uma versao menor da contradicao que a E8 existia para fechar. Um
+/// rotulo so, com a situacao no valor, nao afirma nada que o valor nao diga.
+///
+/// O estado ilegivel **nunca** vira "nenhum": um dispositivo com job armado e
+/// estado corrompido continua armado, e a linha manda desarmar.
 fn secao_do_job(leitura: &Leitura, estado: &EstadoDoJob) -> String {
-    let titulo = match estado {
-        EstadoDoJob::Pendente { .. } => "Job pendente",
-        EstadoDoJob::Colhido { .. } => "Ultimo job, ja colhido",
-        // Sem estado legivel, o titulo nao pode afirmar nem uma coisa nem
-        // outra: o que se sabe e que se foi olhar.
-        EstadoDoJob::Nenhum | EstadoDoJob::Ilegivel { .. } | EstadoDoJob::SemOndeOlhar { .. } => {
-            "Job"
-        }
-    };
-    let mut saida = format!("{titulo}\n");
+    let mut saida = String::from("Job\n");
 
     saida.push_str(&linha(
         "Boot unico",
-        &if leitura.tem_boot_unico() {
-            format!("ARMADO para {}", leitura.boot_unico.join(", "))
+        if leitura.tem_boot_unico() {
+            "armado"
         } else {
-            "nao armado".to_string()
-        },
-    ));
-
-    saida.push_str(&linha(
-        "Estado no ARCABOOT",
-        &match estado {
-            EstadoDoJob::Nenhum => "nenhum".to_string(),
-            EstadoDoJob::Pendente { estado, .. } => {
-                format!("{} · POR COLHER", estado.descricao())
-            }
-            EstadoDoJob::Colhido { estado } => {
-                format!("{} · ja colhido, nada esperando", estado.descricao())
-            }
-            EstadoDoJob::Ilegivel { .. } => "presente e ILEGIVEL".to_string(),
-            // O motivo vai na linha, e nao uma frase fixa: com o `ARCABOOT`
-            // sem letra, dizer "sem ARCABOOT" mandaria alguem procurar um
-            // dispositivo que ja esta conectado.
-            EstadoDoJob::SemOndeOlhar { motivo } => format!("nao da para olhar — {motivo}"),
+            "nao armado"
         },
     ));
 
     match estado {
+        EstadoDoJob::Nenhum => saida.push_str(&linha("Ultimo job", "nenhum")),
         EstadoDoJob::Pendente { estado, desfecho } => {
-            // O selo aparece inteiro: e ele que a mensagem de job fantasma vai
-            // nomear, e sem os dois lados a vista ninguem confere nada.
-            saida.push_str(&linha("Selo", estado.selo.como_texto()));
-            saida.push_str(&linha("Disco alvo", &disco_alvo(estado)));
             saida.push_str(&linha(
-                "Armado em",
-                &format!("{} · informativo, nunca comparado", estado.armado_em),
+                "Ultimo job",
+                &format!("{} · por colher", estado.descricao()),
             ));
-            saida.push_str(&linha("Pasta do desfecho", &desfecho::pasta_do_job(estado)));
             saida.push_str(&linha("Desfecho", &desfecho.to_string()));
+            saida.push_str("  Rode: arca resultado\n");
         }
-        EstadoDoJob::Colhido { estado } => {
-            saida.push_str(&linha("Selo", estado.selo.como_texto()));
-            saida.push_str(&linha("Disco alvo", &disco_alvo(estado)));
-            saida.push_str(&linha(
-                "Armado em",
-                &format!("{} · informativo, nunca comparado", estado.armado_em),
-            ));
-            saida.push_str(concat!(
-                "\n  Este job ja foi colhido: o `arca resultado` leu o desfecho dele e disse\n",
-                "  o que era. O `estado.json` fica no dispositivo de proposito — e o unico\n",
-                "  registro que liga este selo a este nome, e o ARCA nao apaga nada (B-10).\n"
-            ));
+        EstadoDoJob::Colhido { estado } => saida.push_str(&linha(
+            "Ultimo job",
+            &format!("{} · ja colhido", estado.descricao()),
+        )),
+        EstadoDoJob::Ilegivel { .. } => {
+            saida.push_str(&linha("Ultimo job", "ilegivel"));
+            saida.push_str("  O dispositivo pode estar armado. Rode: arca desarmar\n");
         }
-        EstadoDoJob::Ilegivel { motivo } => {
-            saida.push_str(&format!(
-                "\n  O `estado.json` esta no dispositivo e nao da para entender:\n\
-                 \x20 {motivo}\n\
-                 \x20 Isto nao e o mesmo que nao haver job. Se o boot unico acima estiver\n\
-                 \x20 armado, ha uma receita esperando e nao se sabe qual — rode\n\
-                 \x20 `arca desarmar` antes de reiniciar.\n"
-            ));
+        // O motivo vai junto, e nao uma frase fixa: com o `ARCABOOT` sem
+        // letra, dizer "sem ARCABOOT" mandaria alguem procurar um dispositivo
+        // que ja esta conectado.
+        EstadoDoJob::SemOndeOlhar { motivo } => {
+            saida.push_str(&linha("Ultimo job", "nao da para ler"));
+            saida.push_str(&format!("  {motivo}\n"));
         }
-        EstadoDoJob::Nenhum | EstadoDoJob::SemOndeOlhar { .. } => {}
     }
 
     saida
@@ -886,16 +769,49 @@ mod testes {
             "faltaram as imagens"
         );
         assert!(
-            saida.contains("{f4057bd0-65a4-11f1-b0f1-aa4ed9bd2b34}"),
-            "faltou a entrada de firmware"
+            saida.contains("Entrada de boot"),
+            "faltou a entrada de firmware:\n{saida}"
         );
-        // Sem `estado.json`, o titulo e `Job` — nao `Job pendente`, que
-        // afirmaria haver um, nem `Ultimo job`, que afirmaria ter havido.
         assert!(saida.contains("Boot unico"), "faltou o job:\n{saida}");
-        assert!(
-            !saida.contains("Job pendente"),
-            "disse que ha job pendente sem estado nenhum:\n{saida}"
-        );
+        // Sem `estado.json`, a linha diz que nao ha job — e nao afirma que ha
+        // um por colher.
+        assert!(saida.contains(&linha("Ultimo job", "nenhum")), "{saida}");
+        assert!(!saida.contains("por colher"), "{saida}");
+    }
+
+    #[test]
+    fn a_tela_nao_traz_identificador_nem_passa_de_80_colunas() {
+        // WPC-670: nada do funcionamento interno na tela — nem GUID, nem
+        // `partition=`, nem ID de regra —, e nenhuma linha passa de 80 colunas.
+        // O caso e o mais carregado que ha: o dispositivo em primeiro na
+        // ordem e um job por colher.
+        let leitura = firmware::ler(POS_MARCO);
+        let saida = montar(&Diagnostico {
+            dispositivo: &dispositivo_conectado(),
+            pastas: &uma_imagem(),
+            firmware: &leitura,
+            estado_do_job: job_pendente(Encontrado::SemArquivo),
+        });
+
+        for proibido in [
+            "{f4057bd0",
+            "partition=",
+            ".efi",
+            "(C-",
+            "C-5",
+            "P-28",
+            "ADR-",
+            DO_JOB,
+        ] {
+            assert!(!saida.contains(proibido), "sobrou `{proibido}`:\n{saida}");
+        }
+        let desfecho = Encontrado::SemArquivo.to_string();
+        for linha in saida.lines().filter(|linha| !linha.contains(&desfecho)) {
+            assert!(
+                linha.chars().count() <= 80,
+                "linha com mais de 80 colunas: `{linha}`"
+            );
+        }
     }
 
     #[test]
@@ -903,8 +819,8 @@ mod testes {
         let saida = montar_com(&dispositivo_conectado(), PT);
         assert!(
             saida.contains(&linha(
-                "Aponta para",
-                "partition=R: · o ARCABOOT deste dispositivo"
+                "Entrada de boot",
+                "ARCA · aponta para este dispositivo"
             )),
             "{saida}"
         );
@@ -912,9 +828,9 @@ mod testes {
 
     #[test]
     fn a_entrada_que_aponta_para_outra_letra_e_denunciada() {
-        // Letra muda de uma conexao para outra. Uma entrada armada apontando
-        // para a letra de ontem manda a maquina bootar em outra coisa, e o
-        // status existe para dizer isso antes de alguem armar.
+        // Letra muda de uma conexao para outra. Uma entrada apontando para a
+        // letra de ontem manda a maquina bootar em outra coisa, e o status
+        // existe para dizer isso.
         let dispositivo = Dispositivo {
             boot: Some(volume(
                 dispositivo::ARCABOOT,
@@ -927,41 +843,43 @@ mod testes {
 
         let saida = montar_com(&dispositivo, PT);
         assert!(
-            saida.contains("NAO e o ARCABOOT, que esta em S:"),
+            saida.contains(&linha("Entrada de boot", "ARCA · aponta para outro volume")),
             "{saida}"
         );
     }
 
     #[test]
-    fn a_entrada_legada_aparece_como_a_migrar() {
+    fn a_entrada_legada_aparece_pelo_nome_que_tem() {
         // C-4: nao e um problema a resolver a mao, e a entrada certa com o nome
-        // antigo. Quem a renomeia e a E7.
+        // antigo, e quem a renomeia e o armar. A tela mostra o nome e nao
+        // explica a migracao.
         let saida = montar_com(&dispositivo_conectado(), LEGADO);
 
         assert!(
-            saida.contains(&linha("Descricao", "Clonezilla · legada, a migrar (C-4)")),
+            saida.contains(&linha(
+                "Entrada de boot",
+                "Clonezilla · aponta para este dispositivo"
+            )),
             "{saida}"
         );
-        assert!(saida.contains("{f4057bd0-65a4-11f1-b0f1-aa4ed9bd2b34}"));
+        assert!(!saida.contains("(C-4)"), "{saida}");
     }
 
     #[test]
-    fn sem_entrada_de_firmware_o_status_diz_o_que_falta() {
+    fn sem_entrada_de_firmware_o_status_diz_o_que_fazer() {
         let saida = montar_com(&dispositivo_conectado(), "");
 
-        assert!(saida.contains(&linha("Entrada ARCA", "nenhuma")), "{saida}");
         assert!(
-            saida.contains(&linha("Entrada Clonezilla", "nenhuma")),
+            saida.contains(&linha("Entrada de boot", "nenhuma · crie com: arca sondar")),
             "{saida}"
         );
-        assert!(saida.contains("F12"), "faltou dizer como bootar sem ela");
     }
 
     #[test]
-    fn o_boot_unico_armado_aparece_em_maiuscula() {
+    fn o_boot_unico_armado_aparece() {
         // Job armado e a diferenca entre a maquina reiniciar no Windows e
-        // reiniciar no Clonezilla com uma receita esperando. Nao pode passar
-        // despercebido no meio de uma listagem.
+        // reiniciar no Clonezilla com uma receita esperando. A linha diz
+        // `armado`; o GUID para onde a marca aponta fica fora da tela.
         let texto = concat!(
             "\r\nGerenciador de Inicialização de Firmware\r\n",
             "----------------------------------------\r\n",
@@ -971,13 +889,8 @@ mod testes {
         );
 
         let saida = montar_com(&dispositivo_conectado(), texto);
-        assert!(
-            saida.contains(&linha(
-                "Boot unico",
-                "ARMADO para {f4057bd0-65a4-11f1-b0f1-aa4ed9bd2b34}"
-            )),
-            "{saida}"
-        );
+        assert!(saida.contains(&linha("Boot unico", "armado")), "{saida}");
+        assert!(!saida.contains("{f4057bd0"), "{saida}");
     }
 
     #[test]
@@ -989,48 +902,45 @@ mod testes {
         );
     }
 
+    /// Se a tela pede para tirar o SSD antes de religar, por qualquer dos dois
+    /// motivos.
+    fn pede_para_remover_o_ssd(saida: &str) -> bool {
+        saida.contains(AVISO_DA_ENTRADA_SEM_ALVO)
+            || saida.contains(AVISO_DO_DISPOSITIVO_EM_PRIMEIRO)
+    }
+
     #[test]
-    fn sem_entrada_do_dispositivo_na_ordem_so_o_boot_unico_leva_a_ele() {
+    fn sem_entrada_do_dispositivo_na_ordem_nao_ha_o_que_avisar() {
         // A configuracao desta maquina **antes** do marco: `displayorder` com
         // so o `{bootmgr}`. E o caso em que nao ha nada a avisar.
         let saida = montar_com(&dispositivo_conectado(), PT);
         assert!(
-            saida.contains(&linha(
-                "Ordem de boot",
-                "1 entrada(s), nenhuma para o dispositivo · so o boot unico leva a ele"
-            )),
+            saida.contains(&linha("Ordem de boot", "ok · o dispositivo nao esta nela")),
             "{saida}"
         );
         assert!(
-            !saida.contains("todo reinicio boota nele"),
+            !pede_para_remover_o_ssd(&saida),
             "avisou de um perigo que nao ha:\n{saida}"
         );
     }
 
     #[test]
-    fn o_dispositivo_em_primeiro_na_ordem_avisa_que_todo_reinicio_boota_nele() {
+    fn o_dispositivo_em_primeiro_na_ordem_pede_para_remover_o_ssd() {
         // **O caso que motivou a linha, e ele nao e construido: e a captura do
         // firmware desta maquina depois do primeiro backup** (ADR-0009). Um
         // caso montado a mao aqui provaria que sei montar `displayorder`.
         //
         // Ela tras **duas** entradas em `partition=R:` — a `{f4057bd0}` do
-        // ARCA e a `{687478f2}` `UEFI OS` que o firmware criou —, e a linha
-        // diz isso: as duas levam ao dispositivo.
+        // ARCA e a `{687478f2}` `UEFI OS` que o firmware criou. O aviso e uma
+        // linha so, e nao explica C-5 (WPC-670).
         let saida = montar_com(&dispositivo_conectado(), POS_MARCO);
         assert!(
-            saida.contains(&linha(
-                "Ordem de boot",
-                "dispositivo em 1o de 3 · todo reinicio boota nele · 2 entradas levam a ele"
-            )),
+            saida.contains(&linha("Ordem de boot", "o dispositivo vem primeiro")),
             "{saida}"
         );
-        // O aviso diz as duas metades: o que acontece inerte e o que acontece
-        // armado. Sem a segunda, ele parece um inconveniente.
-        assert!(saida.contains("menu do Clonezilla"), "{saida}");
-        assert!(saida.contains("a receita roda"), "{saida}");
-        // E diz que o ARCA nao o causou nem o conserta — senao a leitura
-        // natural e que ele deveria consertar, que e o que C-5 proibe.
-        assert!(saida.contains("C-5"), "{saida}");
+        assert!(saida.contains(AVISO_DO_DISPOSITIVO_EM_PRIMEIRO), "{saida}");
+        assert!(saida.contains("Remova o SSD"), "{saida}");
+        assert!(!saida.contains("C-5"), "{saida}");
     }
 
     #[test]
@@ -1065,12 +975,12 @@ mod testes {
         assert!(
             saida.contains(&linha(
                 "Ordem de boot",
-                "dispositivo em 2o de 3 · `Windows Boot Manager` vem antes"
+                "ok · `Windows Boot Manager` em primeiro"
             )),
             "{saida}"
         );
         assert!(
-            !saida.contains("todo reinicio boota nele"),
+            !pede_para_remover_o_ssd(&saida),
             "avisou de um perigo que nao ha:\n{saida}"
         );
     }
@@ -1107,7 +1017,8 @@ mod testes {
 
         let saida = montar_com(&dispositivo_conectado(), &so_a_do_firmware);
         assert!(
-            saida.contains("dispositivo em 1o de 3 · todo reinicio boota nele"),
+            saida.contains("o dispositivo vem primeiro")
+                && saida.contains(AVISO_DO_DISPOSITIVO_EM_PRIMEIRO),
             "a entrada que o firmware criou esta em primeiro e o aviso nao saiu:\n{saida}"
         );
     }
@@ -1154,12 +1065,12 @@ mod testes {
         assert!(
             saida.contains(&linha(
                 "Ordem de boot",
-                "dispositivo em 2o de 5 · `Windows Boot Manager` vem antes"
+                "ok · `Windows Boot Manager` em primeiro"
             )),
             "{saida}"
         );
         assert!(
-            !saida.contains("NAO DIZ"),
+            !pede_para_remover_o_ssd(&saida),
             "o aviso de P-28 saiu com as tres atras do dispositivo:\n{saida}"
         );
     }
@@ -1168,40 +1079,28 @@ mod testes {
     fn a_entrada_sem_alvo_a_frente_do_dispositivo_nao_engole_o_aviso() {
         // **P-28.** `UEFI:Removable Device` nao tem `device` nem `path`, e a
         // versao anterior lia a ausencia de alvo como *nao leva ao
-        // dispositivo*. A linha saia correta ao pe da letra — aquela entrada
-        // **esta** antes — e o paragrafo de perigo nao saia, porque ele mora
-        // no ramo em que o dispositivo e o primeiro. Quem abre a tela para
-        // saber se pode religar com o SSD na mesa lia "vem antes" e entendia
-        // que estava seguro.
+        // dispositivo*. Quem abre a tela para saber se pode religar com o SSD
+        // na mesa lia "vem antes" e entendia que estava seguro.
         //
-        // E a terceira forma da falha que o ADR-0009 pegou pelo nome e C-6
-        // pegou pelo alvo: aqui e a **ausencia** de alvo virando seguranca.
+        // Desde a WPC-670 o aviso e uma linha so: o que fazer, sem o nome da
+        // entrada nem a explicacao do POST.
         let saida = montar_com(&dispositivo_conectado(), &com_a_sem_alvo_na_frente());
 
         assert!(
-            saida.contains(&linha(
-                "Ordem de boot",
-                "dispositivo em 3o de 5 · `UEFI:Removable Device` vem antes"
-            )),
+            saida.contains(&linha("Ordem de boot", "incerta")),
             "{saida}"
         );
-        assert!(
-            saida.contains("`UEFI:Removable Device` esta na frente"),
-            "o aviso nao nomeia a entrada:\n{saida}"
-        );
-        assert!(saida.contains("NAO DIZ"), "{saida}");
-        assert!(
-            saida.contains("P-28"),
-            "o aviso nao diz de onde ele vem:\n{saida}"
-        );
+        assert!(saida.contains(AVISO_DA_ENTRADA_SEM_ALVO), "{saida}");
+        assert!(!saida.contains("em primeiro"), "{saida}");
+        assert!(!saida.contains("P-28"), "{saida}");
     }
 
     #[test]
     fn sem_o_dispositivo_na_ordem_a_entrada_sem_alvo_impede_a_afirmacao() {
         // **O ramo que P-28 nao tinha nomeado, e ele e pior do que o outro:
-        // aqui a tela nao engole um aviso, ela afirma.** `so o boot unico leva
-        // a ele` e uma afirmacao de seguranca, e ela nao se sustenta sobre uma
-        // entrada que nao diz para onde aponta.
+        // aqui a tela nao engole um aviso, ela afirma.** `o dispositivo nao
+        // esta nela` e uma afirmacao de seguranca, e ela nao se sustenta sobre
+        // uma entrada que nao diz para onde aponta.
         //
         // O estado e o mais banal que existe: e o que o `arca prepare` deixa —
         // a entrada de firmware fora da ordem permanente — depois de um
@@ -1218,17 +1117,14 @@ mod testes {
 
         let saida = montar_com(&dispositivo_conectado(), &fora_da_ordem);
         assert!(
-            saida.contains(&linha(
-                "Ordem de boot",
-                "4 entrada(s), nenhuma que se saiba levar ao dispositivo"
-            )),
+            saida.contains(&linha("Ordem de boot", "incerta")),
             "{saida}"
         );
         assert!(
-            !saida.contains("so o boot unico leva a ele"),
+            !saida.contains("o dispositivo nao esta nela"),
             "a tela afirmou seguranca por cima de uma entrada opaca:\n{saida}"
         );
-        assert!(saida.contains("NAO DIZ"), "{saida}");
+        assert!(saida.contains(AVISO_DA_ENTRADA_SEM_ALVO), "{saida}");
     }
 
     #[test]
@@ -1284,7 +1180,7 @@ mod testes {
 
         let saida = montar_com(&sem_boot, &com_a_sem_alvo_na_frente());
         assert!(
-            !saida.contains("NAO DIZ"),
+            !pede_para_remover_o_ssd(&saida),
             "avisou de um perigo que precisa do dispositivo na mesa:\n{saida}"
         );
     }
@@ -1318,40 +1214,42 @@ mod testes {
 
         let saida = montar_com(&dispositivo_conectado(), &sem_gerenciador);
         assert!(
-            saida.contains(&linha(
-                "Ordem de boot",
-                "nao foi possivel ler o {fwbootmgr} — nada a afirmar sobre ela"
-            )),
+            saida.contains(&linha("Ordem de boot", "nao deu para ler")),
             "{saida}"
         );
         assert!(
-            !saida.contains("so o boot unico leva a ele"),
+            !saida.contains("o dispositivo nao esta nela"),
             "'nao entendi a resposta' virou uma afirmacao de seguranca:\n{saida}"
         );
     }
 
     #[test]
     fn o_estado_do_job_tem_uma_linha_para_cada_caso() {
-        assert!(com_estado(EstadoDoJob::Nenhum).contains(&linha("Estado no ARCABOOT", "nenhum")));
+        assert!(com_estado(EstadoDoJob::Nenhum).contains(&linha("Ultimo job", "nenhum")));
+        let sem_onde_olhar = com_estado(EstadoDoJob::SemOndeOlhar {
+            motivo: "o dispositivo conectado nao tem a particao ARCABOOT".to_string(),
+        });
         assert!(
-            com_estado(EstadoDoJob::SemOndeOlhar {
-                motivo: "o dispositivo conectado nao tem a particao ARCABOOT".to_string()
-            })
-            .contains("nao da para olhar — o dispositivo conectado nao tem a particao ARCABOOT")
+            sem_onde_olhar.contains(&linha("Ultimo job", "nao da para ler")),
+            "{sem_onde_olhar}"
+        );
+        assert!(
+            sem_onde_olhar.contains("o dispositivo conectado nao tem a particao ARCABOOT"),
+            "{sem_onde_olhar}"
         );
         assert!(
             com_estado(EstadoDoJob::Ilegivel {
                 motivo: "o arquivo termina no meio".to_string()
             })
-            .contains("presente e ILEGIVEL")
+            .contains(&linha("Ultimo job", "ilegivel"))
         );
         assert!(
             com_estado(job_pendente(Encontrado::SemArquivo)).contains(&linha(
-                "Estado no ARCABOOT",
-                "backup `2026-08-22_Apps` · POR COLHER"
+                "Ultimo job",
+                "backup `2026-08-22_Apps` · por colher"
             ))
         );
-        // A E8 acrescentou a sexta linha, e ela e a que fecha o par que a E5
+        // A E8 acrescentou o caso colhido, e ele e o que fecha o par que a E5
         // deixou aberto: um job colhido nao e um job esperando.
         assert!(
             com_estado(EstadoDoJob::Colhido {
@@ -1361,8 +1259,8 @@ mod testes {
                 }
             })
             .contains(&linha(
-                "Estado no ARCABOOT",
-                "backup `2026-08-22_Apps` · ja colhido, nada esperando"
+                "Ultimo job",
+                "backup `2026-08-22_Apps` · ja colhido"
             ))
         );
     }
@@ -1380,10 +1278,14 @@ mod testes {
         });
 
         assert!(saida.contains("ja colhido"), "{saida}");
-        assert!(saida.contains(&linha("Selo", DO_JOB)), "{saida}");
+        assert!(!saida.contains("por colher"), "{saida}");
         assert!(
             !saida.contains("Desfecho"),
             "o status foi procurar desfecho de um job ja colhido:\n{saida}"
+        );
+        assert!(
+            !saida.contains("arca resultado"),
+            "mandou colher um job ja colhido:\n{saida}"
         );
     }
 
@@ -1420,11 +1322,10 @@ mod testes {
     // ─────────────────────── o job pendente da E5 ───────────────────────
 
     #[test]
-    fn um_job_de_verificacao_diz_que_nao_ha_disco_em_vez_de_deixar_em_branco() {
-        // A E11 trouxe uma operacao que nao nomeia disco: o `ocs-chkimg` opera
-        // sobre a imagem. Uma linha `Disco alvo .....` seguida de nada faria
-        // quem lê procurar o que se perdeu — e o que aconteceu foi nao haver
-        // disco a nomear, que e outra coisa.
+    fn um_job_de_verificacao_aparece_pelo_nome_da_imagem() {
+        // A verificacao armada (E11) nao nomeia disco: o `ocs-chkimg` opera
+        // sobre a imagem. Desde a WPC-670 a tela nao tem linha de disco, e o
+        // job aparece pelo que ele e.
         let saida = com_estado(EstadoDoJob::Pendente {
             estado: crate::estado::Estado {
                 comando: crate::receita::Operacao::Verificacao,
@@ -1435,23 +1336,19 @@ mod testes {
         });
 
         assert!(
-            saida.contains("Disco alvo ...................... nenhum · `verificacao` lê a imagem"),
+            saida.contains(&linha(
+                "Ultimo job",
+                "verificacao `2026-08-22_Apps` · por colher"
+            )),
             "{saida}"
         );
-        assert!(
-            saida.contains("verificacao-2026-08-22_Apps"),
-            "a pasta do desfecho tem de levar a operacao:\n{saida}"
-        );
+        assert!(!saida.contains("Disco alvo"), "{saida}");
     }
 
     #[test]
-    fn um_job_de_sondagem_nao_diz_que_ela_lê_a_imagem() {
-        // **A frase da E11 nao servia para a quarta operacao.** Ela dizia
-        // `nenhum · <operacao> lê a imagem, e nao um disco` — verdade para a
-        // verificacao, e **falsa duas vezes** para a sondagem: ela nao lê
-        // imagem nenhuma, e existe justamente para o dispositivo que nao tem
-        // uma. Peca nova encaixada em peca antiga, e a peca antiga e um
-        // `format!` que supunha um motivo so para nao haver disco.
+    fn um_job_de_sondagem_aparece_sem_nome_de_imagem() {
+        // A sondagem nao opera sobre imagem nenhuma, e o job aparece sem par
+        // de crases vazio no lugar do nome.
         let saida = com_estado(EstadoDoJob::Pendente {
             estado: crate::estado::Estado {
                 comando: crate::receita::Operacao::Sondagem,
@@ -1462,61 +1359,53 @@ mod testes {
             desfecho: Encontrado::SemArquivo,
         });
 
-        assert!(
-            !saida.contains("`sondagem` lê a imagem"),
-            "a tela diz que a sondagem lê a imagem, e ela nao lê:\n{saida}"
-        );
-        assert!(saida.contains("a sondagem lê TODOS os discos"), "{saida}");
-
-        // E o job aparece sem par de crases vazio no lugar do nome.
-        assert!(saida.contains("sondagem · POR COLHER"), "{saida}");
+        assert!(saida.contains("sondagem · por colher"), "{saida}");
         assert!(!saida.contains("sondagem `` "), "{saida}");
+        assert!(!saida.contains("lê a imagem"), "{saida}");
+    }
 
-        // A pasta do desfecho e a do computador que armou, sem nome de
-        // imagem (WPC-663).
+    #[test]
+    fn o_job_pendente_diz_o_que_e_e_manda_colher() {
+        // O que a pessoa precisa saber de um job por colher: qual e, o que se
+        // achou no lugar do desfecho, e o comando que o colhe. O selo, o disco,
+        // o momento e a pasta sairam da tela na WPC-670.
+        let saida = com_estado(job_pendente(Encontrado::SemArquivo));
+
         assert!(
-            saida.contains(&format!(
-                "Pasta do desfecho ............... sondagem-{}",
-                crate::duplos::PLACA_DO_WPC
+            saida.contains(&linha(
+                "Ultimo job",
+                "backup `2026-08-22_Apps` · por colher"
             )),
             "{saida}"
         );
+        assert!(saida.contains("Rode: arca resultado"), "{saida}");
+        for fora in [DO_JOB, "Selo", "Disco alvo", "Pasta do desfecho"] {
+            assert!(!saida.contains(fora), "sobrou `{fora}`:\n{saida}");
+        }
     }
 
     #[test]
-    fn o_job_pendente_mostra_o_selo_o_alvo_e_o_momento() {
-        // O `estado.json` deixou de ser "existe ou nao existe" na E5. O selo
-        // aparece inteiro porque e ele que a mensagem de job fantasma nomeia:
-        // sem os dois lados a vista, ninguem confere nada.
-        let saida = com_estado(job_pendente(Encontrado::SemArquivo));
-
-        assert!(saida.contains(&linha("Selo", DO_JOB)), "{saida}");
-        assert!(saida.contains(&linha("Disco alvo", "nvme0n1")), "{saida}");
-        assert!(saida.contains("Pasta do desfecho"), "{saida}");
-        assert!(saida.contains("backup-2026-08-22_Apps"), "{saida}");
-    }
-
-    #[test]
-    fn o_momento_do_armar_sai_dizendo_que_nao_decide_nada() {
+    fn o_momento_do_armar_nao_aparece_na_tela() {
         // S-6 na tela. Quem lê uma data ao lado de um job pendente vai
-        // compara-la com a data de uma imagem mais cedo ou mais tarde, e o
-        // deslocamento de 3 h do Clonezilla (P-7) faria a conta dar errado.
+        // compara-la com a data de uma imagem, e o deslocamento de 3 h do
+        // Clonezilla (P-7) faria a conta dar errado. Ate a WPC-670 a linha
+        // saia com "informativo, nunca comparado"; agora nao sai.
         let saida = com_estado(job_pendente(Encontrado::SemArquivo));
-        assert!(saida.contains("Armado em"), "{saida}");
-        assert!(saida.contains("informativo, nunca comparado"), "{saida}");
+        assert!(!saida.contains("Armado em"), "{saida}");
+        assert!(!saida.contains("2026-08-22T18:14:03"), "{saida}");
     }
 
     #[test]
     fn o_selo_divergente_aparece_como_job_fantasma_na_tela() {
-        // O criterio de aceite da etapa, pelo comando que o expoe.
-        let saida = com_estado(job_pendente(Encontrado::Arquivo(
-            crate::desfecho::Julgamento::JobFantasma {
-                encontrado: Selo::novo(DE_OUTRO).unwrap(),
-            },
-        )));
+        // O criterio de aceite da etapa, pelo comando que o expoe: a linha do
+        // desfecho e o que o julgamento diz.
+        let desfecho = Encontrado::Arquivo(crate::desfecho::Julgamento::JobFantasma {
+            encontrado: Selo::novo(DE_OUTRO).unwrap(),
+        });
+        let esperado = linha("Desfecho", &desfecho.to_string());
 
-        assert!(saida.contains("job fantasma"), "{saida}");
-        assert!(saida.contains(DE_OUTRO), "{saida}");
+        let saida = com_estado(job_pendente(desfecho));
+        assert!(saida.contains(&esperado), "{saida}");
     }
 
     #[test]
@@ -1527,8 +1416,9 @@ mod testes {
             motivo: "o arquivo termina no meio".to_string(),
         });
 
-        assert!(saida.contains("nao e o mesmo que nao haver job"), "{saida}");
-        assert!(saida.contains("arca desarmar"), "{saida}");
+        assert!(saida.contains("pode estar armado"), "{saida}");
+        assert!(saida.contains("Rode: arca desarmar"), "{saida}");
+        assert!(!saida.contains(&linha("Ultimo job", "nenhum")), "{saida}");
     }
 
     #[test]
@@ -1753,11 +1643,11 @@ mod testes {
 
         let saida = montar_com(&dispositivo, PT);
         assert!(
-            saida.contains("ausente — sem ele nao ha onde gravar"),
+            saida.contains("ausente · sem ele nao da para armar"),
             "{saida}"
         );
         assert!(
-            saida.contains("sem ARCABOOT conectado para conferir"),
+            saida.contains("nao da para conferir sem o ARCABOOT"),
             "{saida}"
         );
     }
@@ -1766,7 +1656,7 @@ mod testes {
     fn midia_removivel_leva_o_aviso_de_c6() {
         // O `bcdedit` recusa esse alvo respondendo "êxito". O aviso vem do
         // Windows, que ja sabe que aquilo e um pendrive, e chega antes de
-        // alguem tentar armar.
+        // alguem tentar armar. Desde a WPC-670 ele e uma linha, sem o ID.
         let dispositivo = Dispositivo {
             boot: Some(Volume {
                 tipo_de_midia: TipoDeMidia::Removivel,
@@ -1776,8 +1666,11 @@ mod testes {
         };
 
         let saida = montar_com(&dispositivo, PT);
-        assert!(saida.contains("AVISO (C-6)"), "{saida}");
-        assert!(saida.contains("F12"), "faltou dizer o que fazer");
+        assert!(
+            saida.contains("  Midia removivel: este dispositivo so boota pelo menu do F12.\n"),
+            "{saida}"
+        );
+        assert!(!saida.contains("(C-6)"), "{saida}");
     }
 
     #[test]
@@ -1828,7 +1721,9 @@ mod testes {
 
     #[test]
     fn o_dispositivo_normal_nao_leva_aviso_nenhum() {
-        assert!(!montar_com(&dispositivo_conectado(), PT).contains("AVISO"));
+        let saida = montar_com(&dispositivo_conectado(), PT);
+        assert!(!saida.contains("Midia removivel"), "{saida}");
+        assert!(!pede_para_remover_o_ssd(&saida), "{saida}");
     }
 
     #[test]

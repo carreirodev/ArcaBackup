@@ -388,17 +388,19 @@ acabou de preparar um dispositivo, sao os dois — o novo e o de antes
 
 *(captura real de 23/08/2026, logo depois de um `arca prepare` bem-sucedido)*
 
-Quando algum `ARCABOOT` tem nome (C-16), a recusa lista também os volumes de boot, com letra e rótulo. É por eles que se sabe qual desconectar, porque os dois `ARCAVAULT` são iguais:
+> Desde 08/12/2026 (WPC-670) a recusa sai assim. A tela diz o que houve e o que fazer; o porquê de o ARCA operar um dispositivo por vez é o desta seção, e mora também em `src/erro.rs`:
 
 ```
-erro: ha 2 volumes com o rotulo ARCAVAULT conectados (E:, F:), e o ARCA opera
-um dispositivo por vez: e pelo rotulo que a receita resolve o destino, e com ele
-repetido nao ha o que escolher. Os volumes de boot conectados sao R: ARCA-CASA,
-S: ARCABOOT. Desconecte os demais e rode de novo. Se voce acabou de preparar um
-dispositivo, sao os dois — o novo e o de antes
+erro: ha 2 dispositivos ARCA conectados (D:, E:). Desconecte os que nao vai usar e rode de novo
 ```
 
-*(o texto que `src/erro.rs` monta hoje, quebrado em linhas; ainda sem captura em hardware)*
+Quando algum `ARCABOOT` tem nome (C-16), a recusa mostra no lugar das letras os volumes de boot, com letra e rótulo. É por eles que se sabe qual desconectar, porque os dois `ARCAVAULT` são iguais:
+
+```
+erro: ha 2 dispositivos ARCA conectados (R: ARCA-CASA, S: ARCABOOT). Desconecte os que nao vai usar e rode de novo
+```
+
+*(o texto que `src/erro.rs` monta hoje; ainda sem captura em hardware)*
 
 ### Dar nome a um dispositivo
 
@@ -483,23 +485,21 @@ arca prepare
 ```
 
 ```text
-Discos desta maquina:
+  Pacote do Clonezilla ............ ok
 
-  [1]  disco 1   JMicron Generic      447,1 GB · USB · MBR · 1 particao (E:)
-  [2]  disco 2   KGSSE100 256         238,5 GB · USB · RAW · sem particao nenhuma
+Discos deste computador:
 
-  Sem numero, e o `arca prepare` nao prepara:
-       disco 0   KINGSTON SNV3S500G   465,8 GB · NVMe · GPT · 1 particao (C:)
-                 e o disco do sistema E o disco de boot desta maquina (PR-5)
+  [1]  disco 1   JMicron Generic      447,1 GB · USB · 1 particao (E:)
+  [2]  disco 2   KGSSE100 256         238,5 GB · USB · 2 particoes (D:, R:) · ja e um dispositivo ARCA
 
-  O numero entre colchetes e o que se digita; o `disco N` e o indice do
-  Windows, que e o que o `--dispositivo` recebe. Escolher um numero so
-  mostra o plano — nada e apagado antes da confirmacao digitada.
+  Nao podem ser preparados:
+       disco 0   KINGSTON SNV3S500G   465,8 GB · NVMe · 1 particao (C:)
+                 e o disco do Windows
 
 Qual preparar?
 ```
 
-**`[1]` e `disco 1` não são o mesmo número.** O primeiro é o que se digita aqui; o segundo é o índice do Windows, que é o que o `--dispositivo` recebe. Nesta mesa eles batem por acidente — com o disco 1 desconectado, o `[1]` passa a ser o `disco 2`.
+**`[1]` e `disco 1` não são o mesmo número.** O primeiro é o que se digita aqui; o segundo é o índice do Windows, que é o que o `--dispositivo` recebe. A tela não explica a diferença: o que se digita é o que está entre colchetes, e escolher um número só mostra o plano, sem apagar nada antes da confirmação digitada. Nesta mesa eles batem por acidente — com o disco 1 desconectado, o `[1]` passa a ser o `disco 2`.
 
 **Os discos que o ARCA não prepara aparecem assim mesmo, sem número e com o motivo.** Omiti-los faria a lista parecer incompleta para quem está vendo o disco na mesa — e o pior caso é a defesa 1: um HD externo que o Windows não soube classificar sumiria da tela, e você concluiria que o ARCA não o enxerga. Escondido, o motivo vira ausência; listado sem número, ele vira uma frase.
 
@@ -566,7 +566,7 @@ O **pré-voo não tem número** porque não é um estado em que se possa parar: 
 |---|---|
 | Versão | **3.3.5-3** — a última estável em 06/12/2026 (WPC-658). A anterior, 3.3.3-15, é a que rodou os marcos em hardware das etapas E8 a E12, e os dispositivos preparados até 06/12/2026 continuam com ela; o `hostname=cl-<versão>` do `grub.cfg` diz qual um dispositivo tem |
 | Arquivo | `clonezilla-live-3.3.5-3-amd64.zip`, 512.345.611 bytes |
-| Fontes | Tentadas nesta ordem numa primeira volta; só as que saíram por lentas voltam, numa segunda, e nenhuma vai mais de duas vezes: `https://free.nchc.org.tw/clonezilla-live/oldstable/3.3.5-3/clonezilla-live-3.3.5-3-amd64.zip`, `https://free.nchc.org.tw/clonezilla-live/stable/clonezilla-live-3.3.5-3-amd64.zip` e `https://downloads.sourceforge.net/project/clonezilla/clonezilla_live_stable/3.3.5-3/clonezilla-live-3.3.5-3-amd64.zip`. Enquanto a versão fixada for a corrente, o `oldstable/` responde 404, e a tela mostra `Fonte abandonada ... HTTP 404` antes de a segunda fonte começar; quando o Clonezilla publicar a seguinte, é o `stable/` que passa a responder 404. A recusa de nenhuma fonte manda abrir no navegador a do SourceForge, que serve a versão nos dois casos |
+| Fontes | Tentadas nesta ordem numa primeira volta; só as que saíram por lentas voltam, numa segunda, e nenhuma vai mais de duas vezes: `https://free.nchc.org.tw/clonezilla-live/oldstable/3.3.5-3/clonezilla-live-3.3.5-3-amd64.zip`, `https://free.nchc.org.tw/clonezilla-live/stable/clonezilla-live-3.3.5-3-amd64.zip` e `https://downloads.sourceforge.net/project/clonezilla/clonezilla_live_stable/3.3.5-3/clonezilla-live-3.3.5-3-amd64.zip`. Enquanto a versão fixada for a corrente, o `oldstable/` responde 404, e a tela mostra `Fonte abandonada ... erro HTTP 404` antes de a segunda fonte começar; quando o Clonezilla publicar a seguinte, é o `stable/` que passa a responder 404. A recusa de nenhuma fonte manda abrir no navegador a do SourceForge, que serve a versão nos dois casos |
 | Guardado em | `%LOCALAPPDATA%\ARCA\clonezilla-live-3.3.5-3-amd64.zip`, a mesma pasta do `arca.log`. O download em andamento fica ao lado, com `.parcial` no fim do nome |
 | SHA256 | `6383d08d78a903b45573a31f53c95c2ab928ab69f39a5fe18f83d46209a029b5` |
 
@@ -574,12 +574,12 @@ O SHA256 é **constante de código, compilada no binário** — nunca baixada ju
 
 **O pacote fica guardado neste PC.** O primeiro `arca prepare` de cada versão o baixa no pré-voo, antes do menu de discos; os seguintes o conferem de novo e não usam a rede. Um `--iso` que passa no SHA256 também o guarda, e aí nem o primeiro baixa ([Instalar sem rede](#instalar-sem-rede)). Uma fonte que não conecta em 30 s, ou que fica 60 s sem entregar nada, é abandonada, e a próxima continua do byte em que ela parou. Um download interrompido fica no `.parcial`, e a próxima execução o retoma. Nenhuma fonte é confiável, e por isso elas são intercambiáveis: quem diz se o que veio é o pacote é o SHA256 ([ADR-0028](docs/adr/0028-nenhum-download-depois-do-ponto-sem-volta.md)).
 
-**Uma fonte lenta perde a vez** (PR-7). Na primeira volta, sai a fonte que, na velocidade dos últimos 20 s, levaria mais de 10 minutos para terminar, com uma linha `Fonte abandonada` que diz, por exemplo, `lenta: faltariam 2 h 23 min a 64,0 KB/s`, e a que nada mandou nos últimos 20 s, com `lenta: nada veio nos ultimos 20 s`. A que sai com a linha viva já dizendo `parada` sai dizendo o mesmo, `lenta: parada ha <N> s`. Nenhuma sai antes de 20 s, e a seguinte continua do mesmo `.parcial`. Se as que sobraram saíram todas por lentas, elas voltam numa **segunda volta**, da mais rápida medida para a mais lenta e sem julgamento de lentidão: a primeira vai até o fim, e só a parada, a falta de conexão ou um erro a tiram. Nada é recusado por ser lento, e nenhuma fonte vai mais de duas vezes. A regra nasceu em 23/10/2026, de um download a 63,9 KB/s numa conexão de 800 Mb, com o mirror do projeto entregando a mesma versão a 5,1 MB/s desta mesa ([ADR-0029](docs/adr/0029-a-fonte-lenta-perde-a-vez-e-o-iso-fica-guardado.md)).
+**Uma fonte lenta perde a vez** (PR-7). Na primeira volta, sai a fonte que, na velocidade dos últimos 20 s, levaria mais de 10 minutos para terminar, com uma linha `Fonte abandonada` que diz só `lenta`. Os números que a julgaram — o que faltaria, ou há quanto tempo nada veio — são os da linha `Baixando Clonezilla` logo acima, e ficam no `arca.log`. Nenhuma sai antes de 20 s, e a seguinte continua do mesmo `.parcial`. Se as que sobraram saíram todas por lentas, elas voltam numa **segunda volta**, da mais rápida medida para a mais lenta e sem julgamento de lentidão: a primeira vai até o fim, e só a parada, a falta de conexão ou um erro a tiram. Nada é recusado por ser lento, e nenhuma fonte vai mais de duas vezes. A regra nasceu em 23/10/2026, de um download a 63,9 KB/s numa conexão de 800 Mb, com o mirror do projeto entregando a mesma versão a 5,1 MB/s desta mesa ([ADR-0029](docs/adr/0029-a-fonte-lenta-perde-a-vez-e-o-iso-fica-guardado.md)).
 
-Enquanto baixa, cada fonte tentada ganha uma linha `Fonte`, com a versão, a fonte e de onde retoma, e, abaixo dela, a linha `Baixando Clonezilla`, reescrita no lugar a cada segundo:
+Enquanto baixa, cada fonte tentada ganha uma linha `Fonte`, com a fonte e, quando continua um `.parcial`, o `retomando`, e, abaixo dela, a linha `Baixando Clonezilla`, reescrita no lugar a cada segundo:
 
 ```text
-  Fonte ........................... 3.3.5-3 · free.nchc.org.tw (oldstable)
+  Fonte ........................... free.nchc.org.tw (oldstable)
   Baixando Clonezilla ............. [████░░░░░░░░░░░░░░░░]  22% · 110,0 de 488,6 MB · 5,0 MB/s · faltam 2 min
 ```
 
@@ -593,17 +593,13 @@ arca prepare --dispositivo 1 --iso D:\clonezilla-live-3.3.5-3-amd64.zip
 
 O SHA256 é conferido do mesmo jeito; só o `curl` é pulado. É o que salva quando a máquina que precisa preparar o dispositivo é justamente a que está sem Windows e sem rede.
 
-**E o arquivo que passa fica guardado neste PC** (PR-2). No pré-voo, ele é copiado para o `.parcial`, conferido de novo e só então renomeado para o pacote guardado, e o próximo `arca prepare` sem `--iso` não baixa. Assim, quem baixou pelo navegador copia o arquivo uma vez por PC, e não a cada preparo. O arquivo do `--iso` fica onde está, e este preparo continua saindo dele: o passo 7, a extração e a cópia de PR-3. A cópia serve ao próximo preparo, e nunca recusa este. A linha `Pacote guardado`, logo abaixo da `Pacote conferido`, diz o que aconteceu com ela ([ADR-0029](docs/adr/0029-a-fonte-lenta-perde-a-vez-e-o-iso-fica-guardado.md)):
+**E o arquivo que passa fica guardado neste PC** (PR-2). No pré-voo, ele é copiado para o `.parcial`, conferido de novo e só então renomeado para o pacote guardado, e o próximo `arca prepare` sem `--iso` não baixa. Assim, quem baixou pelo navegador copia o arquivo uma vez por PC, e não a cada preparo. O arquivo do `--iso` fica onde está, e este preparo continua saindo dele: o passo 7, a extração e a cópia de PR-3. A cópia serve ao próximo preparo, e nunca recusa este. Quando ela dá certo, a tela não diz nada: o pacote já aparece como `Pacote do Clonezilla ... ok` e o preparo segue igual. Só a cópia que **não** se fez ganha uma linha, e o `arca.log` guarda o motivo completo ([ADR-0029](docs/adr/0029-a-fonte-lenta-perde-a-vez-e-o-iso-fica-guardado.md)):
 
 | A linha diz | O que houve |
 |---|---|
-| `copiado do --iso para <guardado> · o proximo preparo nao baixa (PR-2)` | Não havia pacote guardado, e agora há |
-| *(nenhuma linha)* | O pacote guardado já batia com o SHA256, e não foi reescrito |
-| `nao batia com o SHA256 deste ARCA · substituido pela copia do --iso` | O guardado não era o pacote. A cópia passou e tomou o lugar dele |
-| `nao deu para medir o que ja esta guardado (<motivo>) · deixado como esta` | O `certutil` ou o Windows não deixaram medir o guardado. Não ter conseguido medir não é o mesmo que não bater, e ele fica como está |
-| `nao deu para guardar em <pasta> (<motivo>) · este preparo segue do --iso` | A pasta ou o `.parcial` não aceitaram escrita, faltou espaço para os 488,6 MB, há uma pasta com o nome do pacote, ou a cópia não se deixou medir. O `arca.log` ganha um `AVISO` com o mesmo motivo |
-| `a copia nao bateu com o SHA256 · este preparo segue do --iso` | A cópia não saiu igual ao arquivo que passou. O `.parcial` é zerado |
-| `o preparo de verdade copia o --iso para este PC; o ensaio nao escreve` | É o `--dry-run`, e nada é escrito |
+| *(nenhuma linha)* | A cópia foi feita, ou o pacote guardado já batia com o SHA256 e não foi reescrito, ou o guardado não batia e a cópia tomou o lugar dele. O `--dry-run` não copia, e não diz que deixou de copiar |
+| `Copia neste PC ... nao deu (<motivo>)` | O `certutil` ou o Windows não deixaram medir o que já está guardado (que fica como está: não ter conseguido medir não é o mesmo que não bater), ou a pasta ou o `.parcial` não aceitaram escrita, faltou espaço para os 488,6 MB, ou há uma pasta com o nome do pacote. Este preparo segue do `--iso`. Nos casos de escrita, o `arca.log` ganha um `AVISO` com o mesmo motivo |
+| `Copia neste PC ... nao deu (a copia veio corrompida)` | A cópia não bateu com o SHA256. O `.parcial` é zerado e este preparo segue do `--iso` |
 
 **O `--iso` nomeia o arquivo, e não a pasta onde ele está** — e um caminho relativo vale a partir da pasta de onde o comando foi digitado. Com o pacote na pasta de downloads, o caminho inteiro entre aspas é a forma que não erra:
 
@@ -618,10 +614,7 @@ Um caminho que não existe, uma pasta no lugar do arquivo, um pacote de outra ve
 O dispositivo serve a vários computadores ([ADR-0030](docs/adr/0030-um-dispositivo-serve-a-varios-computadores.md)), e preparar por cima apaga as imagens de **todos**. Por isso o aviso do plano lista as imagens do `ARCAVAULT` daquele disco agrupadas por computador, como o [`arca list`](#65-arca-list) — sem descrição e sem o espaço livre:
 
 ```
-  ESTE DISCO JA E UM DISPOSITIVO ARCA. Os rotulos acima sao os dele, e o
-  ...
-
-  AS IMAGENS QUE VAO SER APAGADAS, de todos os computadores:
+  Ja e um dispositivo ARCA. Preparar por cima apaga TODAS as imagens dele:
 
     WPC (este computador):
       2026-08-22_Apps       22/08 · 39,7 GB · aprovada
@@ -630,7 +623,7 @@ O dispositivo serve a vários computadores ([ADR-0030](docs/adr/0030-um-disposit
       2026-09-03_Trabalho   03/09 · 20,0 GB · aprovada
 ```
 
-Se o `ARCAVAULT` não tem letra, ou não se deixa ler, o aviso diz isso no lugar da lista, com o motivo, e o preparo **segue**: quem prepara por cima de um dispositivo que não se lê é quem mais precisa do preparo. Quem decide continua sendo a confirmação digitada.
+Se o `ARCAVAULT` não tem letra, ou não se deixa ler, o aviso diz `Nao deu para lista-las` no lugar da lista, com o motivo, e o preparo **segue**: quem prepara por cima de um dispositivo que não se lê é quem mais precisa do preparo. Quem decide continua sendo a confirmação digitada.
 
 #### Ver o plano sem executá-lo
 
@@ -719,7 +712,45 @@ Dispositivo pronto.
   `arca backup` recusa.
 ```
 
-> **A tela manda sondar, e não explica por quê.** O motivo está no [§6.2](#62-arca-sondar) e no ADR-0019: a receita nomeia o disco pelo nome que o **Linux** lhe dá, e o Windows não conhece esse nome. Isso é registro de projeto, e não tem que aparecer para quem acabou de preparar um disco — a tela diz o que fazer, o que vai acontecer e o que acontece se não fizer.
+> Desde 08/12/2026 (WPC-670) esta tela sai assim, com os mesmos dados: o plano diz só o que vai acontecer, os passos viram uma linha cada, e as regras e os nomes internos saíram da tela e ficam neste README. A linha da barra aparece como fica no fim do download.
+
+```
+> arca prepare --dispositivo 1
+
+  Fonte ........................... free.nchc.org.tw (oldstable)
+  Baixando Clonezilla ............. [████████████████████] 100% · 488,6 de 488,6 MB · 5,1 MB/s
+  Pacote do Clonezilla ............ ok
+
+  Disco 1 ......................... JMicron Generic · USB · 447,1 GB
+
+Este disco vai ser APAGADO. Hoje ele tem:
+  1  NTFS    445,6 GB  "ARCAVAULT"                E:
+  2  FAT32     1,6 GB  "ARCABOOT"                 F:
+
+  Ja e um dispositivo ARCA. Preparar por cima apaga TODAS as imagens dele.
+
+Depois ele vai ter:
+  1  NTFS    445,6 GB  ARCAVAULT   as imagens
+  2  FAT32     1,6 GB  ARCABOOT    o Clonezilla 3.3.5-3 e o ARCA
+
+A entrada de boot `ARCA` deste computador passa a apontar para este disco.
+
+Podemos continuar? (s/N): s
+
+Para APAGAR o disco, digite `JMicron Generic`: JMicron Generic
+  Particionando ................... ok
+  Formatando ...................... ok · ARCAVAULT em E: · ARCABOOT em F:
+  Instalando o Clonezilla ......... ok
+  Instalando o ARCA ............... ok
+  Entrada de boot ................. reusada
+
+Dispositivo pronto.
+
+Proximo passo:  arca sondar
+  Reinicia, lista os discos e volta ao Windows. Depois: arca resultado
+```
+
+> **A tela manda sondar, e não explica por quê.** O motivo está no [§6.2](#62-arca-sondar) e no ADR-0019: a receita nomeia o disco pelo nome que o **Linux** lhe dá, e o Windows não conhece esse nome. Isso é registro de projeto, e não tem que aparecer para quem acabou de preparar um disco — a tela diz o que fazer e o que vai acontecer.
 
 > **A entrada de firmware é única.** O ARCA mantém **uma** entrada chamada `ARCA`, e não uma por dispositivo: duas seriam duas formas de bootar no Clonezilla, uma delas sem ninguém olhando. Se você voltar a usar outro dispositivo ARCA, o `arca backup` reaponta a entrada para ele ao armar, e **confere** que reapontou.
 
@@ -755,13 +786,11 @@ Havendo as duas, **a sondagem ganha**, e a divergência é dita na tela — nunc
 Sem nenhuma das duas — que é exatamente o caso de um dispositivo recém-preparado — `arca backup` **recusa**:
 
 ```
-  Disco de origem ................. POR DETERMINAR
-
-  O NOME DO DISCO DE ORIGEM NAO FOI DETERMINADO.
-  nenhuma imagem do dispositivo traz um `blkdev.list` legivel, e e dele que
-  sai o nome que o Linux da ao disco. O Windows nao conhece esse nome, e o
-  ARCA nao o inventa
+  Disco de origem ................. por determinar · KINGSTON SNV3S500G
+erro: o disco de origem nao foi identificado: o dispositivo nao tem a lista de discos deste computador. Rode: arca sondar
 ```
+
+A tela só diz o que falta e o que rodar; o porquê é o desta seção.
 
 Até a etapa E11, sair desse buraco custava fazer o primeiro backup pelo menu do Clonezilla — dois reinícios e ~40 minutos, exatamente aquilo que este app existe para não precisar. Hoje custa um `arca sondar`: **1 min 40 s**, sem nenhuma tela.
 
@@ -790,10 +819,10 @@ A sondagem da pasta `ARCA-LOGS\sondagem\`, de antes da WPC-663, não tem dono e 
 A entrada de firmware `ARCA` mora no firmware de **um** computador. Um dispositivo preparado no `WPC` e conectado ao `NOTE-TRABALHO` não tem por onde bootar nele, e o `arca backup` recusaria por isso. O `arca sondar` resolve isso sem apagar nada (WPC-664): ele lê o firmware antes da pergunta e, faltando a entrada, diz na tela
 
 ```
-  Entrada de firmware ............. este computador nao tem `ARCA` · SERA CRIADA antes de armar, fora da ordem permanente (C-4)
+  Entrada de boot ................. falta · sera criada
 ```
 
-Depois do `s`, ele cria a entrada **pelo mesmo código do `arca prepare`**: uma cópia do `{bootmgr}` apontada para o `ARCABOOT` e tirada da ordem permanente, cada passo conferido por releitura ([ADR-0017](docs/adr/0017-a-entrada-de-firmware-nasce-de-uma-copia-do-bootmgr.md)). A tela diz `Entrada criada`, com o identificador, e só então o comando arma e reinicia.
+Depois do `s`, ele cria a entrada **pelo mesmo código do `arca prepare`**: uma cópia do `{bootmgr}` apontada para o `ARCABOOT` e tirada da ordem permanente, cada passo conferido por releitura ([ADR-0017](docs/adr/0017-a-entrada-de-firmware-nasce-de-uma-copia-do-bootmgr.md)). A tela diz `Entrada criada ... ok` e só então o comando arma e reinicia.
 
 Num computador que **já tem** a entrada, a tela não fala dela: quem cuida da entrada que existe é o armar, como em todo comando que arma — migra a legada `Clonezilla` (C-4) e a reaponta para o dispositivo conectado (C-6). O `--dry-run` diz que criaria, e não cria.
 
@@ -814,37 +843,26 @@ As duas recusas que valem para todo comando que arma, porque falam do **disposit
 
 - **A placa-mãe sem número único.** O Windows responde o `UUID` vazio, fora da forma, ou um enchimento que o fabricante grava igual em muitas placas (só zeros, só `F`, ou `03000200-0400-0500-0006-000700080009`). Sem o número, as sondagens e as imagens deste computador se confundiriam com as de outro, e a recusa é definitiva.
 
-As três acontecem depois do desarme e do cabeçalho, que já contam o que aconteceu, e **antes** da pergunta. Nada é armado. E valem também no `--dry-run`, que não desarma mas recusa igual. Saber isso custa uma consulta a mais ao WMI, a mesma que o `arca backup` e o `arca restore` já fazem.
+As três acontecem depois do cabeçalho (e da linha `Receita anterior ... desarmada`, quando havia um job armado), que já contam o que aconteceu, e **antes** da pergunta. Nada é armado. E valem também no `--dry-run`, que não desarma mas recusa igual. Saber isso custa uma consulta a mais ao WMI, a mesma que o `arca backup` e o `arca restore` já fazem.
 
 #### O que aparece na tela
 
 ```
-Dispositivo ARCA: ARCAVAULT (E:) · 445 GB livres
 
-  Desarmando receita anterior ..... ok · ja estava inerte · F:\boot\grub\grub.cfg
-  Este computador ................. ainda nao apresentado a este dispositivo · placa 6F1D2A90-5B3E-11EC-8D3D-0242AC130003
-  Outros computadores ............. WPC · as sondagens deles ficam como estao
-  Sondagem de hoje ................ nenhuma · esta sera a primeira
+Dispositivo ARCA: ARCAVAULT (E:) · 164 GB livres
 
-A SONDAGEM NAO FAZ BACKUP NEM RESTAURACAO. Ela reinicia a maquina, roda o
-`lsblk` no Linux do Clonezilla, grava a saida no ARCAVAULT, na pasta deste
-computador, e volta ao Windows. A sondagem dos outros computadores fica
-como esta.
-Nenhum programa do Clonezilla e chamado, e nada e escrito fora do ARCAVAULT.
+  Este computador ................. novo neste dispositivo
+  Entrada de boot ................. falta · sera criada
 
-O QUE VOCE GANHA: o nome que o LINUX da ao disco desta maquina (`nvme0n1`), que
-e o que a receita de backup e a de restauracao precisam nomear e que o Windows
-nao conhece (§4.5). Sem ele, `arca backup` recusa.
+A sondagem so lista os discos: nao faz backup nem restauracao.
+O computador reinicia e volta ao Windows sozinho. Salve o que estiver aberto.
 
-O QUE ISSO CUSTA: dois reinicios, e o que estiver aberto se perde. O
-computador volta ao Windows sozinho ao terminar.
+Como chamar este computador neste dispositivo? [NOTE-TRABALHO]: 
 
-Como chamar este computador neste dispositivo? [NOTE-TRABALHO]:
-
-Reiniciar agora e sondar? (s/N):
+Reiniciar agora e sondar? (s/N): 
 ```
 
-*(o exemplo é o `NOTE-TRABALHO` chegando a um dispositivo que já conhece o `WPC`; o número da placa é ilustrativo)*
+*(o exemplo é o `NOTE-TRABALHO` chegando a um dispositivo que já conhece o `WPC`. Num computador que o dispositivo já conhece, a linha `Este computador` traz o nome dele, e a `Entrada de boot` não aparece; se já houve sondagem dele, uma linha `Sondagem anterior` avisa que ela `sera substituida`)*
 
 #### O que ela deixa no dispositivo
 
@@ -878,7 +896,24 @@ Sondagem
     arca backup <nome> --dry-run
 ```
 
-*(captura real de 24/08/2026 — `recursos/capturas/arca-sondar-marco-2026-08-24.txt`. É de antes da WPC-663: hoje a pasta é a do computador, `ARCA-LOGS\sondagem-<NÚMERO DA PLACA>\`, e o conselho do fim nomeia o caminho inteiro do `blkdev.list`)*
+*(captura real de 24/08/2026 — `recursos/capturas/arca-sondar-marco-2026-08-24.txt`. É de antes da WPC-663: hoje a pasta é a do computador, `ARCA-LOGS\sondagem-<NÚMERO DA PLACA>\`)*
+
+> Desde 08/12/2026 (WPC-670) o mesmo resultado, com os mesmos discos, sai assim. A lista de imagens, que vem entre o `Desarmando SSD` e o `Proximo passo`, está abreviada:
+
+```
+> arca resultado
+
+Sondagem
+  Desfecho: concluida
+  Discos vistos: sda (Maxtor Z1 SSD 480GB), nvme0n1 (KINGSTON SNV3S500G)
+
+  Desarmando SSD .................. ok
+
+Imagens em ARCAVAULT:
+  ...
+
+  Proximo passo:  arca backup <nome>
+```
 
 > **O carimbo de tempo do `blkdev.list` é do Clonezilla, e ele sai três horas atrás do relógio do Windows.** A sondagem foi armada às 14:56:55 e o arquivo está carimbado 11:58. Nada é corrigido — somar três horas fabricaria um instante que ninguém mediu —, e a tela diz de quem é o carimbo. É a mesma razão de o selo existir: **não há relógio comum entre os dois lados do reinício.**
 
@@ -916,7 +951,7 @@ O nome é julgado **antes de tocar no dispositivo**: um nome recusado não preci
 1. **Julga o nome** (B-2).
 2. **Acha o dispositivo** pelo rótulo `ARCAVAULT`.
 3. **Desarma incondicionalmente** — sem consultar estado nenhum. Num dispositivo já inerte isso não escreve nada.
-4. **Imprime o cabeçalho** — inclusive a linha do desarmar, **antes** de qualquer recusa poder cortar a saída. (Uma versão antiga recusava antes de imprimir, e quem rodasse `arca backup <nome-que-já-existe>` num dispositivo armado via só o erro: a ação acontecia e a saída não contava.)
+4. **Imprime o cabeçalho** — inclusive a linha `Receita anterior ... desarmada`, quando havia um job armado, **antes** de qualquer recusa poder cortar a saída. (Uma versão antiga recusava antes de imprimir, e quem rodasse `arca backup <nome-que-já-existe>` num dispositivo armado via só o erro: a ação acontecia e a saída não contava.)
 5. **Julga o pré-voo**:
    - **B-3** — o nome já existe? Recusa mesmo se a pasta for resíduo. As imagens de todos os computadores ficam lado a lado na raiz do `ARCAVAULT`, e quando a pasta é de outro computador a recusa diz de qual: *"ja ha uma imagem chamada `2026-08-22_Apps` no dispositivo, e ela e do `WPC`"*.
    - **B-4** — cabe? O mínimo é o maior entre *maior imagem deste computador × 1,3* e *em uso × 0,45*. A imagem de outro computador não entra na conta: ela diz quanto ocupou o disco de lá (WPC-672). Entre 1× e 1,5× disso: avisa e pede confirmação.
@@ -969,11 +1004,34 @@ AO TERMINAR: remova o SSD antes de religar.
 Reiniciando...
 ```
 
-> Esta tela é a que o código imprimiu em 22/08/2026, e fica como foi. Desde 08/12/2026 (WPC-671) a primeira linha do aviso sai `O computador vai reiniciar agora.`, e a linha de C-9, antes do `Reiniciando...`, sai `AO TERMINAR o computador desliga sozinho: remova o SSD antes de religar.` — o backup continua desligando ([ADR-0032](docs/adr/0032-a-receita-volta-ao-windows-menos-no-backup.md)), e é por isso que o aviso continua mandando remover o SSD.
+> A tela acima é a que o código imprimiu em 22/08/2026, e fica como foi. Desde 08/12/2026 (WPC-670, que fundiu o que a WPC-671 já tinha mudado) o mesmo comando, com os mesmos dados, imprime isto: o pré-voo vira quatro linhas, a confirmação não repete que nada foi armado, e as cinco linhas da releitura viram três, sem o selo, o caminho do `grub.cfg` nem o identificador da entrada. O backup continua desligando o computador ([ADR-0032](docs/adr/0032-a-receita-volta-ao-windows-menos-no-backup.md)), e é por isso que o aviso manda remover o SSD:
 
-**As cinco linhas do meio são a releitura**: cada uma é algo que o ARCA mandou fazer e **conferiu perguntando de novo**, porque o sucesso do `bcdedit` nunca é prova — ele responde "êxito" e mantém o valor antigo em alguns casos.
+```
+> arca backup 2026-08-22_Apps
 
-**O `Selo do job` aparece na tela** porque é ele que a colheita vai cobrar do `arca-fim.txt`. Um selo que só existisse dentro do `estado.json` não daria a ninguém como conferir, à mão, se o desfecho que voltou é deste job. Neste marco isso foi feito: o `7d2d2f5153625b38` da tela e o da primeira linha do `arca-fim.txt` que voltou são a mesma cadeia, lida a olho antes de qualquer conclusão.
+Dispositivo ARCA: ARCAVAULT (E:) · 164 GB livres
+Imagem: 2026-08-22_Apps · ~47,7 GB
+
+  Inicializacao rapida ............ desativada
+  Sistema de arquivos do C: ....... ok
+  Nome disponivel ................. ok
+  Disco de origem ................. nvme0n1 · KINGSTON SNV3S500G · 465,8 GB
+
+Digite o nome do backup para confirmar: 2026-08-22_Apps
+
+  Entrada de boot ................. ok
+  Receita armada .................. ok
+  Boot unico ...................... ok
+
+O computador vai reiniciar agora.
+O menu do Clonezilla espera 30 segundos e depois carrega: NAO DESLIGUE.
+
+AO TERMINAR, o computador desliga sozinho: remova o SSD antes de religar.
+```
+
+**As linhas depois da confirmação são a releitura** (cinco, na tela de 22/08/2026; três na de hoje): cada uma é algo que o ARCA mandou fazer e **conferiu perguntando de novo**, porque o sucesso do `bcdedit` nunca é prova — ele responde "êxito" e mantém o valor antigo em alguns casos.
+
+**O `Selo do job` aparecia na tela** porque é ele que a colheita vai cobrar do `arca-fim.txt`. Um selo que só existisse dentro do `estado.json` não daria a ninguém como conferir, à mão, se o desfecho que voltou é deste job. Neste marco isso foi feito: o `7d2d2f5153625b38` da tela e o da primeira linha do `arca-fim.txt` que voltou são a mesma cadeia, lida a olho antes de qualquer conclusão. A tela de hoje não o mostra: o selo está no `estado.json` e na primeira linha do `arca-fim.txt`, e é lá que se confere.
 
 #### Ensaio: ver a receita sem armar nada
 
@@ -981,12 +1039,20 @@ Reiniciando...
 arca backup 2026-08-24_Apps --dry-run
 ```
 
-O ensaio imprime o pré-voo inteiro, a receita como o Clonezilla a executa, e a linha exata como ela entra no `grub.cfg`. **No ensaio o dispositivo não é nem desarmado** — a tela diz isso, e o selo impresso é de ensaio (dezesseis zeros), o que torna a receita inservível de propósito:
+O ensaio imprime o pré-voo inteiro, a receita como o Clonezilla a executa, e a linha exata como ela entra no `grub.cfg`. **No ensaio o dispositivo não é nem desarmado** — a tela diz isso, e o selo que aparece dentro da receita é de ensaio (dezesseis zeros), o que a torna inservível de propósito. O selo de verdade nasce **ao armar**, de uma fonte de entropia do sistema, e é ele que liga o job ao desfecho que voltar. As duas linhas longas estão abreviadas aqui; a receita byte a byte está no [§9](#9-as-quatro-receitas-byte-a-byte):
 
 ```
-O selo acima e de ensaio (so zeros), e por isso esta receita nao serviria: o
-de verdade nasce **ao armar**, de uma fonte de entropia do sistema. E ele que
-liga o job ao desfecho que voltar.
+Ensaio (--dry-run): nada foi gravado, armado nem desarmado.
+
+Receita de backup de 2026-08-24_Apps, a que o comando sem --dry-run armaria:
+
+    mkdir -p /home/partimag/ARCA-LOGS/backup-2026-08-24_Apps; cd ...; poweroff
+
+Na linha do grub.cfg:
+
+    locales=en_US.UTF-8 keyboard-layouts=NONE ocs_repository="dev:///LABEL=ARCAVAULT" ocs_live_run="bash -c '...'" ocs_live_batch="yes"
+
+A receita de restauracao:  arca restore --dry-run
 ```
 
 #### Se o reinício falhar
@@ -994,9 +1060,9 @@ liga o job ao desfecho que voltar.
 O dispositivo fica **armado**, e a mensagem diz isso:
 
 ```
-O dispositivo FICOU ARMADO e a maquina nao reiniciou. O proximo reinicio,
-seja qual for a causa, vai bootar no dispositivo e rodar a receita.
-Para desfazer:  arca desarmar
+O computador nao reiniciou, e o backup ficou armado para o proximo reinicio.
+Para desfazer: arca desarmar
+erro: shutdown recusou (codigo 5): Acesso negado.
 ```
 
 ---
@@ -1048,17 +1114,26 @@ Imagens em ARCAVAULT:
 125 GB livres
 ```
 
-Hoje o comando imprime também a linha da ordem de boot, logo abaixo de `Job`:
+> A tela acima é a que o código imprimiu em 22/08/2026, e fica como foi. Desde 08/12/2026 (WPC-670) o mesmo resultado, com os mesmos dados, sai assim. O `Desfecho` e a `Verificacao` ficam; a data e o tamanho sobem para a primeira linha, e saem o selo, o caminho do `grub.cfg` e a linha `Job ... encerrado`: um job encerrado não diz nada, e só o que ficou pendente ganha conselho:
 
 ```
-  Ordem de boot ................... devolvida · o Windows voltou ao topo, na frente de ARCA · {f4057bd0-…}
+> arca resultado
+
+Backup 2026-08-22_Apps · 22/08 · 39,7 GB
+  Desfecho: concluida
+  Verificacao: APROVADA
+
+  Desarmando SSD .................. ok
+
+Imagens em ARCAVAULT:
+  2026-08-21_WindowsCompleto   21/08 · 36,2 GB · aprovada
+  2026-08-22_Apps              22/08 · 39,7 GB · aprovada
+  ARCA-TESTE-03                22/08 · 32,9 GB · aprovada
+
+125 GB livres
 ```
 
-ou, quando ele já estava lá:
-
-```
-  Ordem de boot ................... ok · o Windows ja era o primeiro
-```
+A linha `Ordem de boot ... corrigida: liga no Windows, com ou sem o SSD` aparece logo abaixo de `Desarmando SSD` só quando a ordem precisou de conserto. Quando o Windows já era o primeiro, não há linha: dizer "já era o primeiro" sempre treinaria quem lê a pular a linha.
 
 #### Desfecho e veredito são duas linhas, e nenhuma esconde a outra
 
@@ -1077,14 +1152,14 @@ São independentes: **um backup pode terminar e a imagem ser reprovada.** Mostra
 | Selo bate, desfecho `FALHOU` | O Clonezilla falhou e disse | Reporta falha e aponta o log |
 | Selo bate, sem `ARCA_FIM` | Truncado — desligamento no meio | Falha; a pasta é resíduo |
 | Selo bate, `ARCA_FIM` presente, `ARCA_COMPUTADOR=OUTRO` | **Recusada** (S-7) — o dispositivo deu boot noutro computador, e nada foi lido nem gravado | Falha, nomeando os dois computadores: `recusada · o dispositivo deu boot em CARR, e este job foi armado em WPC`. O job fica gasto; para rodar, arma-se de novo no computador que armou |
-| Selo não bate | **Job fantasma** | Ignora o arquivo e avisa |
-| Sem linha de selo, selo repetido, ou sem marcador de desfecho | Não é desfecho de job nenhum do ARCA | Recusa nomeando qual dos três. **Nunca diz "o selo não bate": não há selo a bater** |
-| Sem `arca-fim.txt`, com job pendente | O firmware ignorou o boot único e voltou ao Windows, **ou** o boot não aconteceu, **ou** o Clonezilla abriu menu | Falha, **nomeando as três causas** e o boot à mão pelo menu do firmware (WPC-661) |
-| `arca-fim.txt` presente e ilegível | "Não consegui olhar" | **Não encerra o job** — a linha diz `CONTINUA PENDENTE` |
+| Selo não bate | **Job fantasma** | Ignora o arquivo e diz `o resultado achado e de outro job` |
+| Sem linha de selo, selo repetido, ou sem marcador de desfecho | Não é desfecho de job nenhum do ARCA | Recusa nomeando qual dos três (`sem selo`, `com dois selos` ou `sem dizer se deu certo`). **Nunca diz "o selo não bate": não há selo a bater** |
+| Sem `arca-fim.txt`, com job pendente | O firmware ignorou o boot único e voltou ao Windows, **ou** o boot não aconteceu, **ou** o Clonezilla abriu menu | Falha com `o Clonezilla nao rodou` e o conselho de fazer uma vez um boot à mão pelo menu do firmware (WPC-661). As três causas possíveis não aparecem mais na tela: o [§12](#o-boot-não-aconteceu-arca-resultado-diz-que-não-há-desfecho) as explica |
+| `arca-fim.txt` presente e ilegível | "Não consegui olhar" | **Não encerra o job** — a linha diz `nao deu para ler o resultado (<motivo>)`, e o conselho manda rodar `arca resultado` de novo |
 
 **Nenhuma linha desta tabela é silêncio.** Ausência de desfecho é falha, nunca "deu certo".
 
-> **Colher marca o `estado.json` como colhido, em vez de apagá-lo.** O ARCA não apaga nada, e o arquivo é o único registro que liga aquele selo àquele nome. Depois da colheita, `arca status` diz *"já colhido, nada esperando"*.
+> **Colher marca o `estado.json` como colhido, em vez de apagá-lo.** O ARCA não apaga nada, e o arquivo é o único registro que liga aquele selo àquele nome. Depois da colheita, `arca status` diz `Ultimo job ... · ja colhido`.
 
 #### O job que ficou sem colher noutro computador
 
@@ -1100,7 +1175,7 @@ Imagens em ARCAVAULT:
 ...
 ```
 
-A colheita é a do `arca resultado`: julga o desfecho pelo selo, desarma o `grub.cfg` do dispositivo e marca o job como colhido. Depois disso o job não é colhido de novo, nem ali nem no `WPC`. O fim da linha muda com o desfecho: `concluido`, `falhou, e o log esta em ARCA-LOGS\...`, `o Clonezilla nao rodou`. Se o desfecho diz concluído e a imagem não foi aprovada, a linha diz isso também (`concluido, e a imagem foi REPROVADA pelo ocs-chkimg`), porque desfecho e veredito são duas coisas (S-5).
+A colheita é a do `arca resultado`: julga o desfecho pelo selo, desarma o `grub.cfg` do dispositivo e marca o job como colhido. Depois disso o job não é colhido de novo, nem ali nem no `WPC`. O fim da linha muda com o desfecho: `concluido`, `falhou`, `interrompido no meio`, `o Clonezilla nao rodou`. Se o desfecho diz concluído e a imagem não foi aprovada, a linha diz isso também (`concluido, e a imagem foi REPROVADA`), porque desfecho e veredito são duas coisas (S-5).
 
 **A ordem de boot do `NOTE-TRABALHO` não é tocada por causa do job do `WPC`.** Quem precisa devolver o Windows ao topo da ordem (C-13) é o `WPC`, cujo firmware o ciclo de boot sujou, e o `NOTE-TRABALHO` não alcança o firmware de outro computador. Ele anota o `WPC` em `ARCABOOT\arca\ordem-a-devolver.txt`, e **o próximo comando que rodar no `WPC` devolve a ordem**, mesmo que o `NOTE-TRABALHO` tenha armado um job próprio nesse meio-tempo:
 
@@ -1285,19 +1360,45 @@ A tela vai andando um arquivo por vez — parada nao e travamento.
   `arca verify <nome> --completo`, que custa um reinicio.
 ```
 
+> Desde 08/12/2026 (WPC-670) o mesmo comando, sobre a mesma imagem, imprime isto: o cabeçalho só diz a imagem, sem o dispositivo, o espaço livre nem o caminho do `MD5SUMS`; a linha de que a tela parada não é travamento saiu, porque o andamento já se mexe a cada arquivo; e o fecho é uma linha só. Abreviado como o de cima:
+
+```
+> arca verify 2026-08-22_Apps
+
+  Imagem .......................... 2026-08-22_Apps · 22/08
+
+Conferindo 39 arquivos · 39,7 GB · cerca de 3 min 23 s
+
+  [ 1/39] blkdev.json ..................... ok
+  [ 2/39] blkdev.list ..................... ok
+  ...
+  [24/39] nvme0n1p3.ntfs-ptcl-img.zst.aa .. ok
+  ...
+  [39/39] parts ........................... ok
+
+  Conferencia ..................... aprovada · 39 de 39 arquivos
+```
+
 > **`D:` e não `E:` não é erro de transcrição.** As outras telas deste documento mostram o `ARCAVAULT` em `E:`; nesta sessão ele veio em `D:`. **A letra muda de uma conexão para outra e o rótulo não** — que é exatamente o motivo de o ARCA se localizar por rótulo.
 
-> **A linha `Fora do MD5SUMS` nunca é problema.** A pasta tem 43 arquivos e o `MD5SUMS` lista 39. Os quatro que sobram têm hora: o próprio `MD5SUMS`, o `clonezilla-img` e o `Info-img-id.txt` nascem no fim do `savedisk`, e o `arca-check.log` cinco minutos depois. Chamar isso de falta reprovaria toda imagem que o Clonezilla já fez. Numa imagem descrita são cinco: o `arca-descricao.txt` de L-3 entra aqui pela mesma razão — ele nasceu depois, e num bloco de notas.
+> **A linha `Fora do MD5SUMS` nunca é problema.** A tela de 23/08/2026 a mostrava; desde a WPC-670 ela não aparece mais, justamente porque nunca dizia nada a quem lê. A pasta tem 43 arquivos e o `MD5SUMS` lista 39. Os quatro que sobram têm hora: o próprio `MD5SUMS`, o `clonezilla-img` e o `Info-img-id.txt` nascem no fim do `savedisk`, e o `arca-check.log` cinco minutos depois. Chamar isso de falta reprovaria toda imagem que o Clonezilla já fez. Numa imagem descrita são cinco: o `arca-descricao.txt` de L-3 entra aqui pela mesma razão — ele nasceu depois, e num bloco de notas.
 
 Quando alguma coisa não bate, a tela sai inteira antes do erro, com cada falha nomeada:
 
 ```
   [1/3] disk .... ok
-  [2/3] parts ... NAO BATE · o MD5SUMS diz 000000000000 e o arquivo soma b9c383232530
-  [3/3] sumido .. AUSENTE · o MD5SUMS o lista e ele nao esta na pasta da imagem
+  [2/3] parts ... NAO BATE
+  [3/3] sumido .. AUSENTE
+
+  Conferencia ..................... REPROVADA · 1 de 3 arquivos batem
+
+Nao bateram:
+  parts · NAO BATE
+  sumido · AUSENTE
+erro: a imagem `2026-08-22_Apps` foi reprovada: 2 arquivo(s) com erro, listados acima. Para ter uma imagem boa: arca backup <nome>
 ```
 
-**`AUSENTE` e `NAO DEU PARA LER` são linhas diferentes**, e a distinção é a regra da casa: *"não consegui olhar" nunca vira "não há nada lá"*. O `certutil` responde `0x80070002` para arquivo ausente, e cair nesse ramo faria as duas chegarem iguais — por isso quem responde sobre existência é o sistema de arquivos, antes de o `certutil` ser chamado. Uma pasta com o nome de um arquivo do `MD5SUMS` sai como `AUSENTE`: o arquivo não está lá, e o `certutil` responderia para ela o mesmo `0x80070002`. E um arquivo que o Windows não deixa nem olhar sai como `NAO DEU PARA LER · nao deu para saber se o arquivo esta la`, com o motivo do Windows entre parênteses: até 29/09/2026 ele saía `AUSENTE`.
+**`AUSENTE` e `NAO DEU PARA LER` são linhas diferentes**, e a distinção é a regra da casa: *"não consegui olhar" nunca vira "não há nada lá"*. O `certutil` responde `0x80070002` para arquivo ausente, e cair nesse ramo faria as duas chegarem iguais — por isso quem responde sobre existência é o sistema de arquivos, antes de o `certutil` ser chamado. Uma pasta com o nome de um arquivo do `MD5SUMS` sai como `AUSENTE`: o arquivo não está lá, e o `certutil` responderia para ela o mesmo `0x80070002`. E um arquivo que o Windows não deixa nem olhar sai como `NAO DEU PARA LER`: até 29/09/2026 ele saía `AUSENTE`. No andamento a linha diz só `NAO DEU PARA LER`; o motivo completo, com o que o Windows respondeu, aparece apenas na lista `Nao bateram:` do fim, em `NAO DEU PARA LER (<motivo>)` ou, quando nem deixou olhar, em `NAO DEU PARA LER, nem para ver se esta la (<motivo>)`.
 
 #### `--completo`: a verificação armada
 
@@ -1308,15 +1409,16 @@ arca verify 2026-08-22_Apps --completo
 Desarma primeiro, pede a confirmação digitada e reinicia — como os outros comandos que armam. E **pede a confirmação mesmo não destruindo nada**, pelo mesmo motivo que o `arca backup` a pede: a máquina vai reiniciar duas vezes, e quem digitou `--completo` sem ler está a um Enter de perder o que estiver aberto.
 
 ```
-A verificacao completa reinicia o computador, roda o `ocs-chkimg` e volta
-ao Windows. Ela NAO substitui a verificacao de todo backup (B-9), e nao
-destroi nada — mas o computador reinicia, e o que estiver aberto se perde.
-Na imagem de 39,7 GB desta mesa o `ocs-chkimg` levou 5 min 12 s.
 
-Sem reiniciar, `arca verify 2026-08-22_Apps` confere os MD5SUMS em 3 min 23 s.
+  Dispositivo ARCA ................ E:
+  Imagem .......................... 2026-08-22_Apps · 22/08
+
+O computador reinicia e volta ao Windows sozinho. Salve o que estiver aberto.
 
 Digite o nome da imagem para confirmar:
 ```
+
+A tela não repete o que a verificação completa não substitui (B-9), nem quanto ela leva: isso está acima, na tabela das duas verificações.
 
 Sem `--completo`, o comando **não desarma** — desarmar é obrigação dos comandos que armam, e este não arma.
 
@@ -1352,7 +1454,7 @@ Um script antigo que passe a flag recebe erro de uso, e não um argumento ignora
 
 | # | Defesa | O que impede |
 |---|---|---|
-| 1 | Desarma incondicionalmente e **imprime que desarmou** antes de qualquer recusa | Um job sumir em silêncio |
+| 1 | Desarma incondicionalmente e **diz que desarmou**, quando havia um job armado, antes de qualquer recusa | Um job sumir em silêncio |
 | 2 | Recusa mídia removível como alvo de entrada de boot, mais de um dispositivo conectado e o dispositivo partido entre dois discos (C-6, C-10) | Armar num dispositivo errado, ou num partido entre dois |
 | 2a | Recusa o computador que não foi apresentado ao dispositivo, antes de mostrar a lista, e manda rodar `arca sondar` | Armar num computador cujos discos ninguém sondou, ou cujo firmware não tem a entrada `ARCA` |
 | 3 | Resíduo nunca ganha número na lista | Digitar um número que não se pode restaurar |
@@ -1369,14 +1471,13 @@ Um script antigo que passe a flag recebe erro de uso, e não um argumento ignora
 O computador de onde cada imagem saiu é lido de dentro dela, no `Info-dmi.txt` que o Clonezilla grava, e comparado com a placa-mãe deste computador. Só as imagens deste computador ganham número. As outras aparecem embaixo, sem número, com o computador de cada uma — e não somem, porque o `arca list` as mostra e quem as procurasse aqui acharia que se perderam:
 
 ```
-Imagens do WPC (este computador) em ARCAVAULT:
+Imagens deste computador (WPC):
   [1] 2026-08-22_Apps   22/08 · 39,7 GB · aprovada
 
-  Sem numero, e nao restauram aqui: uma imagem so restaura no computador
-  de onde saiu (R-9).
-    NOTE-TRABALHO: 2026-09-03_Trabalho, 2026-09-17_Trabalho
-    Computador que este dispositivo nao conhece: 2026-09-10_Emprestado
-    Sem `Info-dmi.txt` que diga de qual computador e: 2026-08-20_SemDmi
+  Nao restauram aqui:
+    2026-09-03_Trabalho, 2026-09-17_Trabalho · do NOTE-TRABALHO
+    2026-09-10_Emprestado · de computador desconhecido
+    2026-08-20_SemDmi · nao diz de qual computador e
 ```
 
 *(montada pelo código com as pastas de exemplo dos testes de `src/comandos/restore.rs`)*
@@ -1385,10 +1486,13 @@ Pedida pelo nome, a imagem de outro computador é recusada antes de qualquer per
 
 ```
 > arca restore 2026-08-22_Apps          (no NOTE-TRABALHO)
-erro: a restauracao foi recusada: a imagem `2026-08-22_Apps` e do computador `WPC`, e uma imagem so restaura no computador de onde saiu (R-9). Nao ha opcao que libere: nem o disco daqui ter o mesmo modelo e o mesmo tamanho do disco de la faz deste computador o `WPC`. Para restaura-la, rode `arca restore` no `WPC`
+  Dispositivo ARCA ................ E:
+erro: restauracao recusada: a imagem `2026-08-22_Apps` e do computador `WPC`, e so restaura nele
 ```
 
-A imagem sem `Info-dmi.txt` legível é recusada do mesmo jeito, dizendo que não se sabe de qual computador ela é. Verificar continua livre: `arca verify`, com ou sem `--completo`, não nomeia disco e vale para a imagem de qualquer computador.
+A tela diz só isso, sem a regra. Não há opção que libere: nem o disco daqui ter o mesmo modelo e o mesmo número de setores do de lá faz deste computador o `WPC`.
+
+A imagem sem `Info-dmi.txt` legível é recusada do mesmo jeito, dizendo que ela não diz de qual computador saiu e por isso não restaura em nenhum. Verificar continua livre: `arca verify`, com ou sem `--completo`, não nomeia disco e vale para a imagem de qualquer computador.
 
 #### Exemplo real — 23/08/2026
 
@@ -1454,8 +1558,42 @@ AO TERMINAR o computador reinicia sozinho e volta ao Windows. Rode entao
 Reiniciando...
 ```
 
-> Até 08/12/2026 (WPC-671) a restauração desligava ao terminar, e esta tela mandava remover o SSD antes de religar, porque um reinício nessa janela restauraria de novo. Desde a trava 1 de S-7 isso não acontece mais, e a restauração reinicia sozinha e volta ao Windows ([ADR-0032](docs/adr/0032-a-receita-volta-ao-windows-menos-no-backup.md)). O parágrafo em caixa alta é o da ordem de boot lida do firmware, e o aviso troca de frase quando o dispositivo não está em primeiro: nos quatro casos ele diz que, se o reinício do fim bootar no dispositivo, isso **não restaura de novo**.
-> **A tela mostra os dois discos em setores, e não só em GB.** É a comparação de R-7 impressa em vez de resumida: quem está prestes a apagar um disco tem de poder refazer a conta — e os dois números saírem da **mesma régua** é o achado que custou a etapa.
+> Até 08/12/2026 (WPC-671) a restauração desligava ao terminar, e a tela da época mandava remover o SSD antes de religar, porque um reinício nessa janela restauraria de novo. Desde a trava 1 de S-7 isso não acontece mais, e a restauração reinicia sozinha e volta ao Windows ([ADR-0032](docs/adr/0032-a-receita-volta-ao-windows-menos-no-backup.md)).
+
+> Desde 08/12/2026 (WPC-670) a mesma restauração, com os mesmos dados, sai assim. O nome do computador na lista vem da apresentação do computador ao dispositivo ([§6.2](#62-arca-sondar)), que na época desta captura ainda não existia. A tela de hoje não mostra a origem da imagem, os setores nem o que criou a imagem, e o aviso do fim muda conforme a ordem de boot lida do firmware: a última linha, sobre o reinício bootar de novo no Clonezilla, só aparece quando o dispositivo está em primeiro na ordem, como aqui:
+
+```
+> arca restore
+
+  Dispositivo ARCA ................ E:
+
+Imagens deste computador (WPC):
+  [1] 2026-08-21_WindowsCompleto   21/08 · 36,2 GB · aprovada
+  [2] 2026-08-22_Apps              22/08 · 39,7 GB · aprovada
+  [3] ARCA-TESTE-03                22/08 · 32,9 GB · aprovada
+
+Qual restaurar? 2
+  Imagem .......................... 2026-08-22_Apps
+  Disco de destino ................ KINGSTON SNV3S500G · 465,8 GB
+
+O disco de destino sera APAGADO: tudo que estiver nele se perde.
+
+Digite o nome da imagem para confirmar: 2026-08-22_Apps
+
+  Entrada de boot ................. ok
+  Receita armada .................. ok
+  Boot unico ...................... ok
+
+O computador vai reiniciar agora.
+O menu do Clonezilla espera 30 segundos e depois carrega: NAO DESLIGUE.
+
+AO TERMINAR, o computador reinicia sozinho. No Windows, rode: arca resultado
+Se o Clonezilla voltar, ele desliga sem refazer nada: remova o SSD e religue.
+
+Neste computador ele volta ao Clonezilla ao terminar: NAO restaura de novo.
+```
+
+> **A tela de 23/08/2026 mostrava os dois discos em setores, e não só em GB.** Era a comparação de R-7 impressa em vez de resumida: quem está prestes a apagar um disco tem de poder refazer a conta — e os dois números saírem da **mesma régua** é o achado que custou a etapa. Desde a WPC-670 a tela mostra só o disco e o tamanho; a comparação continua sendo feita, e a recusa diz os dois tamanhos quando eles não batem.
 
 #### O que a restauração faz com a ordem de boot
 
@@ -1512,6 +1650,31 @@ Ultimo job, ja colhido
   registro que liga este selo a este nome, e o ARCA nao apaga nada (B-10).
 ```
 
+> Desde 08/12/2026 (WPC-670) o mesmo `arca status`, com os mesmos dados, sai assim. A entrada de firmware vira `Boot deste computador`, e saem o identificador, o que ela carrega, o selo, o disco alvo, o momento do armar e o parágrafo final sobre o `estado.json`; o job vira duas linhas:
+
+```
+> arca status
+
+Dispositivo ARCA
+  ARCAVAULT ....................... D: · NTFS · 236,9 GB
+  ARCABOOT ........................ R: · FAT32 · 1,6 GB
+
+Imagens em ARCAVAULT:
+  2026-08-21_WindowsCompleto   21/08 · 36,2 GB · aprovada
+  2026-08-22_Apps              22/08 · 39,7 GB · aprovada
+  ARCA-TESTE-03                22/08 · 32,9 GB · aprovada
+
+125 GB livres
+
+Boot deste computador
+  Entrada de boot ................. ARCA · aponta para este dispositivo
+  Ordem de boot ................... ok · `Windows Boot Manager` em primeiro
+
+Job
+  Boot unico ...................... nao armado
+  Ultimo job ...................... verificacao `2026-08-22_Apps` · ja colhido
+```
+
 Com o `ARCABOOT` renomeado (C-16, ver [Dar nome a um dispositivo](#dar-nome-a-um-dispositivo)), a segunda linha do bloco `Dispositivo ARCA` mostra o nome no lugar do papel, do jeito que o Explorer o mostra:
 
 ```
@@ -1520,7 +1683,7 @@ Dispositivo ARCA
   ARCA-CASA ....................... R: · FAT32 · 1,6 GB
 ```
 
-As outras linhas que dizem `ARCABOOT`, como `Estado no ARCABOOT`, continuam dizendo, porque ali a palavra é o papel da partição, e não o rótulo dela.
+Só essa linha muda.
 
 #### As três leituras que ele faz
 
@@ -1532,13 +1695,13 @@ As outras linhas que dizem `ARCABOOT`, como `Estado no ARCABOOT`, continuam dize
 
 #### `Armado em` é informativo, e nunca comparado
 
-O relógio do Clonezilla lê o RTC como UTC e fica 3 h adiantado, permanentemente. **Não há relógio comum entre os dois lados do reinício** — quem liga um job ao seu desfecho é o selo, nunca o tempo. Uma trava construída sobre comparação de datas já reprovou um backup perfeito neste projeto.
+A tela de 24/08/2026 mostrava a linha `Armado em`; desde a WPC-670 ela não aparece, e o `estado.json` continua guardando o momento. O relógio do Clonezilla lê o RTC como UTC e fica 3 h adiantado, permanentemente. **Não há relógio comum entre os dois lados do reinício** — quem liga um job ao seu desfecho é o selo, nunca o tempo. Uma trava construída sobre comparação de datas já reprovou um backup perfeito neste projeto.
 
 #### O que a linha `Ordem de boot` não afirma
 
 Nem toda entrada da ordem permanente diz para onde aponta. As que o firmware acrescenta sozinho no POST — `UEFI:CD/DVD Drive`, `UEFI:Removable Device`, `UEFI:Network Device` — trazem só identificador e descrição, sem `device` nem `path`.
 
-O ARCA lia essa ausência como *"não leva ao dispositivo"*. **Desde 24/08/2026 ele lê como "não sei":** o julgamento tem **três** estados — leva, não leva, e não se sabe — e *não se sabe* não autoriza afirmação de segurança em nenhuma tela.
+O ARCA lia essa ausência como *"não leva ao dispositivo"*. **Desde 24/08/2026 ele lê como "não sei":** o julgamento tem **três** estados — leva, não leva, e não se sabe — e *não se sabe* não autoriza afirmação de segurança em nenhuma tela. Na tela, o "não sei" aparece como `Ordem de boot ... incerta`, seguido de `Ao religar, remova o SSD para ter certeza de que o Windows sobe.`
 
 ---
 
@@ -1559,28 +1722,22 @@ Desarmar continua sendo o **primeiro passo, incondicional**, de todo comando que
 #### Saída — dispositivo que já estava inerte
 
 ```
-Desarmando o dispositivo
-  Desarmando receita anterior ..... ok · R:\boot\grub\grub.cfg
-  Marca de boot unico ............. nao havia
-
-Nao havia nada armado. O dispositivo ja estava inerte, e continua.
+Nada estava armado. O dispositivo continua inerte.
 ```
 
 #### Saída — dispositivo armado
 
 ```
-Desarmando o dispositivo
-  Desarmando receita anterior ..... ok · R:\boot\grub\grub.cfg
-  Marca de boot unico ............. removida · apontava para {f4057bd0-…}
-
-Havia receita armada no grub.cfg, e ela foi tirada.
-O `set default` do grub.cfg apontava para outra entrada e voltou para
-`live-default` — o menu normal do Clonezilla. E ele que faz o boot ser
-desatendido: sem isso, a receita so apareceria no menu.
-O dispositivo boota no menu normal do Clonezilla.
+Dispositivo desarmado.
 ```
 
-> **A frase final diz o que de fato havia, e não só que havia algo.** Com o `grub.cfg` que o Clonezilla entrega — `set default="0"`, apontando por posição, sem nenhum `menuentry` do ARCA — dizer "havia receita armada" seria falso: **havia um `set default` que armaria sozinho na próxima inserção**, que é um problema diferente e merece ser nomeado.
+E o ensaio, que diz o que faria e não escreve:
+
+```
+Ensaio: o dispositivo em R: seria desarmado. Nada foi alterado.
+```
+
+> **Até 08/12/2026 (WPC-670) a frase final dizia o que de fato havia, e não só que havia algo; hoje a tela diz só `Dispositivo desarmado.`, e o que foi desfeito, peça por peça, fica no `arca.log`.** A razão de o `arca.log` guardar a distinção continua a mesma: com o `grub.cfg` que o Clonezilla entrega — `set default="0"`, apontando por posição, sem nenhum `menuentry` do ARCA — dizer "havia receita armada" seria falso: **havia um `set default` que armaria sozinho na próxima inserção**, que é um problema diferente e merece ser nomeado.
 
 #### Ele funciona mesmo com o `estado.json` ilegível
 
@@ -1620,9 +1777,9 @@ E as três específicas de comando:
 | `desarmar` | Diz o que reescreveria, e não escreve |
 | `list`, `status`, `resultado` | Não têm o que ensaiar — eles já só leem |
 
-O selo impresso num ensaio é **de ensaio**: dezesseis zeros. A receita que o carrega não serviria, e a tela diz isso. O selo de verdade nasce **ao armar**, de uma fonte de entropia do sistema.
+O selo que a receita de um ensaio carrega é **de ensaio**: dezesseis zeros, e por isso a receita não serviria. O selo de verdade nasce **ao armar**, de uma fonte de entropia do sistema.
 
-> **`--dry-run` já mentiu uma vez neste projeto**, dizendo `ok` sobre um desarmar que não aconteceu. Hoje a linha do desarme, no ensaio, diz literalmente `nao, e ensaio`.
+> **`--dry-run` já mentiu uma vez neste projeto**, dizendo `ok` sobre um desarmar que não aconteceu. Hoje o ensaio diz, depois do pré-voo, `nada foi gravado, armado nem desarmado`.
 
 ### `--sem-pausa`
 
@@ -1652,18 +1809,18 @@ arca prepare
 ```
 
 ```text
-Discos desta maquina:
+  Pacote do Clonezilla ............ ok
 
-  [1]  disco 1   JMicron Generic      447,1 GB · USB · MBR · 1 particao (E:)
+Discos deste computador:
 
-  Sem numero, e o `arca prepare` nao prepara:
-       disco 0   KINGSTON SNV3S500G   465,8 GB · NVMe · GPT · 1 particao (C:)
-                 e o disco do sistema E o disco de boot desta maquina (PR-5)
+  [1]  disco 1   JMicron Generic      447,1 GB · USB · 1 particao (E:)
+
+  Nao podem ser preparados:
+       disco 0   KINGSTON SNV3S500G   465,8 GB · NVMe · 1 particao (C:)
+                 e o disco do Windows
 
 Qual preparar?
 ```
-
-*Abreviada: a tela traz ainda o rodapé que explica os dois números — está inteira no §6.1.*
 
 **Confira o modelo e o tamanho** — é o modelo que você vai digitar daqui a pouco. Digite o número e siga para o plano.
 
@@ -1688,7 +1845,7 @@ Number FriendlyName        Size BusType IsSystem IsBoot
 arca prepare --dispositivo 1 --dry-run
 ```
 
-Leia a tela inteira. Ela diz o que existe no disco hoje, o que vai ficar no lugar, e o que mais vai acontecer — de onde vem o Clonezilla, a entrada de firmware, o `arca.exe`. O ensaio não baixa nada: sem o pacote guardado neste PC, ele diz que o preparo de verdade vai baixar 488,6 MB antes de qualquer pergunta.
+Leia a tela inteira. Ela diz o que existe no disco hoje, o que vai ficar no lugar, e se este computador ganha uma entrada de boot ou reaponta a que já tem. O ensaio não baixa nada: sem o pacote guardado neste PC, ele diz que o preparo de verdade vai baixar 488,6 MB antes de qualquer pergunta.
 
 ### Passo 3 — Preparar o dispositivo
 
@@ -1726,7 +1883,7 @@ Agora o oráculo existe: o ARCA sabe que o disco de sistema se chama `nvme0n1` p
 arca backup 2026-08-24_Primeiro --dry-run
 ```
 
-Confira a linha `Disco de origem`: ela tem de nomear um disco e dizer **de onde o nome veio**.
+Confira a linha `Disco de origem`: ela tem de nomear um disco (`nvme0n1 · KINGSTON SNV3S500G · 465,8 GB`). Se disser `por determinar`, o backup recusa e manda rodar `arca sondar`.
 
 ### Passo 6 — Fazer o backup
 
@@ -1748,7 +1905,7 @@ Religue a máquina (sem o SSD), reconecte o dispositivo e rode:
 arca resultado
 ```
 
-Você lê o desfecho, o veredito, o selo, e a listagem atualizada. O dispositivo é desarmado e o Windows volta ao topo da ordem de boot.
+Você lê o desfecho, o veredito, e a listagem atualizada. O dispositivo é desarmado e o Windows volta ao topo da ordem de boot.
 
 ### Passo 8 — Conferir a imagem quando quiser
 
@@ -1764,7 +1921,7 @@ arca verify 2026-08-24_Primeiro --completo # a imagem é restaurável? (reinicia
 arca restore
 ```
 
-Escolhe o número, lê a conferência de setores, digita o nome por extenso. A máquina reinicia, restaura e **reinicia de novo sozinha, de volta ao Windows**.
+Escolhe o número, confere o disco de destino que a tela mostra, digita o nome por extenso. A máquina reinicia, restaura e **reinicia de novo sozinha, de volta ao Windows**.
 
 > **Se em vez do Windows aparecer o Clonezilla de novo**, o firmware bootou no dispositivo no reinício do fim. Isso **não restaura de novo**: a receita vê que este job já rodou, não faz nada e desliga (trava 1 de S-7). Aí sim, remova o SSD, religue, e só então reconecte. O `grub.cfg` continua armado até o `arca resultado`, que é quem o desarma.
 
@@ -1924,7 +2081,7 @@ estado.json          "selo": "7d2d2f5153625b38"
     ↓ embutido na receita
 arca-fim.txt         ARCA_SELO=7d2d2f5153625b38     ← primeira linha, escrita com `>`
     ↓ lido de volta
-arca resultado       Selo: 7d2d2f5153625b38
+arca resultado       compara os dois; a tela não mostra o selo, só diz se o resultado é deste job
 ```
 
 Ele resolve quatro casos com um mecanismo só: desfecho de um job anterior; desfecho vindo de dentro de uma imagem antiga (**job fantasma**); desfecho ausente porque o boot nunca aconteceu; e arquivo truncado por desligamento no meio.
@@ -2046,39 +2203,35 @@ Quando o ARCA se relança elevado, o código do processo elevado é propagado. O
 
 ## 12. Quando dá errado — diagnóstico e recuperação
 
-### `nenhum dispositivo ARCA conectado`
+### `nenhum dispositivo ARCA encontrado`
 
 ```
-erro: nenhum dispositivo ARCA conectado: nao ha volume que responda pelo rotulo
-ARCAVAULT. Ou o dispositivo nao esta conectado, ou o volume dele nao respondeu —
-um volume bloqueado pelo BitLocker ou ainda montando nao aparece
+erro: nenhum dispositivo ARCA encontrado. Conecte-o; se ja esta conectado, desbloqueie o BitLocker ou espere montar
 ```
 
 **Duas causas, e a mensagem nomeia as duas.** Um volume que existe mas não responde à consulta some da enumeração do mesmo jeito que um dispositivo desconectado. Espere alguns segundos e tente de novo; confira no Explorador se o volume aparece.
 
-### `ha 2 volumes com o rotulo ARCAVAULT conectados (D:, E:)`
+### `ha 2 dispositivos ARCA conectados (D:, E:)`
 
 Desconecte um dos dois. Se você acabou de rodar `arca prepare`, são o novo e o de antes.
 
-Quando algum `ARCABOOT` tem nome (C-16), a mensagem lista também os volumes de boot, como `R: ARCA-CASA, S: ARCABOOT`. É por eles que se sabe qual dos dois desconectar.
+Quando algum `ARCABOOT` tem nome (C-16), a mensagem mostra no lugar das letras os volumes de boot, como `R: ARCA-CASA, S: ARCABOOT`. É por eles que se sabe qual dos dois desconectar.
 
-### `ha 2 volumes de boot ARCA conectados (R: ARCA-CASA, S: ARCA-ESCRIT)`
+A mesma mensagem vale para dois volumes de boot na mesa, com nomes iguais ou diferentes: `ha 2 dispositivos ARCA conectados (R: ARCA-CASA, S: ARCA-ESCRIT)`. Um exemplo é um pendrive qualquer rotulado `ARCA-...` conectado ao lado do dispositivo. Desconecte o que não for o dispositivo que você quer usar (C-10, C-16).
 
-Há dois volumes de boot na mesa, com nomes iguais ou diferentes. Um exemplo é um pendrive qualquer rotulado `ARCA-...` conectado ao lado do dispositivo. Desconecte o que não for o dispositivo que você quer usar (C-10, C-16).
-
-### `o volume ARCAVAULT nao tem letra atribuida`
+### `o volume ARCAVAULT nao tem letra`
 
 Atribua uma no Gerenciamento de Disco. Sem letra não há caminho por onde lê-lo do lado Windows.
 
-### `este computador (...) ainda nao foi apresentado a este dispositivo`
+### `este computador (...) ainda nao foi apresentado ao dispositivo`
 
 O dispositivo não conhece o computador em que está conectado. Rode `arca sondar` nele: o comando pergunta o nome do computador, cria a entrada `ARCA` no firmware se ela faltar e reinicia para descobrir os discos, voltando ao Windows sozinho no fim. Não apaga nada, e as imagens dos outros computadores ficam onde estão. Depois disso, `arca backup`, `arca restore` e `arca verify --completo` seguem.
 
-### `o dispositivo conhece este computador como ..., mas o firmware dele nao tem a entrada ARCA`
+### `este computador (...) perdeu a entrada de boot do ARCA`
 
 O computador já foi apresentado, e o firmware dele perdeu a entrada de boot, como depois de uma atualização da placa-mãe. Rode `arca sondar` de novo: ele cria a entrada e mantém o nome.
 
-### `o nome que o Linux da ao disco de origem nao foi determinado`
+### `o disco de origem nao foi identificado`
 
 Rode `arca sondar`, espere o Windows voltar, e `arca resultado`. Depois disso o `arca backup` acha o disco sozinho.
 
@@ -2088,21 +2241,22 @@ A sondagem mostra um sistema de arquivos na linha do **disco inteiro**, e não n
 
 O ARCA não escreve em disco e não tira a sobra. Tire-a fora do ARCA e rode `arca sondar` de novo; com a linha do disco limpa, o `arca backup` segue.
 
-### `o estado do job nao pode ser lido`
+### `o job gravado no dispositivo nao se deixa ler`
 
 ```
-Isto NAO quer dizer que nao ha job: o dispositivo pode estar armado, e o que
-dizia qual job era este se perdeu.
+erro: o job gravado no dispositivo nao se deixa ler: <motivo>. O dispositivo pode estar armado. Rode: arca desarmar
 ```
+
+Isso **não** quer dizer que não há job: o dispositivo pode estar armado, e o que dizia qual job era este se perdeu.
 
 1. `arca status` — para ver se há boot único armado.
 2. `arca desarmar` — ele **não consulta estado nenhum**, e por isso funciona justamente aqui.
 
 O ARCA não apaga o arquivo.
 
-### `O dispositivo FICOU ARMADO e a maquina nao reiniciou`
+### `O computador nao reiniciou, e o backup ficou armado para o proximo reinicio`
 
-O `shutdown` falhou depois de o dispositivo já estar armado. **O próximo reinício, venha de onde vier, boota no dispositivo e roda a receita.** Para desfazer:
+A frase troca o nome da operação (`a restauracao ficou armada`, `a verificacao ficou armada`, `o dispositivo ficou armado`, na sondagem), e vem depois do `erro:` do próprio `shutdown`, como `shutdown recusou (codigo 5): Acesso negado.`. O `shutdown` falhou depois de o dispositivo já estar armado. **O próximo reinício, venha de onde vier, boota no dispositivo e roda a receita.** Para desfazer:
 
 ```powershell
 arca desarmar
@@ -2111,11 +2265,17 @@ arca desarmar
 ### O boot não aconteceu: `arca resultado` diz que não há desfecho
 
 ```
-O CLONEZILLA NAO RODOU: nao ha `arca-fim.txt` (C-12).
-Tres causas deixam este mesmo rastro, que e nenhum:
+Backup 2026-12-08_Apps
+  Desfecho: o Clonezilla nao rodou
+  ...
+  Rode o comando de novo. Se o computador tinha voltado direto ao Windows,
+  antes faca uma vez um boot pelo dispositivo, a mao: reinicie, aperte a
+  tecla do menu de boot (F8, F11 ou F12), escolha o dispositivo, espere o
+  menu do Clonezilla e desligue.
+erro: a operacao nao deu certo
 ```
 
-**São três causas, e o ARCA não escolhe uma.** O que investigar:
+**São três causas, e o ARCA não escolhe uma — nem as lista na tela, que diz só o que fazer.** O que investigar:
 
 - O computador voltou direto para o Windows, no tempo de um reinício normal? O firmware ignorou o boot único, mesmo com a entrada conferida. Aconteceu em 06/12/2026 com dois dispositivos, e o `arca status` não mostrava nada de errado. Faça um boot pelo dispositivo uma vez, à mão, pelo menu de boot do firmware (F8, F11 ou F12, conforme a placa): espere o menu do Clonezilla, desligue e arme de novo. Mexer na ordem de boot não reproduziu o problema, e por isso o ARCA não tem o que conferir antes de reiniciar (WPC-661).
 - O SSD estava conectado no momento do reinício?
@@ -2124,78 +2284,76 @@ Tres causas deixam este mesmo rastro, que e nenhum:
 
 O comando desarma e encerra o job de qualquer forma — ausência de desfecho é um veredito.
 
-### `a marca de boot unico continua no firmware depois de mandada apagar`
+### `o boot unico continua armado`
 
 O `bcdedit` respondeu "êxito" sem ter feito nada — é o modo de falha medido desde o começo deste projeto, e é por isso que **toda escrita no firmware é conferida com uma releitura**. Rode `arca status` e confira o firmware antes de reiniciar.
 
-### `a entrada de firmware … devia apontar para … e a releitura mostra …`
+### `a entrada de boot do ARCA nao ficou apontando para o Clonezilla` e `a entrada de boot nao aceitou apontar para o dispositivo`
 
-A rejeição silenciosa: o `bcdedit` aceita o comando, responde "êxito" e mantém o valor antigo quando o alvo é mídia removível. Um dispositivo assim **boota por F12, nunca por entrada de firmware**.
+A rejeição silenciosa: o `bcdedit` aceita o comando, responde "êxito" e mantém o valor antigo quando o alvo é mídia removível. Um dispositivo assim **boota por F12, nunca por entrada de firmware**: a segunda mensagem diz isso, `Este dispositivo so boota pelo menu do F12`.
 
 ### `bcdedit recusou (codigo 1): … Foi especificado um dispositivo inexistente.`
 
-A listagem veio **inteira** e o `bcdedit` saiu com código 1 mesmo assim. Desde 27/08/2026 o ARCA lê uma listagem assim como leitura (C-15), então esta mensagem só aparece em versões anteriores — ou quando a listagem **não** veio. A causa medida: a entrada `ARCA` da NVRAM apontando para uma partição que não existe mais, tipicamente a `ARCABOOT` de um dispositivo que o `arca prepare` acabou de apagar (`device unknown` no `bcdedit`). O conserto é apontá-la para a partição atual — `bcdedit /set {identificador-da-entrada} device partition=E:`, com a letra do `ARCABOOT`, numa janela elevada — e o `arca prepare` faz isso sozinho antes de qualquer releitura (PR-6). Ver o [ADR-0026](docs/adr/0026-a-recusa-do-bcdedit-nao-apaga-o-que-ele-listou.md).
+A listagem veio **inteira** e o `bcdedit` saiu com código 1 mesmo assim. Desde 27/08/2026 o ARCA lê uma listagem assim como leitura (C-15), então esta mensagem só aparece em versões anteriores — ou quando a listagem **não** veio. No `arca prepare`, quando a listagem veio com código e não há entrada do ARCA para reusar, a tela diz `as entradas de boot deste computador nao se deixaram ler (codigo 1). Nada foi apagado` e manda rodar `bcdedit /enum firmware` como administrador. A causa medida: a entrada `ARCA` da NVRAM apontando para uma partição que não existe mais, tipicamente a `ARCABOOT` de um dispositivo que o `arca prepare` acabou de apagar (`device unknown` no `bcdedit`). O conserto é apontá-la para a partição atual — `bcdedit /set {identificador-da-entrada} device partition=E:`, com a letra do `ARCABOOT`, numa janela elevada — e o `arca prepare` faz isso sozinho antes de qualquer releitura (PR-6). Ver o [ADR-0026](docs/adr/0026-a-recusa-do-bcdedit-nao-apaga-o-que-ele-listou.md).
 
-### `o SHA256 do pacote NAO bate`
+### `o arquivo nao e o Clonezilla 3.3.5-3 que o ARCA usa, ou veio corrompido`
 
 ```
-O ARCA para aqui e nao extrai nada. O numero esperado esta compilado neste
-binario e nao veio junto do download.
+erro: pacote do Clonezilla recusado: o arquivo nao e o Clonezilla 3.3.5-3 que o ARCA usa, ou veio corrompido. Baixe de novo
 ```
+
+O ARCA para aqui e não extrai nada. O SHA256 esperado está compilado neste binário e não veio junto do download.
 
 Ou o download veio corrompido — rode de novo —, ou o arquivo do outro lado não é o que este ARCA conhece. A causa mais comum com `--iso` é baixar **o Clonezilla de hoje** em vez da versão que este ARCA fixa: o SourceForge publica versões novas, e `3.3.5-3` é a que este binário conhece.
 
-**Nada foi apagado**: com ou sem `--iso`, a recusa vem do pré-voo, antes do passo 0. Sem `--iso`, o arquivo que não bateu é o recém-baixado, no `.parcial`, em `%LOCALAPPDATA%\ARCA\`: ele é **zerado** na hora, o pacote guardado não é substituído por ele, e a próxima execução baixa do zero, em vez de retomá-lo. Isso vale também para o que não é o pacote — uma página de login de Wi-Fi entregue no lugar do zip —, que de outro modo seria retomado em toda execução seguinte. Quando o `certutil` não consegue medir o `.parcial`, a recusa é outra, e ele não é zerado: não ter conseguido medir não é o mesmo que não bater. Um pacote guardado que deixou de bater não chega a esta recusa: o pré-voo diz `nao bate com o SHA256 deste ARCA · baixando de novo, do zero` e baixa outro.
+**Nada foi apagado**: com ou sem `--iso`, a recusa vem do pré-voo, antes do passo 0. Sem `--iso`, o arquivo que não bateu é o recém-baixado, no `.parcial`, em `%LOCALAPPDATA%\ARCA\`: ele é **zerado** na hora, o pacote guardado não é substituído por ele, e a próxima execução baixa do zero, em vez de retomá-lo. Isso vale também para o que não é o pacote — uma página de login de Wi-Fi entregue no lugar do zip —, que de outro modo seria retomado em toda execução seguinte. Quando o `certutil` não consegue medir o `.parcial`, a recusa é outra, e ele não é zerado: não ter conseguido medir não é o mesmo que não bater. Um pacote guardado que deixou de bater não chega a esta recusa: o pré-voo diz `Pacote do Clonezilla ... corrompido · baixando de novo` e baixa outro.
 
 Ela só aparece depois do passo 5 se o arquivo mudar entre o pré-voo e o passo 7, que é o intervalo em que alguém lê o plano e digita o modelo do disco. Aí o disco já foi apagado: o dispositivo fica vazio, com as duas partições prontas e sem Clonezilla, e rodar o `prepare` de novo resolve.
 
-### `o arquivo ... nao esta la, e e o caminho que o --iso deu`
+### `o arquivo ... nao existe`
 
 ```
-O `--iso` nomeia o arquivo, e nao a pasta onde ele esta: ele termina em
-`clonezilla-live-3.3.5-3-amd64.zip`. Um caminho relativo vale a partir da pasta
-de onde o comando foi digitado. Nada foi apagado (PR-2)
+erro: pacote do Clonezilla recusado: o arquivo `C:\Users\Ana Paula\Downloads\clonezilla-live-3.3.5-3-amd64.zip` nao existe. Passe no `--iso` o caminho completo do `clonezilla-live-3.3.5-3-amd64.zip`, entre aspas. Nada foi apagado
 ```
 
-O ARCA procurou exatamente o caminho que recebeu e não achou nada — um caminho que o Windows não deixou olhar não cai aqui, e sim em `nao deu para saber se ... esta la`. Confira a pasta, o nome do arquivo e as aspas — um caminho com espaço precisa delas. **Nada foi apagado**: esta recusa acontece no pré-voo, antes do passo 0.
+O `--iso` nomeia o arquivo, e não a pasta onde ele está, e um caminho relativo vale a partir da pasta de onde o comando foi digitado. O ARCA procurou exatamente o caminho que recebeu e não achou nada — um caminho que o Windows não deixou olhar não cai aqui, e sim em `nao deu para abrir ...`. Confira a pasta, o nome do arquivo e as aspas — um caminho com espaço precisa delas. **Nada foi apagado**: esta recusa acontece no pré-voo, antes do passo 0.
 
-### `... e uma pasta, e o --iso nomeia o arquivo`
+### `... e uma pasta`
 
 ```
-O pacote esta dentro dela — passe o caminho inteiro, entre aspas:
-"C:\Users\Ana Paula\Downloads\clonezilla-live-3.3.5-3-amd64.zip". Nada foi
-apagado (PR-2)
+erro: pacote do Clonezilla recusado: `C:\Users\Ana Paula\Downloads` e uma pasta. Passe o arquivo: --iso "C:\Users\Ana Paula\Downloads\clonezilla-live-3.3.5-3-amd64.zip". Nada foi apagado
 ```
 
 O `--iso` recebeu a pasta onde o pacote está, e não o pacote. Quando o `clonezilla-live-3.3.5-3-amd64.zip` está dentro dela, a mensagem é esta: passe ao `--iso` o caminho que ela dá, entre aspas. O ARCA não segue sozinho com o arquivo que achou — o `--iso` nomeia o arquivo, e quem o nomeia é você.
 
-Quando o pacote não está na pasta, a mensagem diz `Esse arquivo nao esta nesta pasta`, e o que falta é achar o download. O pacote é o **zip**, e não o ISO.
+Quando o pacote não está na pasta, a mensagem diz `e o clonezilla-live-3.3.5-3-amd64.zip nao esta nela`, e o que falta é achar o download. O pacote é o **zip**, e não o ISO.
 
 **Nada foi apagado**: esta recusa acontece no pré-voo, antes do passo 0.
 
-### `nao deu para saber se ... esta la`
+### `nao deu para abrir ...`
 
 ```
-nao deu para saber se `C:\Users\Ana Paula\Downloads\clonezilla-live-3.3.5-3-amd64.zip`
-esta la (Acesso negado. (os error 5)). Isto NAO e o mesmo que ele nao estar la.
-Nada foi apagado (PR-2)
+erro: pacote do Clonezilla recusado: nao deu para abrir `C:\Users\Ana Paula\Downloads\clonezilla-live-3.3.5-3-amd64.zip` (Acesso negado. (os error 5)). Nada foi apagado
 ```
 
-O Windows não deixou olhar o caminho do `--iso` e respondeu o que está entre parênteses. Quando o `--iso` é uma pasta, o caminho citado é o do `clonezilla-live-3.3.5-3-amd64.zip` dentro dela. O arquivo pode estar lá: o que falta é acesso a ele, ou uma leitura que funcione no disco onde ele está. **Nada foi apagado**: esta recusa acontece no pré-voo, antes do passo 0.
+O Windows não deixou olhar o caminho do `--iso` e respondeu o que está entre parênteses. Isto **não** é o mesmo que o arquivo não estar lá. Quando o `--iso` é uma pasta, o caminho citado é o do `clonezilla-live-3.3.5-3-amd64.zip` dentro dela. O arquivo pode estar lá: o que falta é acesso a ele, ou uma leitura que funcione no disco onde ele está. **Nada foi apagado**: esta recusa acontece no pré-voo, antes do passo 0.
 
-### `nao deu para baixar o Clonezilla ... de nenhuma das N fontes`
+### `nao deu para baixar o Clonezilla`
 
 ```
-erro: nao deu para baixar o Clonezilla 3.3.5-3 de nenhuma das 3 fontes:
-  free.nchc.org.tw (oldstable) — nao respondeu em 30 s
-  free.nchc.org.tw (stable) — parou de mandar por 60 s, com 120,0 MB de 488,6 MB
-  downloads.sourceforge.net — HTTP 404
-O que ja veio fica guardado, e a proxima tentativa continua de onde parou. Para nao depender do download do ARCA, baixe pelo navegador
+  Fonte ........................... free.nchc.org.tw (oldstable)
+  Fonte abandonada ................ free.nchc.org.tw (oldstable) · sem resposta
+  Fonte ........................... free.nchc.org.tw (stable)
+  Fonte abandonada ................ free.nchc.org.tw (stable) · parou de mandar
+  Fonte ........................... downloads.sourceforge.net · retomando
+  Fonte abandonada ................ downloads.sourceforge.net · erro HTTP 404
+erro: pacote do Clonezilla recusado: nao deu para baixar o Clonezilla. Confira a internet e rode de novo: o download continua de onde parou.
+Ou baixe pelo navegador
   https://downloads.sourceforge.net/project/clonezilla/clonezilla_live_stable/3.3.5-3/clonezilla-live-3.3.5-3-amd64.zip
-e passe o arquivo com --iso. Nada foi apagado (PR-7)
+e passe o arquivo com --iso. Nada foi apagado
 ```
 
-Nenhuma das fontes entregou o pacote, e cada linha diz o que uma delas respondeu na última vez em que foi tentada: `nao respondeu em 30 s` é uma fonte que não conectou; `parou de mandar por 60 s` é uma que conectou e parou de entregar; `HTTP <codigo>` é o servidor respondendo com erro — um 404 pode ser o arquivo que mudou de pasta no mirror —; e qualquer outra falha, como estar sem rede, aparece com o texto do próprio `curl`. Uma fonte que saiu por lenta na primeira volta voltou na segunda, e a linha dela diz como a segunda terminou: por isso `lenta:` nunca aparece aqui ([ADR-0029](docs/adr/0029-a-fonte-lenta-perde-a-vez-e-o-iso-fica-guardado.md)). **Nada foi apagado**: o pacote é obtido no pré-voo, antes do passo 0, e nenhum disco chegou a ser listado.
+Nenhuma das fontes entregou o pacote, e cada linha `Fonte abandonada`, acima do erro, diz o que uma delas respondeu na última vez em que foi tentada: `sem resposta` é uma fonte que não conectou em 30 s; `parou de mandar` é uma que conectou e parou de entregar por 60 s; `erro HTTP <codigo>` é o servidor respondendo com erro — um 404 pode ser o arquivo que mudou de pasta no mirror —; `lenta` é uma que saiu na primeira volta, e a segunda volta a tentou ([ADR-0029](docs/adr/0029-a-fonte-lenta-perde-a-vez-e-o-iso-fica-guardado.md)); e qualquer outra falha, como estar sem rede, aparece com o texto do próprio `curl`. **Nada foi apagado**: o pacote é obtido no pré-voo, antes do passo 0, e nenhum disco chegou a ser listado.
 
 Há dois caminhos:
 
@@ -2205,7 +2363,7 @@ Há dois caminhos:
 ### `nao deu para guardar o pacote em ...`
 
 ```
-erro: nao deu para guardar o pacote em C:\Users\Ana Paula\AppData\Local\ARCA (Acesso negado. (os error 5)). Nada foi apagado (PR-7)
+erro: nao deu para guardar o pacote em C:\Users\Ana Paula\AppData\Local\ARCA (Acesso negado. (os error 5)). Nada foi apagado
 ```
 
 A pasta do pacote guardado — `%LOCALAPPDATA%\ARCA\`, a mesma do `arca.log` — não aceitou escrita, e o que está entre parênteses diz por quê. Acontece quando:
@@ -2215,40 +2373,44 @@ A pasta do pacote guardado — `%LOCALAPPDATA%\ARCA\`, a mesma do `arca.log` —
 - o `.parcial` de uma execução anterior está lá e passou a recusar escrita, como um arquivo somente leitura. Quem descobre é o `curl`, na primeira fonte, e o parêntese traz a linha dele:
 
 ```
-erro: nao deu para guardar o pacote em C:\Users\Ana Paula\AppData\Local\ARCA (curl: (23) Failed writing received data to disk/application). Nada foi apagado (PR-7)
+erro: nao deu para guardar o pacote em C:\Users\Ana Paula\AppData\Local\ARCA (curl: (23) Failed writing received data to disk/application). Nada foi apagado
 ```
 
 **Nada foi apagado**: a recusa vem do pré-voo, antes do passo 0. Nos dois primeiros casos, ela vem antes de qualquer download. No do `curl`, ele chega a ser chamado na primeira fonte — com bytes para retomar, ele falha antes de conectar, medido em 04/10/2026 —, e as outras fontes não são tentadas, porque cairiam no mesmo arquivo.
 
-Abra a pasta no Explorador — `%LOCALAPPDATA%\ARCA` na barra de endereço —, confira o que há nela e as permissões dela, inclusive se o `.parcial` está marcado como somente leitura, e rode de novo. Para preparar sem depender dessa pasta, passe o pacote com `--iso`. Ele tenta guardar uma cópia nela, mas, se ela continuar recusando, a tela diz `nao deu para guardar em <pasta> (<motivo>) · este preparo segue do --iso`, e o preparo segue do arquivo do `--iso`.
+Abra a pasta no Explorador — `%LOCALAPPDATA%\ARCA` na barra de endereço —, confira o que há nela e as permissões dela, inclusive se o `.parcial` está marcado como somente leitura, e rode de novo. Para preparar sem depender dessa pasta, passe o pacote com `--iso`. Ele tenta guardar uma cópia nela, mas, se ela continuar recusando, a tela diz `Copia neste PC ... nao deu (<motivo>)`, e o preparo segue do arquivo do `--iso`.
 
 ### `faltam N MB para baixar o pacote, e ... tem M MB livres`
 
 ```
-erro: faltam 489 MB para baixar o pacote, e C:\Users\Ana Paula\AppData\Local\ARCA tem 100 MB livres. Nada foi apagado (PR-7)
+erro: faltam 489 MB para baixar o pacote, e C:\Users\Ana Paula\AppData\Local\ARCA tem 100 MB livres. Libere espaco e rode de novo. Nada foi apagado
 ```
 
 O volume onde mora a pasta do pacote guardado — o `C:`, quase sempre — não tem espaço livre para o que falta baixar. A conta é do que **falta**: com parte do pacote já no `.parcial`, o que já veio não entra nela. **Nada foi apagado**: a recusa vem do pré-voo, antes de qualquer download e antes do passo 0.
 
-Libere espaço nesse volume — pelo menos os MB que a mensagem diz que faltam — e rode de novo. Ou baixe o pacote pelo navegador para outro disco e passe-o com `--iso`. Sem espaço para guardar a cópia dele, a tela diz `nao deu para guardar em <pasta> (precisa de 489 MB livres, e ha <N> MB) · este preparo segue do --iso`, e o preparo segue do arquivo do `--iso`.
+Libere espaço nesse volume — pelo menos os MB que a mensagem diz que faltam — e rode de novo. Ou baixe o pacote pelo navegador para outro disco e passe-o com `--iso`. Sem espaço para guardar a cópia dele, a tela diz `Copia neste PC ... nao deu (precisa de 489 MB livres, e ha <N> MB)`, e o preparo segue do arquivo do `--iso`.
 
-### `o disco N NAO e mais o que estava no plano`
+### `o disco N nao e mais o ... do plano`
 
 Entre imprimir o plano e escrever a tabela houve uma pessoa lendo e digitando, e nesse intervalo alguém mexeu num cabo. **Nada foi apagado.** Rode `arca prepare --dispositivo <indice>` de novo e confira o modelo e o tamanho na tela.
 
-### `X nao e um dos numeros da lista (1 a N)`
+### `X nao e um numero da lista (1 a N)`
 
 ```
-erro: `` nao e um dos numeros da lista (1 a 2). Nada foi tocado — rode o comando
-de novo. **O Enter vazio tambem nao escolhe**: o menu nao tem padrao, porque um
-padrao seria o ARCA escolhendo o disco a apagar
+erro: preparacao recusada: `7` nao e um numero da lista (1 a 2). Nada foi apagado. Rode o comando de novo
 ```
 
-O menu do `arca prepare` aceita **uma tentativa**, e não fica insistindo — quem errou repete o comando, que até ali não tocou em disco nenhum. Um Enter vazio cai aqui de propósito.
+E, para o Enter vazio:
+
+```
+erro: preparacao recusada: nenhum numero foi digitado. Nada foi apagado. Rode o comando de novo
+```
+
+O menu do `arca prepare` aceita **uma tentativa**, e não fica insistindo — quem errou repete o comando, que até ali não tocou em disco nenhum. O Enter vazio **não escolhe**: o menu não tem padrão, porque um padrão seria o ARCA escolhendo o disco a apagar.
 
 **É também o que acontece ao chamar `arca prepare` sem `--dispositivo` de um script.** Um `stdin` fechado devolve linha vazia, linha vazia não escolhe nada, e o comando recusa em vez de travar esperando. Para script, passe `--dispositivo <indice>` — aí o menu não aparece.
 
-### `nenhum dos N disco(s) desta maquina pode ser preparado`
+### `nenhum disco deste computador pode ser preparado`
 
 A lista com o motivo de cada um vem impressa logo acima desta mensagem. As causas mais comuns:
 
@@ -2271,8 +2433,7 @@ ou, se não houver job a colher, desconecte o dispositivo e religue: `arca statu
 ### Elevação recusada
 
 ```
-erro: elevacao recusada: o ARCA escreve no grub.cfg e fala com o bcdedit, e
-nenhuma das duas coisas roda sem privilegio administrativo
+erro: o ARCA precisa de permissao de administrador. Rode de novo e aceite o pedido do Windows
 ```
 
 Não é falha do ARCA — é uma decisão sua no diálogo do UAC. Sai com código `2`.

@@ -1070,16 +1070,20 @@ fn os_tres_comandos_que_armam_precisam_de_algo_que_o_dispositivo_novo_nao_tem() 
 
     // E a tela do `arca prepare` manda para ele, em vez de prometer um backup
     // que recusaria — ou de mandar para o menu do Clonezilla, que era a
-    // resposta anterior e que este app existe para não precisar.
-    let prepare = include_str!("../src/comandos/prepare.rs");
-    assert!(
-        prepare.contains("ANTES DO PRIMEIRO BACKUP, RODE:  arca sondar"),
-        "a tela do prepare precisa mandar sondar antes do primeiro backup"
-    );
-    assert!(
-        !prepare.contains("no menu do Clonezilla, faca um backup"),
-        "a tela do prepare voltou a mandar fazer o primeiro backup a mão"
-    );
+    // resposta anterior e que este app existe para não precisar. Desde a
+    // WPC-670 (08/12/2026) a tela é o texto aprovado pelo usuário, e o teste
+    // a lê pela função que a monta, e não pelo código-fonte.
+    for ha_entrada_sem_alvo in [false, true] {
+        let fim = arca::comandos::prepare::montar_o_fim(ha_entrada_sem_alvo);
+        assert!(
+            fim.contains("Proximo passo:  arca sondar"),
+            "a tela do prepare precisa mandar sondar antes do primeiro backup:\n{fim}"
+        );
+        assert!(
+            !fim.contains("menu do Clonezilla"),
+            "a tela do prepare voltou a mandar fazer o primeiro backup a mão:\n{fim}"
+        );
+    }
 }
 
 #[test]

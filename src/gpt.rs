@@ -123,26 +123,27 @@ pub enum SemMedida {
 
 impl fmt::Display for SemMedida {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // WPC-670, 08/12/2026: a tela diz só o que falta na imagem; o porquê
+        // de cada linha mora nas variantes acima. O nome do arquivo fica,
+        // porque é o que alguém procura dentro da pasta da imagem.
         match self {
             SemMedida::SemArquivo { arquivo, motivo } => write!(
                 f,
-                "a imagem nao tem o `{arquivo}` legivel ({motivo}), e e dele que sai o tamanho do disco de origem. Sem ele nao da para responder se o destino cabe (R-7)"
+                "a imagem nao tem o `{arquivo}` legivel ({motivo}), e sem ele nao da para saber se o destino cabe"
             ),
-            SemMedida::SemLinhaDoDisco { arquivo } => write!(
-                f,
-                "o `{arquivo}` nao traz a linha `Disk /dev/...: N sectors`, que e onde o sgdisk escreve o tamanho do disco"
-            ),
-            SemMedida::SemTamanhoDeSetor { arquivo } => write!(
-                f,
-                "o `{arquivo}` nao traz a linha `Sector size (logical/physical)`, e sem o tamanho do setor os setores nao viram bytes"
-            ),
+            SemMedida::SemLinhaDoDisco { arquivo } | SemMedida::SemTamanhoDeSetor { arquivo } => {
+                write!(
+                    f,
+                    "o `{arquivo}` da imagem nao diz o tamanho do disco de origem"
+                )
+            }
             SemMedida::MedidaZerada { arquivo } => write!(
                 f,
-                "o `{arquivo}` traz zero setores ou zero byte por setor: isso nao e um disco, e o ARCA nao trata como medida"
+                "o `{arquivo}` da imagem diz que o disco de origem tem tamanho zero"
             ),
             SemMedida::SemModelo { arquivo } => write!(
                 f,
-                "o `{arquivo}` nao traz a linha `Model:`, e e ela que diz de que disco a imagem veio. O modelo e a identidade do disco, e o ARCA nao confere um destino contra uma identidade vazia (R-2)"
+                "o `{arquivo}` da imagem nao diz o modelo do disco de origem"
             ),
         }
     }

@@ -73,8 +73,9 @@ pub enum Veredito {
 
 /// A conta inteira, com as parcelas a vista.
 ///
-/// As parcelas ficam porque a saida do §5.2 mostra a estimativa, e porque quem
-/// vir "espaco insuficiente" precisa poder conferir de onde o numero saiu.
+/// As parcelas ficam porque quem vir "nao cabe" precisa poder conferir de onde
+/// o numero saiu. Desde a WPC-670 elas nao vao a tela, e sim ao `arca.log`,
+/// onde o `arca backup` registra a estimativa inteira.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Estimativa {
     /// `maior imagem × 1,3`, ou zero se nao ha imagem deste computador no
@@ -95,20 +96,22 @@ pub struct Estimativa {
 // existir: [`Veredito`] ja diz em que faixa a estimativa caiu, e quem precisar
 // da razao a calcula a partir de `livre` e `minimo`, que estao a vista.
 
+// WPC-670, 08/12/2026: a tela diz só o que aconteceu e o que fazer; o porquê
+// mora aqui. O texto sai ao lado do nome da imagem, e o caso normal é só o
+// tamanho: dizer "espaco suficiente" toda vez era uma palavra a mais sem
+// novidade.
 impl fmt::Display for Estimativa {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let quanto = tamanho(self.minimo);
         match self.veredito {
-            Veredito::Suficiente => {
-                write!(f, "~{quanto} · espaco suficiente")
-            }
+            Veredito::Suficiente => write!(f, "~{quanto}"),
             Veredito::Apertado => write!(
                 f,
-                "~{quanto} · CABE POR POUCO: ha {} livres, menos de 1,5x o necessario",
+                "~{quanto} · cabe por pouco: ha {} livres",
                 tamanho(self.livre)
             ),
             Veredito::Insuficiente => {
-                write!(f, "~{quanto} · NAO CABE: ha {} livres", tamanho(self.livre))
+                write!(f, "~{quanto} · nao cabe: ha {} livres", tamanho(self.livre))
             }
         }
     }
@@ -276,12 +279,12 @@ mod testes {
     #[test]
     fn cada_veredito_tem_texto_proprio() {
         let suficiente = avaliar(MAIOR_IMAGEM, EM_USO, LIVRE).to_string();
-        assert!(suficiente.contains("espaco suficiente"), "{suficiente}");
+        assert_eq!(suficiente, "~47,3 GB");
 
         let apertado = avaliar(MAIOR_IMAGEM, EM_USO, 50_838_103_066).to_string();
-        assert!(apertado.contains("CABE POR POUCO"), "{apertado}");
+        assert!(apertado.contains("cabe por pouco"), "{apertado}");
 
         let sem = avaliar(MAIOR_IMAGEM, EM_USO, 1000).to_string();
-        assert!(sem.contains("NAO CABE"), "{sem}");
+        assert!(sem.contains("nao cabe"), "{sem}");
     }
 }

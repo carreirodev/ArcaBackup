@@ -95,44 +95,36 @@ pub enum Recusa {
     },
 }
 
+// WPC-670, 08/12/2026: a tela diz só o que aconteceu e o que fazer; o porquê
+// mora aqui. O porquê de cada recusa está nos comentários de [`Nome::novo`],
+// ao lado da verificação que a produz. A tela diz o que está errado no nome e, quando não é
+// óbvio, o que vale no lugar.
 impl fmt::Display for Recusa {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Recusa::Vazio => write!(f, "nome vazio"),
-            Recusa::ComEspaco => write!(
-                f,
-                "nome com espaco: o Clonezilla recebe o nome como palavra dentro de uma string de shell, e um espaco a reparte em duas"
-            ),
+            Recusa::Vazio => write!(f, "o nome esta vazio"),
+            Recusa::ComEspaco => write!(f, "o nome tem espaco. Use `_` ou `-` no lugar"),
             Recusa::ComAcento { caractere } => write!(
                 f,
-                "nome com acento (`{caractere}`): o que atravessa o grub e o live system e ASCII, e um acento chega do outro lado como outra coisa"
+                "o nome tem acento (`{caractere}`). Use letras sem acento"
             ),
             Recusa::CaractereInvalido { caractere } => write!(
                 f,
-                "caractere `{caractere}` nao e aceito em nome de imagem: valem letras, digitos, ponto, sublinhado e traco"
+                "o nome tem `{caractere}`. Valem letras, digitos, `.`, `_` e `-`"
             ),
-            Recusa::ComecaComTraco => write!(
-                f,
-                "nome comecando com `-`: o `ocs-sr` o leria como opcao, e nao como nome de imagem"
-            ),
-            Recusa::ComecaComPonto => write!(
-                f,
-                "nome comecando com `.`: no Linux e pasta oculta, e `.` e `..` sao o diretorio corrente e o pai"
-            ),
-            Recusa::TerminaComPonto => write!(
-                f,
-                "nome terminando com `.`: o Windows corta o ponto final em silencio, e a pasta criada nao teria o nome pedido"
-            ),
+            Recusa::ComecaComTraco => write!(f, "o nome nao pode comecar com `-`"),
+            Recusa::ComecaComPonto => write!(f, "o nome nao pode comecar com `.`"),
+            Recusa::TerminaComPonto => write!(f, "o nome nao pode terminar com `.`"),
             Recusa::Reservado { nome } => write!(
                 f,
-                "`{nome}` e nome reservado do Windows para dispositivo: o Clonezilla criaria a pasta do lado Linux, e do lado Windows nada dentro dela abriria"
+                "`{nome}` e um nome reservado do Windows. Escolha outro nome"
             ),
             Recusa::DoDispositivo { nome } => write!(
                 f,
-                "`{nome}` e uma pasta de servico do dispositivo: a imagem seria gravada dentro dela e sumiria da listagem, sem que ninguem visse por que"
+                "`{nome}` e uma pasta do proprio dispositivo. Escolha outro nome"
             ),
             Recusa::LongoDemais { tem, limite } => {
-                write!(f, "nome com {tem} caracteres, e o limite e {limite}")
+                write!(f, "o nome tem {tem} caracteres, e o maximo e {limite}")
             }
         }
     }
@@ -164,10 +156,14 @@ impl Nome {
 
         for caractere in bruto.chars() {
             // O espaco tem recusa propria porque e o erro que quem digita
-            // comete, e "caractere invalido: ` `" nao diz nada a ninguem.
+            // comete, e "caractere invalido: ` `" nao diz nada a ninguem. O
+            // Clonezilla recebe o nome como palavra dentro de uma string de
+            // shell, e um espaco a reparte em duas.
             if caractere == ' ' {
                 return Err(Recusa::ComEspaco);
             }
+            // O que atravessa o grub e o live system e ASCII: um acento chega
+            // do outro lado como outra coisa.
             if !caractere.is_ascii() {
                 return Err(Recusa::ComAcento { caractere });
             }
@@ -176,12 +172,17 @@ impl Nome {
             }
         }
 
+        // O `ocs-sr` leria um nome comecando por `-` como opcao.
         if bruto.starts_with('-') {
             return Err(Recusa::ComecaComTraco);
         }
+        // No Linux e pasta oculta, e `.` e `..` sao o diretorio corrente e o
+        // pai.
         if bruto.starts_with('.') {
             return Err(Recusa::ComecaComPonto);
         }
+        // O Windows corta o ponto final em silencio, e a pasta criada nao
+        // teria o nome pedido.
         if bruto.ends_with('.') {
             return Err(Recusa::TerminaComPonto);
         }

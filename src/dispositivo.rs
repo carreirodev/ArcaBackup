@@ -364,10 +364,10 @@ mod testes {
         }
 
         assert!(erro.to_string().contains("E:, F:"), "{erro}");
-        assert!(
-            erro.to_string().contains("acabou de preparar"),
-            "a mensagem tem de nomear a causa mais provavel: {erro}"
-        );
+        // WPC-670: a recusa diz o que fazer, e nao preve um caso que pode nao
+        // estar acontecendo ("se voce acabou de preparar...").
+        assert!(erro.to_string().contains("Desconecte"), "{erro}");
+        assert!(!erro.to_string().contains("acabou de preparar"), "{erro}");
     }
 
     #[test]
@@ -486,11 +486,9 @@ mod testes {
 
     #[test]
     fn a_recusa_por_dois_volumes_de_boot_nomeados_diz_a_letra_e_o_rotulo_de_cada_um() {
-        // "com o rotulo ARCABOOT" deixa de ser verdade quando os rotulos
-        // diferem, e "e pelo rotulo que a receita resolve o destino" nunca foi
-        // verdade para o boot: a receita so cita o `ARCAVAULT`. O que torna
-        // dois volumes de boot ambiguos e que a receita e o estado do job sao
-        // gravados neles (C-16, ADR-0027).
+        // O nome e o que diz qual dispositivo desconectar (C-16, ADR-0027).
+        // Desde a WPC-670 a recusa nao explica por que um por vez: diz quais
+        // estao conectados e o que fazer.
         let discos = DiscosDeMentira::com_volumes(vec![
             volume(ARCAVAULT, 'E', 1000, 500),
             volume("ARCA-CASA", 'R', 1000, 500),
@@ -498,25 +496,11 @@ mod testes {
         ]);
 
         let mensagem = encontrar(&discos).unwrap_err().to_string();
-        for deve in [
-            "R: ARCA-CASA, S: ARCA-ESCRIT",
-            "estado do job",
-            "receita",
-            "Desconecte os demais",
-            "Se voce acabou de preparar um dispositivo",
-        ] {
-            assert!(mensagem.contains(deve), "faltou `{deve}`: {mensagem}");
-        }
-        for nao_deve in [
-            "com o rotulo ARCABOOT",
-            "repetido",
-            "e pelo rotulo que a receita resolve o destino",
-        ] {
-            assert!(
-                !mensagem.contains(nao_deve),
-                "sobrou `{nao_deve}`: {mensagem}"
-            );
-        }
+        assert_eq!(
+            mensagem,
+            "ha 2 dispositivos ARCA conectados (R: ARCA-CASA, S: ARCA-ESCRIT). \
+             Desconecte os que nao vai usar e rode de novo"
+        );
 
         let um_sem_nome = DiscosDeMentira::com_volumes(vec![
             volume(ARCAVAULT, 'E', 1000, 500),
@@ -532,7 +516,7 @@ mod testes {
         // Com dois dispositivos inteiros na mesa, o `ARCAVAULT` e contado
         // primeiro, e e nesta recusa que o ARCA manda desconectar um. Os dois
         // `ARCAVAULT` sao iguais no Explorer; o nome do boot e o que diz qual
-        // e qual.
+        // e qual, e por isso ele vai na tela no lugar das letras.
         let discos = DiscosDeMentira::com_volumes(vec![
             volume(ARCAVAULT, 'E', 1000, 500),
             volume(ARCAVAULT, 'F', 1000, 500),
@@ -549,16 +533,17 @@ mod testes {
             outro => panic!("esperava C-10, veio {outro}"),
         }
         let mensagem = erro.to_string();
-        assert!(mensagem.contains("(E:, F:)"), "{mensagem}");
-        assert!(mensagem.contains("R: ARCA-CASA, S: ARCABOOT"), "{mensagem}");
+        assert!(
+            mensagem.contains("(R: ARCA-CASA, S: ARCABOOT)"),
+            "{mensagem}"
+        );
     }
 
     #[test]
-    fn sem_volume_nomeado_as_recusas_de_c10_saem_como_antes() {
-        // C-16 (28/09/2026) muda as duas recusas quando algum volume de boot
-        // tem nome, e so entao. Sem nome, o texto e o que ja foi capturado em
-        // hardware (README §5, 23/08/2026) — e a comparacao e com o literal,
-        // e nao com um texto remontado pelo codigo que esta sendo testado.
+    fn sem_volume_nomeado_as_recusas_de_c10_mostram_as_letras() {
+        // Sem nome nos volumes de boot, as letras sao tudo o que ha para dizer
+        // qual desconectar. A comparacao e com o literal, e nao com um texto
+        // remontado pelo codigo que esta sendo testado.
         let dois_vaults = DiscosDeMentira::com_volumes(vec![
             volume(ARCAVAULT, 'E', 1000, 500),
             volume(ARCAVAULT, 'F', 1000, 500),
@@ -566,10 +551,8 @@ mod testes {
         ]);
         assert_eq!(
             encontrar(&dois_vaults).unwrap_err().to_string(),
-            "ha 2 volumes com o rotulo ARCAVAULT conectados (E:, F:), e o ARCA opera um \
-             dispositivo por vez: e pelo rotulo que a receita resolve o destino, e com ele \
-             repetido nao ha o que escolher. Desconecte os demais e rode de novo. Se voce \
-             acabou de preparar um dispositivo, sao os dois — o novo e o de antes"
+            "ha 2 dispositivos ARCA conectados (E:, F:). Desconecte os que nao vai usar e rode \
+             de novo"
         );
 
         let dois_boots = DiscosDeMentira::com_volumes(vec![
@@ -579,10 +562,8 @@ mod testes {
         ]);
         assert_eq!(
             encontrar(&dois_boots).unwrap_err().to_string(),
-            "ha 2 volumes com o rotulo ARCABOOT conectados (R:, S:), e o ARCA opera um \
-             dispositivo por vez: e pelo rotulo que a receita resolve o destino, e com ele \
-             repetido nao ha o que escolher. Desconecte os demais e rode de novo. Se voce \
-             acabou de preparar um dispositivo, sao os dois — o novo e o de antes"
+            "ha 2 dispositivos ARCA conectados (R:, S:). Desconecte os que nao vai usar e rode \
+             de novo"
         );
     }
 

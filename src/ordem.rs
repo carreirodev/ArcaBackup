@@ -397,10 +397,12 @@ mod testes {
             matches!(erro, Erro::OrdemNaoDevolvida { .. }),
             "um bcdedit que nao escreveu passou por conserto feito: {erro:?}"
         );
-        assert!(
-            erro.to_string().contains(ARCA),
-            "a mensagem tem de mostrar a ordem que sobrou, para quem for consertar a mao: {erro}"
-        );
+        // WPC-670: a tela diz o que fazer — tirar o SSD —, e a ordem que
+        // sobrou vai para o `arca.log`, que registra a forma de depuracao do
+        // erro, para quem for consertar a mao.
+        assert!(erro.to_string().contains("Remova o SSD"), "{erro}");
+        assert!(!erro.to_string().contains(ARCA), "{erro}");
+        assert!(format!("{erro:?}").contains(ARCA), "{erro:?}");
     }
 
     #[test]

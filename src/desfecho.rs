@@ -48,14 +48,14 @@
 //! descuido, e o ramo natural — comparar o selo achado com o esperado —
 //! produziria a mensagem que este modulo existe para nao dar.
 
-use crate::receita::{
-    ARCA_FIM, ARCA_PLACA, MARCA_DE_OUTRO_COMPUTADOR, MARCA_DO_FIM, MARCA_DO_SELO, Selo,
-};
+use crate::receita::{MARCA_DE_OUTRO_COMPUTADOR, MARCA_DO_FIM, MARCA_DO_SELO, Selo};
 use std::fmt;
 
 /// A segunda linha do desfecho de uma recusa de S-7, que o `arca resultado`
-/// mostra logo abaixo da primeira (texto do WPC-675).
-pub const NADA_FOI_FEITO: &str = "A receita nao rodou: nada foi lido nem gravado em disco nenhum.";
+/// mostra logo abaixo da primeira. Nasceu na WPC-675 dizendo tambem que "a
+/// receita nao rodou"; a WPC-670, em 08/12/2026, a deixou so com o que tira o
+/// medo de quem le: nenhum disco foi tocado.
+pub const NADA_FOI_FEITO: &str = "Nada foi feito em disco nenhum.";
 
 /// O que o `arca-fim.txt` diz, antes de ser julgado contra job nenhum.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -143,21 +143,14 @@ pub enum NaoEDesfecho {
     SemMarcadorDeDesfecho,
 }
 
+/// WPC-670, 08/12/2026: a tela diz so o que falta no arquivo; por que cada
+/// falta acontece mora na documentacao de cada variante.
 impl fmt::Display for NaoEDesfecho {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            NaoEDesfecho::SemLinhaDeSelo => write!(
-                f,
-                "a primeira linha nao traz `{MARCA_DO_SELO}`: este arquivo nao pertence a job nenhum do ARCA. Ou e anterior ao mecanismo do selo, ou o desligamento pegou a receita entre truncar o arquivo e escrever a primeira linha"
-            ),
-            NaoEDesfecho::SeloRepetido => write!(
-                f,
-                "ha mais de uma linha `{MARCA_DO_SELO}` no arquivo: duas operacoes escreveram nele sem que a segunda o truncasse, e nao ha como saber qual delas o terminou"
-            ),
-            NaoEDesfecho::SemMarcadorDeDesfecho => write!(
-                f,
-                "o arquivo tem selo e tem `{MARCA_DO_FIM}`, e nao diz o que aconteceu: nenhuma linha `ARCA_BACKUP=` ou `ARCA_RESTORE=`. A receita sempre escreve uma"
-            ),
+            NaoEDesfecho::SemLinhaDeSelo => write!(f, "sem selo"),
+            NaoEDesfecho::SeloRepetido => write!(f, "com dois selos"),
+            NaoEDesfecho::SemMarcadorDeDesfecho => write!(f, "sem dizer se deu certo"),
         }
     }
 }
@@ -269,7 +262,7 @@ pub enum Encontrado {
     Arquivo(Julgamento),
 
     /// Ha job pendente e nao ha `arca-fim.txt`. **Nunca e silencio** (C-12):
-    /// o Clonezilla nao rodou. A linha so resume; as tres causas ficam no
+    /// o Clonezilla nao rodou. A linha so resume; o que fazer fica no
     /// conselho do `arca resultado`, porque esta linha sai tambem no
     /// `arca status`, onde nao ha nada abaixo dela (WPC-661, 06/12/2026).
     SemArquivo,
@@ -284,37 +277,33 @@ pub enum Encontrado {
     NaoDeuParaLer { motivo: String },
 }
 
+/// A linha `Desfecho` do `arca resultado` e do `arca status`.
+///
+/// WPC-670, 08/12/2026: a tela diz so o que aconteceu, e o que fazer fica no
+/// conselho do `arca resultado`. Como o ARCA chegou a cada caso — o selo que
+/// bate, o `ARCA_FIM` que falta, o `>` que trunca — mora nas variantes de
+/// [`Julgamento`] e no cabecalho deste modulo. O job fantasma perdeu o selo
+/// achado na mesma revisao: ele diz de que job o arquivo veio, e isso nao muda
+/// o que a pessoa faz, que e rodar de novo.
 impl fmt::Display for Encontrado {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Encontrado::Arquivo(Julgamento::Concluida) => {
-                write!(f, "concluida — o selo bate e a receita chegou ao fim")
+            Encontrado::Arquivo(Julgamento::Concluida) => write!(f, "concluida"),
+            Encontrado::Arquivo(Julgamento::Falhou) => write!(f, "falhou"),
+            Encontrado::Arquivo(Julgamento::Truncado) => write!(f, "interrompida no meio"),
+            Encontrado::Arquivo(Julgamento::JobFantasma { .. }) => {
+                write!(f, "o resultado achado e de outro job")
             }
-            Encontrado::Arquivo(Julgamento::Falhou) => {
-                write!(f, "o Clonezilla falhou e disse: o desfecho e FALHOU")
-            }
-            Encontrado::Arquivo(Julgamento::Truncado) => write!(
-                f,
-                "truncado — o selo bate e falta o `{MARCA_DO_FIM}`: o desligamento pegou a operacao no meio, e a pasta e residuo"
-            ),
-            Encontrado::Arquivo(Julgamento::JobFantasma { encontrado }) => write!(
-                f,
-                "job fantasma — o desfecho tras o selo `{encontrado}`, que nao e o do job pendente. O ARCA ignora este arquivo"
-            ),
             Encontrado::Arquivo(Julgamento::NaoPertenceAoArca(motivo)) => {
-                write!(f, "nao e desfecho de job nenhum: {motivo}")
+                write!(f, "o resultado achado nao e do ARCA ({motivo})")
             }
             Encontrado::Arquivo(Julgamento::OutroComputador(os_dois)) => {
                 write!(f, "recusada · {os_dois}")
             }
-            Encontrado::SemArquivo => write!(
-                f,
-                "nao ha `arca-fim.txt`: o Clonezilla nao rodou, e o `arca resultado` diz as tres causas"
-            ),
-            Encontrado::NaoDeuParaLer { motivo } => write!(
-                f,
-                "o `arca-fim.txt` esta la e nao se deixou lê ({motivo}). Isto NAO e o mesmo que o boot nao ter acontecido: a operacao pode ter terminado bem, e o que falhou foi olhar"
-            ),
+            Encontrado::SemArquivo => write!(f, "o Clonezilla nao rodou"),
+            Encontrado::NaoDeuParaLer { motivo } => {
+                write!(f, "nao deu para ler o resultado ({motivo})")
+            }
         }
     }
 }
@@ -322,9 +311,10 @@ impl fmt::Display for Encontrado {
 /// A primeira linha do desfecho recusado, depois do `recusada · `.
 ///
 /// Sem o computador em que deu boot, a frase nao diz "outro computador" como
-/// se soubesse qual: diz o arquivo de onde o nome viria. E o caso de um
-/// `dmidecode` que falhou, e ai pode ate ter sido o mesmo computador — a
-/// trava recusa na duvida, e a tela nao a desmente.
+/// se soubesse qual. E o caso de um `dmidecode` que falhou, e ai pode ate ter
+/// sido o mesmo computador — a trava recusa na duvida, e a tela nao a
+/// desmente. Ate a WPC-670 a frase nomeava o `arca-placa.txt` de onde o nome
+/// viria; desde 08/12/2026 diz so que nao se sabe.
 impl fmt::Display for OsDoisComputadores {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let armou = match &self.quem_armou {
@@ -333,17 +323,13 @@ impl fmt::Display for OsDoisComputadores {
         };
         match &self.onde_bootou {
             Some(onde) => write!(f, "o dispositivo deu boot em {onde}, e {armou}")?,
-            None if self.nao_se_leu.is_empty() => write!(
-                f,
-                "o `{ARCA_PLACA}` ao lado do `{ARCA_FIM}` nao diz em que computador o dispositivo deu boot, e {armou}"
-            )?,
             None => write!(
                 f,
                 "nao se sabe em que computador o dispositivo deu boot, e {armou}"
             )?,
         }
         if !self.nao_se_leu.is_empty() {
-            write!(f, " · nao se deixou lê: {}", self.nao_se_leu.join("; "))?;
+            write!(f, " · nao deu para ler {}", self.nao_se_leu.join("; "))?;
         }
         Ok(())
     }
@@ -364,7 +350,7 @@ pub fn pasta_do_job(estado: &crate::estado::Estado) -> String {
 mod testes {
     use super::*;
     use crate::nome::Nome;
-    use crate::receita::Operacao;
+    use crate::receita::{ARCA_FIM, Operacao};
 
     const DO_JOB: &str = "a3f1c9e07b2d4856";
     const DE_OUTRO: &str = "7e02b4d1af963c85";
@@ -426,8 +412,8 @@ mod testes {
         );
 
         let mensagem = Encontrado::Arquivo(julgamento).to_string();
-        assert!(mensagem.contains("job fantasma"), "{mensagem}");
-        assert!(mensagem.contains(DE_OUTRO), "{mensagem}");
+        assert!(mensagem.contains("de outro job"), "{mensagem}");
+        assert!(!mensagem.contains(DE_OUTRO), "o selo e detalhe: {mensagem}");
         assert!(
             !mensagem.contains(DO_JOB),
             "o selo do job vazou: {mensagem}"
@@ -466,7 +452,9 @@ mod testes {
             !mensagem.contains("nao bate") && !mensagem.contains("fantasma"),
             "a mensagem mente sobre haver selo: {mensagem}"
         );
-        assert!(mensagem.contains("ARCA_SELO="), "{mensagem}");
+        assert!(mensagem.contains("sem selo"), "{mensagem}");
+        // WPC-670: o marcador interno saiu da tela.
+        assert!(!mensagem.contains("ARCA_SELO="), "{mensagem}");
     }
 
     #[test]
@@ -560,15 +548,12 @@ mod testes {
 
     #[test]
     fn a_recusa_nomeia_os_dois_computadores() {
-        // O texto do WPC-675, caso 1.
+        // O texto do WPC-675, caso 1. A segunda linha encurtou na WPC-670.
         assert_eq!(
             recusa(Some("CARR"), Some("WPC")).to_string(),
             "recusada · o dispositivo deu boot em CARR, e este job foi armado em WPC"
         );
-        assert_eq!(
-            NADA_FOI_FEITO,
-            "A receita nao rodou: nada foi lido nem gravado em disco nenhum."
-        );
+        assert_eq!(NADA_FOI_FEITO, "Nada foi feito em disco nenhum.");
     }
 
     #[test]
@@ -578,7 +563,11 @@ mod testes {
         let sem_onde = recusa(None, Some("WPC")).to_string();
         assert!(sem_onde.starts_with("recusada · "), "{sem_onde}");
         assert!(sem_onde.contains("armado em WPC"), "{sem_onde}");
-        assert!(sem_onde.contains(crate::receita::ARCA_PLACA), "{sem_onde}");
+        assert!(sem_onde.contains("nao se sabe"), "{sem_onde}");
+        assert!(
+            !sem_onde.contains(crate::receita::ARCA_PLACA),
+            "o nome do arquivo voltou a tela: {sem_onde}"
+        );
 
         let sem_nenhum = recusa(None, None).to_string();
         assert!(sem_nenhum.starts_with("recusada · "), "{sem_nenhum}");
@@ -641,12 +630,10 @@ mod testes {
 
     #[test]
     fn sem_arquivo_nenhum_a_mensagem_diz_que_o_clonezilla_nao_rodou() {
-        // C-12: ausencia de desfecho e falha, nunca silencio. Texto aprovado
-        // pelo usuario em 06/12/2026 (WPC-661).
-        assert_eq!(
-            Encontrado::SemArquivo.to_string(),
-            "nao ha `arca-fim.txt`: o Clonezilla nao rodou, e o `arca resultado` diz as tres causas"
-        );
+        // C-12: ausencia de desfecho e falha, nunca silencio. O texto aprovado
+        // na WPC-661 encurtou na WPC-670 (08/12/2026): o que fazer fica no
+        // conselho do `arca resultado`.
+        assert_eq!(Encontrado::SemArquivo.to_string(), "o Clonezilla nao rodou");
     }
 
     #[test]
@@ -845,8 +832,11 @@ mod testes {
 
     #[test]
     fn a_tabela_do_paragrafo_5_5_nao_tem_caso_sem_mensagem() {
-        // Nenhuma linha da tabela e silencio. Este teste percorre todas em vez
-        // dos dois casos que ocorreriam a quem o escreveu.
+        // Nenhuma linha da tabela e silencio, e nenhuma se confunde com outra.
+        // Este teste percorre todas em vez dos dois casos que ocorreriam a
+        // quem o escreveu. Ate a WPC-670 ele cobrava mais de vinte
+        // caracteres; desde que a tela encurtou, `concluida` e mensagem
+        // inteira, e o que se cobra e que cada caso tenha a sua.
         let todos = [
             Encontrado::Arquivo(Julgamento::Concluida),
             Encontrado::Arquivo(Julgamento::Falhou),
@@ -867,11 +857,17 @@ mod testes {
             },
         ];
 
+        let mut vistas = std::collections::HashSet::new();
         for caso in todos {
             let mensagem = caso.to_string();
+            assert!(!mensagem.trim().is_empty(), "{caso:?} nao tem mensagem");
             assert!(
-                mensagem.chars().count() > 20,
-                "{caso:?} nao tem mensagem propria: {mensagem:?}"
+                vistas.insert(mensagem.clone()),
+                "{caso:?} repete a mensagem de outro caso: {mensagem:?}"
+            );
+            assert!(
+                !mensagem.contains("(C-") && !mensagem.contains("(S-"),
+                "{caso:?} mostra identificador de regra: {mensagem:?}"
             );
         }
     }

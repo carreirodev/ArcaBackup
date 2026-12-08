@@ -87,20 +87,18 @@ pub enum SemNumeroUnico {
     Enchimento { tem: String },
 }
 
+/// WPC-670, 08/12/2026: a tela diz o que a placa respondeu, sem o UUID nem o
+/// fabricante; a distincao entre os tres casos mora nas variantes.
 impl fmt::Display for SemNumeroUnico {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            SemNumeroUnico::Vazio => write!(
-                f,
-                "a placa-mae deste computador nao informa numero unico: o Windows responde o UUID vazio"
-            ),
-            SemNumeroUnico::ForaDaForma { tem } => write!(
-                f,
-                "a placa-mae deste computador responde `{tem}` como numero, e isso nao tem a forma de um UUID"
-            ),
+            SemNumeroUnico::Vazio => write!(f, "a placa-mae nao informa numero unico"),
+            SemNumeroUnico::ForaDaForma { tem } => {
+                write!(f, "a placa-mae informa `{tem}`, que nao e um numero unico")
+            }
             SemNumeroUnico::Enchimento { tem } => write!(
                 f,
-                "a placa-mae deste computador responde `{tem}`, um numero que o fabricante grava igual em muitas placas"
+                "a placa-mae informa `{tem}`, repetido em muitas placas: nao e numero unico"
             ),
         }
     }
@@ -178,15 +176,14 @@ impl fmt::Display for RecusaDoNome {
             RecusaDoNome::Vazio => write!(f, "nome vazio"),
             RecusaDoNome::CaractereInvalido { caractere } => write!(
                 f,
-                "o caractere `{caractere}` nao e aceito: valem letras e digitos sem acento, espaco, ponto, sublinhado e traco"
+                "`{caractere}` nao vale; use letras sem acento, digitos, espaco, `.`, `_` ou `-`"
             ),
             RecusaDoNome::LongoDemais { tem, limite } => {
-                write!(f, "nome com {tem} caracteres, e o limite e {limite}")
+                write!(f, "nome com {tem} caracteres, o maximo e {limite}")
             }
-            RecusaDoNome::JaEDeOutro { nome } => write!(
-                f,
-                "`{nome}` ja e o nome de outro computador neste dispositivo"
-            ),
+            RecusaDoNome::JaEDeOutro { nome } => {
+                write!(f, "`{nome}` ja e o nome de outro computador")
+            }
         }
     }
 }
@@ -569,7 +566,7 @@ pub fn como_se_chama(apresentados: &[Computador], placa: &NumeroDaPlaca) -> Stri
 ///   numero da placa, que e feio e e a identidade de verdade do computador.
 /// - Um `arca-placa.txt` ilegivel deixa sem saber onde foi o boot. O que falta
 ///   ou nao traz numero sai sem motivo: e o que a receita deixou, e a frase
-///   diz que o arquivo nao diz.
+///   diz que nao se sabe.
 pub fn os_dois_da_recusa(
     desfecho: crate::desfecho::Encontrado,
     arquivos: &dyn Arquivos,
@@ -597,7 +594,8 @@ pub fn os_dois_da_recusa(
         Ok(texto) => Some(texto),
         Err(erro) if erro.e_arquivo_ausente() => None,
         Err(erro) => {
-            nao_se_leu.push(format!("o `{}` ({erro})", crate::receita::ARCA_PLACA));
+            // WPC-670: a tela diz o que faltou saber, e nao o nome do arquivo.
+            nao_se_leu.push(format!("onde foi o boot ({erro})"));
             None
         }
     };
@@ -712,9 +710,10 @@ mod testes {
             .unwrap_err()
             .to_string();
         assert!(
-            enchimento.contains("igual em muitas placas"),
+            enchimento.contains("repetido em muitas placas"),
             "{enchimento}"
         );
+        assert!(enchimento.contains("numero unico"), "{enchimento}");
     }
 
     // ──────────────────────── o `Info-dmi.txt` ────────────────────────

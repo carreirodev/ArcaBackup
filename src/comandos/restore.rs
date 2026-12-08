@@ -35,7 +35,7 @@
 //!    de dentro dela.
 //! 4. **Escolher e julgar o destino** (R-7), inclusive a recusa dura do
 //!    proprio dispositivo.
-//! 5. **A tela do §6.1**, com os dois discos nomeados.
+//! 5. **A tela do §6.1**, com a imagem e o disco que sera apagado.
 //! 6. **A confirmacao digitada** (S-2, R-3), antes de qualquer escrita.
 //! 7. **Armar** — o ponto sem volta, com a releitura de C-3 dentro.
 //! 8. **Os avisos**, depois de armado e antes de reiniciar (C-9).
@@ -48,7 +48,7 @@
 use crate::app::Contexto;
 use crate::armar;
 use crate::blkdev;
-use crate::computador::{Dono, Donos, INFO_DMI, NomeDoComputador};
+use crate::computador::{Dono, Donos, NomeDoComputador};
 use crate::confirmacao;
 use crate::desarme::{self, Desarme};
 use crate::dispositivo::{self, Dispositivo};
@@ -74,13 +74,6 @@ const ARQUIVO_DISK: &str = "disk";
 /// escrever um arquivo com o mesmo nome e o mesmo formato — ele deixou de ser
 /// so "o arquivo de dentro da imagem".
 use crate::blkdev::ARQUIVO as ARQUIVO_BLKDEV;
-
-/// A linha de comando que criou a imagem, escrita pelo proprio Clonezilla.
-///
-/// Nao e conferencia de nada — e procedencia. Numa tela que apaga um disco,
-/// dizer com que comando aquela imagem foi feita custa uma linha e responde a
-/// pergunta que ninguem tem como responder depois.
-const ARQUIVO_COMANDO: &str = "Info-saved-by-cmd.txt";
 
 /// O alvo do `/enum` que traz as entradas de boot **e** o bloco do
 /// `{fwbootmgr}` — os dois na mesma leitura, que e como o `arca status` lê
@@ -209,6 +202,8 @@ pub enum RecusaDaRestauracao {
     SemNomeDoDestino(blkdev::SemNome),
 }
 
+// WPC-670, 08/12/2026: cada recusa diz o motivo numa frase e o que fazer. O
+// porque — o requisito, o ADR, o oraculo — mora nos comentarios das variantes.
 impl fmt::Display for RecusaDaRestauracao {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -216,113 +211,117 @@ impl fmt::Display for RecusaDaRestauracao {
                 residuos: 0,
                 sem_nome_valido: 0,
                 de_outra_origem: 0,
-            } => write!(f, "nao ha imagem no ARCAVAULT para restaurar"),
+            } => write!(f, "nao ha imagem no dispositivo para restaurar"),
             RecusaDaRestauracao::NadaAOferecer {
                 residuos,
                 sem_nome_valido,
                 de_outra_origem,
             } => {
-                write!(f, "nao ha imagem no ARCAVAULT que o ARCA possa restaurar")?;
+                let mut ha = Vec::new();
                 if *residuos > 0 {
-                    write!(
-                        f,
-                        ". Ha {residuos} pasta(s) sem `MD5SUMS`, e residuo nunca e oferecido (L-2): sao rastros de backup interrompido, e nao ha imagem inteira neles"
-                    )?;
+                    ha.push(format!("{residuos} residuo(s) de backup interrompido"));
                 }
                 if *sem_nome_valido > 0 {
-                    write!(
-                        f,
-                        ". E ha {sem_nome_valido} pasta(s) que sao imagens e cujo nome nao pode entrar numa receita (B-2, C-2) — renomeie-as e rode de novo"
-                    )?;
+                    ha.push(format!("{sem_nome_valido} com nome invalido"));
                 }
                 if *de_outra_origem > 0 {
-                    write!(
-                        f,
-                        ". E ha {de_outra_origem} imagem(ns) que nao sao deste computador, ou que nao dizem de qual computador sao: uma imagem so restaura no computador de onde saiu (R-9). `arca list` mostra de qual computador cada uma e"
-                    )?;
+                    ha.push(format!("{de_outra_origem} de outro computador"));
                 }
-                Ok(())
+                write!(
+                    f,
+                    "nao ha imagem deste computador para restaurar (ha {}). {}",
+                    ha.join(", "),
+                    if *sem_nome_valido > 0 {
+                        "Renomeie a pasta com nome invalido e rode de novo"
+                    } else {
+                        "Rode: arca list"
+                    }
+                )
             }
-            RecusaDaRestauracao::ImagemDesconhecida { nome } => write!(
-                f,
-                "nao ha imagem chamada `{nome}` no ARCAVAULT. Rode `arca list` para ver o que ha"
-            ),
+            RecusaDaRestauracao::ImagemDesconhecida { nome } => {
+                write!(f, "nao ha imagem `{nome}` no dispositivo. Rode: arca list")
+            }
             RecusaDaRestauracao::ImagemEResiduo { nome } => write!(
                 f,
-                "a pasta `{nome}` nao tem `MD5SUMS`: e residuo de um backup interrompido, e nao uma imagem. O ARCA nunca a oferece para restaurar (L-2), porque nao ha imagem inteira ali"
+                "`{nome}` e residuo de um backup interrompido, e nao uma imagem. Rode: arca list"
             ),
             RecusaDaRestauracao::ImagemDeOutroComputador { nome, computador } => write!(
                 f,
-                "a imagem `{nome}` e do computador `{computador}`, e uma imagem so restaura no computador de onde saiu (R-9). Nao ha opcao que libere: nem o disco daqui ter o mesmo modelo e o mesmo tamanho do disco de la faz deste computador o `{computador}`. Para restaura-la, rode `arca restore` no `{computador}`"
+                "a imagem `{nome}` e do computador `{computador}`, e so restaura nele"
             ),
             RecusaDaRestauracao::ImagemDeComputadorDesconhecido { nome } => write!(
                 f,
-                "a imagem `{nome}` saiu de um computador que este dispositivo nao conhece, e uma imagem so restaura no computador de onde saiu (R-9). Este computador e conhecido pelo dispositivo, entao ela nao e daqui. `arca list` mostra de qual computador cada imagem e"
+                "a imagem `{nome}` e de um computador que este dispositivo nao conhece, e so restaura nele"
             ),
             RecusaDaRestauracao::ImagemSemDono { nome } => write!(
                 f,
-                "a imagem `{nome}` nao diz de qual computador saiu: falta o `{INFO_DMI}` dentro dela, ou ele nao traz o numero da placa-mae que o Clonezilla grava ali. Uma imagem so restaura no computador de onde saiu (R-9), e sem essa prova o ARCA nao a restaura em computador nenhum"
+                "a imagem `{nome}` nao diz de qual computador saiu, e por isso nao restaura em nenhum"
             ),
             RecusaDaRestauracao::NomeNaoCabeNaReceita { nome, porque } => write!(
                 f,
-                "a pasta `{nome}` e uma imagem, e o nome dela nao pode entrar numa receita: {porque}. A receita e uma linha so de shell dentro do `grub.cfg` (C-2), e o nome da imagem atravessa ela dez vezes. Renomeie a pasta e rode de novo"
+                "a pasta `{nome}` tem um nome que nao serve ({porque}). Renomeie a pasta e rode de novo"
             ),
             RecusaDaRestauracao::EscolhaInvalida { digitado, quantas } => write!(
                 f,
-                "`{digitado}` nao e uma das {quantas} imagens da lista. Rode o comando de novo e digite o numero entre colchetes — nada foi armado"
+                "`{digitado}` nao e um numero da lista (de 1 a {quantas}). Rode o comando de novo"
             ),
             RecusaDaRestauracao::SemArquivoDaOrigem { arquivo, motivo } => write!(
                 f,
-                "a imagem nao traz o `{arquivo}` legivel ({motivo}), e e dele que sai a identidade do disco que ela retratou. Sem isso o ARCA nao confere o destino (R-2), e uma restauracao sem essa conferencia e um disco apagado no escuro"
+                "a imagem esta danificada: `{arquivo}` ilegivel ({motivo})"
             ),
             RecusaDaRestauracao::ImagemInconsistente { disse, e_disse } => write!(
                 f,
-                "os arquivos da imagem discordam sobre que disco ela retratou: o `{ARQUIVO_DISK}` diz `{disse}` e o `sgdisk` diz `{e_disse}`. Duas fontes da mesma imagem nao podem divergir, e o ARCA nao escolhe entre elas"
+                "a imagem esta danificada: os arquivos dela discordam sobre o disco de origem (`{disse}` e `{e_disse}`)"
             ),
             RecusaDaRestauracao::SemMedidaDaOrigem(porque) => write!(f, "{porque}"),
             RecusaDaRestauracao::SemDestinoObvio { modelo } => write!(
                 f,
-                "nenhum disco desta maquina tem o modelo `{modelo}`, que e o do disco de onde a imagem veio. **O unico destino valido e o disco de origem** (R-7, ADR-0015), e ele nao esta aqui: nao ha outro disco a oferecer, e o ARCA nao aceita que se aponte um. Trocado o disco, o caminho e reinstalar o Windows"
+                "o disco de onde a imagem saiu (`{modelo}`) nao esta neste computador, e ela so restaura nele. Com o disco trocado, reinstale o Windows"
             ),
             RecusaDaRestauracao::DestinoAmbiguo { modelo, quantos } => write!(
                 f,
-                "{quantos} discos desta maquina tem o modelo `{modelo}`, que e o do disco de onde a imagem veio, e o ARCA **nao sabe qual dos dois e**. O modelo e a unica coisa que liga a imagem a um disco desta mesa (§4.5), e ela nao os distingue. Pedir que voce apontasse transformaria esta duvida numa afirmacao sobre a qual nao ha nada contra o que conferir — e a operacao apaga o disco. Desconecte o que nao for a origem e rode de novo"
+                "ha {quantos} discos `{modelo}` neste computador, e nao da para saber qual e o de origem. Desconecte o que nao for e rode de novo"
             ),
             RecusaDaRestauracao::DestinoEODispositivo { modelo, letras } => write!(
                 f,
-                "o destino escolhido e o **proprio dispositivo ARCA** (`{modelo}`, em {letras}). Restaurar nele apagaria o Clonezilla e todas as imagens no meio da operacao — inclusive a que esta sendo restaurada. O ARCA recusa isto sempre, e nao ha confirmacao que o libere"
+                "o disco de destino e o proprio dispositivo ARCA (`{modelo}`, em {letras}), e ele nunca e apagado"
             ),
-            RecusaDaRestauracao::DestinoResolveNoDispositivo { disco, modelo } => write!(
+            RecusaDaRestauracao::DestinoResolveNoDispositivo { modelo, .. } => write!(
                 f,
-                "o destino escolhido (`{modelo}`) e um disco diferente do dispositivo ARCA para o Windows, e o **mesmo** para o Linux: os dois resolvem em `{disco}`, que e o nome que entraria na receita. Restaurar assim apagaria o dispositivo. O nome do Linux sai do `blkdev.list` das imagens, que casa por MODELO — e dois discos do mesmo modelo sao indistinguiveis por ele (§4.5). O ARCA nao escolhe entre os dois"
+                "o disco de destino (`{modelo}`) e do mesmo modelo do dispositivo ARCA, e restaurar poderia apagar o dispositivo"
             ),
             RecusaDaRestauracao::SemMedidaDoDestino { modelo } => write!(
                 f,
-                "o Windows nao respondeu o tamanho do disco `{modelo}` pelo `MSFT_Disk`, e e essa a unica regua que casa com a que a imagem registra. Sem medir o destino nao da para responder se ele **e** o disco de origem (R-7), e \"nao consegui medir\" nao vira \"e ele\""
+                "o Windows nao informou o tamanho do disco `{modelo}`, e sem ele nao da para saber se e o disco de origem. Rode de novo"
             ),
             RecusaDaRestauracao::SetorDivergente { origem, destino } => write!(
                 f,
-                "o disco de origem tem setor logico de {origem} bytes e o de destino tem {destino}. A tabela de particao da imagem e escrita em setores da origem, e `-k0` a copia inteira: num disco de outro setor ela enderecaria outro lugar. Isto nao esta medido neste projeto, e o ARCA nao adivinha"
+                "o disco de destino tem setor de {destino} bytes e o de origem tinha {origem}: nao e o mesmo disco"
             ),
             RecusaDaRestauracao::NaoEODiscoDeOrigem {
                 origem_setores,
                 destino_setores,
                 bytes_por_setor,
-            } => write!(
-                f,
-                "R-7: este NAO e o disco de que a imagem veio — {destino_setores} setores contra {origem_setores}, de {bytes_por_setor} bytes cada ({} contra {}). O modelo casou e o tamanho nao, entao e outro disco. **O unico destino valido e o de origem** (ADR-0015), e por isso a comparacao e de igualdade: {}. Trocado o disco, o caminho e reinstalar o Windows",
-                tamanho(destino_setores.saturating_mul(*bytes_por_setor)),
-                tamanho(origem_setores.saturating_mul(*bytes_por_setor)),
-                if destino_setores > origem_setores {
-                    "sobrar espaco nao e permissao para restaurar aqui"
+            } => {
+                // Poucos setores de diferenca saem iguais em GB, e a tela diria
+                // `465,8 GB` contra `465,8 GB` — o caso da regua errada do
+                // ADR-0010. Ai so os setores mostram a diferenca.
+                let destino = tamanho(destino_setores.saturating_mul(*bytes_por_setor));
+                let origem = tamanho(origem_setores.saturating_mul(*bytes_por_setor));
+                let (destino, origem) = if destino == origem {
+                    (
+                        format!("{destino_setores} setores"),
+                        origem_setores.to_string(),
+                    )
                 } else {
-                    "faltar espaco tambem faria o proprio Clonezilla desistir, do outro lado do reinicio"
-                }
-            ),
-            RecusaDaRestauracao::SemNomeDoDestino(porque) => write!(
-                f,
-                "{porque}. A receita nomeia o disco pelo nome que o **Linux** lhe da, e o Windows nao conhece esse nome (§4.5)"
-            ),
+                    (destino, origem)
+                };
+                write!(
+                    f,
+                    "este nao e o disco de onde a imagem saiu: ele tem {destino}, e o de origem tinha {origem}. A imagem so restaura no disco de origem; com o disco trocado, reinstale o Windows"
+                )
+            }
+            RecusaDaRestauracao::SemNomeDoDestino(porque) => write!(f, "{porque}"),
         }
     }
 }
@@ -411,13 +410,14 @@ impl OutraOrigem {
     }
 
     /// Como a lista do `arca restore` diz de onde a imagem e.
+    ///
+    /// Sem o nome do `Info-dmi.txt` desde a WPC-670: quem esta na frente da
+    /// tela precisa saber que a imagem nao diz de onde e, e nao em que arquivo.
     fn titulo(&self) -> String {
         match self {
-            OutraOrigem::Computador(computador) => computador.to_string(),
-            OutraOrigem::ComputadorDesconhecido => {
-                "Computador que este dispositivo nao conhece".to_string()
-            }
-            OutraOrigem::SemDono => format!("Sem `{INFO_DMI}` que diga de qual computador e"),
+            OutraOrigem::Computador(computador) => format!("do {computador}"),
+            OutraOrigem::ComputadorDesconhecido => "de computador desconhecido".to_string(),
+            OutraOrigem::SemDono => "nao diz de qual computador e".to_string(),
         }
     }
 
@@ -493,16 +493,21 @@ impl<'a> Oferta<'a> {
 /// Os residuos continuam ditos, embaixo e sem numero. Omiti-los faria a lista
 /// parecer incompleta para quem sabe que ha outra pasta la — e a E8 ja pagou
 /// essa licao ao descobrir que a §5.4 do PRD escondia a `ARCA-TESTE-03`.
+///
+/// # Uma linha por pasta sem numero, e o motivo numa palavra
+///
+/// WPC-670, 08/12/2026: a tela diz so o que aconteceu e o que fazer, e o
+/// porque mora aqui. Ate entao cada grupo sem numero trazia um paragrafo — o
+/// L-2, o C-2, o R-9 — explicando a regra; agora cada pasta e uma linha com o
+/// nome e o motivo, e quem quiser restaurar uma delas ouve a recusa inteira
+/// ao pedi-la pelo nome.
 pub fn montar_a_lista(oferta: &Oferta) -> String {
     // A linha em branco pertence a lista, e nao a quem a imprime: ela e o que
     // separa o cabecalho — que conta o desarmar — da escolha. O titulo nomeia
     // este computador porque so as imagens dele levam numero (WPC-667).
     let mut saida = match &oferta.este {
-        Some(este) => format!(
-            "\nImagens do {este} (este computador) em {}:\n",
-            dispositivo::ARCAVAULT
-        ),
-        None => format!("\nImagens em {}:\n", dispositivo::ARCAVAULT),
+        Some(este) => format!("\nImagens deste computador ({este}):\n"),
+        None => "\nImagens:\n".to_string(),
     };
 
     let coluna = oferta
@@ -527,46 +532,35 @@ pub fn montar_a_lista(oferta: &Oferta) -> String {
         ));
     }
 
-    if !oferta.residuos.is_empty() {
-        saida.push_str(&format!(
-            "\n  Sem numero, e nao oferecido (L-2): {}\n",
-            oferta
-                .residuos
-                .iter()
-                .map(|pasta| pasta.nome.as_str())
-                .collect::<Vec<_>>()
-                .join(", ")
-        ));
-        saida.push_str("  Pasta sem `MD5SUMS` e residuo de backup interrompido, e nao imagem.\n");
+    let mut fora: Vec<String> = Vec::new();
+
+    for pasta in &oferta.residuos {
+        fora.push(format!("{} · residuo de backup interrompido", pasta.nome));
     }
 
-    for (pasta, porque) in &oferta.sem_nome_valido {
-        saida.push_str(&format!(
-            "\n  Sem numero, e o ARCA nao pode restaurar: `{}`\n\
-             \x20 {porque}\n\
-             \x20 O nome da imagem entra na receita que o Clonezilla executa, e ela e uma\n\
-             \x20 linha so de shell (C-2). Renomeie a pasta e rode de novo.\n",
-            pasta.nome
-        ));
+    // O motivo exato do nome fica para a recusa de quem pedir a pasta pelo
+    // nome; aqui basta dizer o que fazer com ela.
+    for (pasta, _) in &oferta.sem_nome_valido {
+        fora.push(format!("{} · nome invalido, renomeie a pasta", pasta.nome));
     }
 
-    if !oferta.de_outra_origem.is_empty() {
-        saida.push_str(
-            "\n  Sem numero, e nao restauram aqui: uma imagem so restaura no computador\n  de onde saiu (R-9).\n",
-        );
-
-        // Uma linha por origem, com as imagens dela na ordem da enumeracao.
-        let mut origens: Vec<(&OutraOrigem, Vec<&str>)> = Vec::new();
-        for (pasta, origem) in &oferta.de_outra_origem {
-            match origens.iter_mut().find(|(ja, _)| *ja == origem) {
-                Some((_, nomes)) => nomes.push(&pasta.nome),
-                None => origens.push((origem, vec![&pasta.nome])),
-            }
+    // Uma linha por origem, com as imagens dela na ordem da enumeracao.
+    let mut origens: Vec<(&OutraOrigem, Vec<&str>)> = Vec::new();
+    for (pasta, origem) in &oferta.de_outra_origem {
+        match origens.iter_mut().find(|(ja, _)| *ja == origem) {
+            Some((_, nomes)) => nomes.push(&pasta.nome),
+            None => origens.push((origem, vec![&pasta.nome])),
         }
-        origens.sort_by_key(|(origem, _)| origem.ordem());
+    }
+    origens.sort_by_key(|(origem, _)| origem.ordem());
+    for (origem, nomes) in origens {
+        fora.push(format!("{} · {}", nomes.join(", "), origem.titulo()));
+    }
 
-        for (origem, nomes) in origens {
-            saida.push_str(&format!("    {}: {}\n", origem.titulo(), nomes.join(", ")));
+    if !fora.is_empty() {
+        saida.push_str("\n  Nao restauram aqui:\n");
+        for linha in fora {
+            saida.push_str(&format!("    {linha}\n"));
         }
     }
 
@@ -611,9 +605,6 @@ pub struct Retrato {
 
     /// O que o `blkdev.list` diz do modelo daquele disco, quando ele o diz.
     pub modelo_no_blkdev: Option<String>,
-
-    /// A linha de comando que criou a imagem, escrita pelo Clonezilla.
-    pub comando_que_criou: Option<String>,
 }
 
 /// R-2: confere o destino contra o conteudo da propria imagem.
@@ -628,7 +619,9 @@ pub struct Retrato {
 ///   medida da origem que existe do lado Windows, e sem ela R-7 nao tem contra
 ///   o que comparar. Ver [`crate::gpt`].
 /// - **O `Info-saved-by-cmd.txt`** traz a linha de comando que criou a imagem.
-///   Nao confere nada; e procedencia, e vai para a tela.
+///   Nao confere nada; era procedencia, e ia para a tela. Deixou de ser lido
+///   na WPC-670, em 08/12/2026, quando a linha saiu da tela: uma linha de
+///   `ocs-sr` nao diz nada a quem vai apagar um disco.
 ///
 /// E o `disk` e o `sgdisk` sao conferidos **um contra o outro**. Sao dois
 /// arquivos independentes da mesma pasta dizendo que disco foi retratado; se
@@ -680,9 +673,9 @@ fn conferir_a_imagem(
         });
     }
 
-    // O `blkdev.list` e o `Info-saved-by-cmd.txt` sao informativos, e uma
-    // leitura que falhe nao derruba a restauracao: o que R-2 exige ja foi
-    // conferido acima, e o modelo tem uma segunda fonte no proprio `sgdisk`.
+    // O `blkdev.list` e informativo, e uma leitura que falhe nao derruba a
+    // restauracao: o que R-2 exige ja foi conferido acima, e o modelo tem uma
+    // segunda fonte no proprio `sgdisk`.
     let modelo_no_blkdev = arquivos
         .ler_texto_alheio(&pasta_da_imagem.join(ARQUIVO_BLKDEV))
         .ok()
@@ -704,17 +697,10 @@ fn conferir_a_imagem(
         }
     }
 
-    let comando_que_criou = arquivos
-        .ler_texto_alheio(&pasta_da_imagem.join(ARQUIVO_COMANDO))
-        .ok()
-        .map(|texto| texto.trim().to_string())
-        .filter(|texto| !texto.is_empty());
-
     Ok(Retrato {
         disco,
         origem,
         modelo_no_blkdev,
-        comando_que_criou,
     })
 }
 
@@ -963,27 +949,24 @@ pub struct Cabecalho<'a> {
     /// aconteceu. Mesma regra da §5.2: um `ok` sobre uma acao que nao
     /// aconteceu e a mentira que o `--dry-run` deste projeto ja contou uma vez.
     pub desarme: Option<&'a Desarme>,
-    pub caminho_do_grub: &'a str,
 }
 
 /// O dispositivo e o desarmar, impressos **antes** de qualquer recusa.
+///
+/// O espaco livre saiu na WPC-670, em 08/12/2026: restaurar nao grava no
+/// dispositivo, e o numero nao mudava nada para quem lia.
 pub fn montar_cabecalho(cabecalho: &Cabecalho) -> String {
-    let mut saida = format!(
-        "Dispositivo ARCA: {} ({}) · {} livres\n\n",
-        dispositivo::ARCAVAULT,
-        match cabecalho.dispositivo.vault.letra {
+    let mut saida = linha(
+        "Dispositivo ARCA",
+        &match cabecalho.dispositivo.vault.letra {
             Some(letra) => format!("{letra}:"),
             None => "sem letra".to_string(),
         },
-        crate::formato::gigabytes(cabecalho.dispositivo.vault.livre_bytes)
     );
 
     // A montagem mora em [`crate::desarme::linha_do_desarme`] desde a E11 — ver
     // o comentario la para por que os quatro comandos que armam a compartilham.
-    saida.push_str(&crate::desarme::linha_do_desarme(
-        cabecalho.desarme,
-        cabecalho.caminho_do_grub,
-    ));
+    saida.push_str(&crate::desarme::linha_do_desarme(cabecalho.desarme));
 
     saida
 }
@@ -1000,141 +983,105 @@ pub struct Plano<'a> {
 }
 
 /// A §6.1 da escolha ate a linha antes da confirmacao.
+///
+/// # Duas linhas, e o aviso de que o disco sera apagado
+///
+/// WPC-670, 08/12/2026: a tela diz so o que aconteceu e o que fazer; o porque
+/// mora aqui. Ate entao ela trazia as duas pontas de R-7 em setores, a linha
+/// `E o disco de origem (R-7)`, os arquivos de dentro da imagem que foram
+/// conferidos e a linha de `ocs-sr` que criou a imagem. Quem esta na frente da
+/// tela precisa reconhecer a imagem e o disco que vai ser apagado — o modelo e
+/// o tamanho —, e nada mais. A identidade continua sendo julgada por igualdade
+/// de setores em `julgar_o_destino`; nao batendo, a recusa acontece antes de
+/// a tela chegar aqui, e por isso a tela nao precisa repetir a conta.
 pub fn montar(plano: &Plano) -> String {
     let mut saida = String::new();
 
-    saida.push_str(&linha("Imagem escolhida", &plano.imagem.nome));
-
-    // As duas pontas, uma embaixo da outra, com o mesmo par de numeros: e a
-    // comparacao de R-7 impressa, e nao o veredito dela resumido. Quem lê tem
-    // de poder refazer a conta.
+    saida.push_str(&linha("Imagem", &plano.imagem.nome));
     saida.push_str(&linha(
-        "Origem da imagem",
+        "Disco de destino",
         &format!(
-            "{} · {} · {} setores de {} B · {}",
-            plano.retrato.origem.modelo,
-            plano.retrato.disco,
-            plano.retrato.origem.setores,
-            plano.retrato.origem.bytes_por_setor,
-            tamanho(plano.retrato.origem.bytes())
-        ),
-    ));
-    saida.push_str(&linha(
-        "Destino",
-        &format!(
-            "{} · disco {} do Windows · {} · {} setores de {} B · {}",
+            "{} · {}",
             plano.destino.modelo,
-            plano.destino.indice,
-            plano.destino.disco,
-            plano.destino.setores,
-            plano.destino.bytes_por_setor,
             tamanho(plano.destino.bytes())
         ),
     ));
 
-    // A linha de **identidade**, e nao mais a de capacidade. Ate o ADR-0015
-    // ela dizia `Cabe (R-7)` e podia sair com uma sobra; agora o unico destino
-    // valido e a origem, e o que ela afirma e que os dois numeros acima sao o
-    // mesmo numero. Ela so e alcancavel quando bateram — nao batendo, a
-    // recusa aconteceu antes de a tela chegar aqui.
-    saida.push_str(&linha(
-        "E o disco de origem (R-7)",
-        "ok · mesmos setores, na mesma regua — o destino e o disco de que a imagem veio",
-    ));
-    saida.push_str(&linha(
-        "Conferido contra a imagem",
-        &format!(
-            "ok · `{ARQUIVO_DISK}`, `{}`{}",
-            gpt::arquivo_do_disco(&plano.retrato.disco),
-            match &plano.retrato.modelo_no_blkdev {
-                Some(_) => format!(" e `{ARQUIVO_BLKDEV}`"),
-                None => String::new(),
-            }
-        ),
-    ));
-
-    if let Some(comando) = &plano.retrato.comando_que_criou {
-        saida.push_str(&linha("Imagem criada por", comando));
-    }
-
     saida.push_str(&avisos_da_imagem(plano));
 
     saida.push_str(if plano.arma_em_seguida {
-        concat!(
-            "\nATENCAO: a restauracao APAGA o disco de destino.\n",
-            "Tudo que estiver nele sera perdido.\n"
-        )
+        "\nO disco de destino sera APAGADO: tudo que estiver nele se perde.\n"
     } else {
-        concat!(
-            "\nEnsaio (--dry-run): nada foi desarmado, nada sera confirmado e nada sera\n",
-            "armado. O mesmo comando sem `--dry-run` APAGA o disco de destino.\n"
-        )
+        "\nEnsaio: nada foi feito. Sem --dry-run, o disco de destino sera APAGADO.\n"
     });
 
     saida
 }
 
-/// O que precisa de mais de uma linha, antes da confirmacao.
+/// O que a pessoa precisa saber da imagem antes de confirmar.
 ///
 /// Cada aviso diz **o que muda para quem esta na frente da tela**. Um aviso que
 /// so diz "isto esta estranho" empurra o problema de volta para quem nao sabe
 /// resolve-lo — a mesma regra dos avisos do pre-voo.
+///
+/// A reprovada continua oferecida (ver [`parecer`]), e o aviso e o que a
+/// separa de uma escolha as cegas. Desde a WPC-670 ele e uma linha: o porque de
+/// ela ser oferecida mora em [`parecer`], e nao na tela.
 fn avisos_da_imagem(plano: &Plano) -> String {
-    let mut saida = String::new();
-
     match &plano.imagem.especie {
         Especie::Imagem {
             veredito: Some(Veredito::Reprovada),
-        } => saida.push_str(concat!(
-            "\n  ESTA IMAGEM FOI REPROVADA pelo ocs-chkimg (S-5). O ARCA a oferece assim\n",
-            "  mesmo — com o disco de origem perdido, uma imagem reprovada pode ser tudo\n",
-            "  que restou, e recusa-la seria decidir por quem esta aqui. Mas o que se\n",
-            "  espera dela e uma restauracao que falha, ou um Windows que nao sobe.\n"
-        )),
-        Especie::Imagem { veredito: None } => saida.push_str(concat!(
-            "\n  ESTA IMAGEM ESTA SEM VEREDITO: nao ha `arca-check.log`, ou ele nao diz\n",
-            "  nada reconhecivel. Imagem nao verificada e suposicao, e o ARCA nao a\n",
-            "  apresenta como aprovada. `arca verify` confere os MD5SUMS sem reiniciar.\n"
-        )),
-        _ => {}
+        } => "\nEsta imagem foi REPROVADA na verificacao: a restauracao pode falhar.\n".to_string(),
+        Especie::Imagem { veredito: None } => format!(
+            "\nEsta imagem ainda nao foi verificada. Para conferir antes:\n  arca verify {}\n",
+            plano.imagem.nome
+        ),
+        _ => String::new(),
     }
-
-    saida
 }
 
-/// O que se imprime depois de armado, com os dois avisos e o reinicio no fim.
+/// O que se imprime depois de armado, com os avisos no fim.
 ///
-/// # Sao dois avisos, e o segundo e da restauracao
+/// O `Reiniciando...` que fechava a tela saiu na WPC-670, em 08/12/2026: a
+/// linha "O computador vai reiniciar agora" ja o diz.
 ///
-/// O de C-9 — o que acontece ao terminar — vem de
-/// [`armar::montar_o_fim`], e continua sendo a ultima coisa que alguem lê. O
-/// segundo e da restauracao, e ele existe porque o [ADR-0009] mediu que a
-/// ordem permanente muda no ciclo de boot.
+/// # O aviso de C-9 e de [`armar`], e o da ordem de boot e daqui
+///
+/// O que acontece ao terminar, e o que fazer se o computador bootar de novo no
+/// Clonezilla em vez do Windows, vem de [`armar::montar_o_fim`]. O que este
+/// comando acrescenta e uma linha, so quando ela e certa: o dispositivo esta
+/// **em primeiro** na ordem permanente, e o reinicio do fim **vai** bootar nele.
 ///
 /// Depois de um boot pelo dispositivo, esta maquina fica com ele **a frente**
 /// da ordem permanente — o firmware reescreve a entrada, o Windows a recria, e
-/// ela entra no `displayorder`. Ate a WPC-675, um boot nele entre o fim da
-/// receita e o `arca resultado` apagava o disco de novo; ate a WPC-671, este
-/// aviso mandava remover o SSD antes de religar.
+/// ela entra no `displayorder` ([ADR-0009]). Ate a WPC-675, um boot nele entre
+/// o fim da receita e o `arca resultado` apagava o disco de novo. O que deixou
+/// isso ser seguro e a trava 1 de S-7: um boot pelo dispositivo depois do job
+/// ve o selo no `arca-fim.txt`, nao restaura de novo e desliga.
 ///
-/// # O que mudou com a WPC-671
+/// # Por que os outros tres estados nao dizem nada
 ///
-/// A restauracao reinicia sozinha ao terminar, e ninguem remove o SSD antes
-/// de um reinicio que o computador faz. O que deixou isso ser seguro e a trava 1
-/// de S-7: um boot pelo dispositivo depois do job ve o selo no `arca-fim.txt`,
-/// nao restaura de novo e desliga. O perigo deixou de ser destrutivo, e o
-/// aviso passou a dizer **onde o reinicio do fim tende a bootar**, pelo que o
-/// ARCA leu do firmware, para que a pessoa nao se assuste com o Clonezilla
-/// voltando.
+/// WPC-670, 08/12/2026: a tela diz so o que aconteceu e o que fazer; o porque
+/// mora aqui. Ate entao cada um dos tres trazia um paragrafo — a ordem que muda
+/// sozinha (ADR-0009), a entrada sem alvo que o firmware resolve no POST
+/// (P-28, C-14), a leitura que falhou — dizendo que o reinicio *podia* bootar
+/// no dispositivo. O caso ja esta coberto pelo aviso de C-9, que diz o que
+/// fazer se acontecer, e prever um caso que nao esta acontecendo e o que a
+/// WPC-670 tirou da tela.
+///
+/// O que os tres estados ainda guardam e o que eles **nao** dizem: nenhum
+/// afirma que o reinicio vai para o Windows. "Nao consegui ler" e "ha uma
+/// entrada que nao diz para onde aponta" nunca viram a resposta
+/// tranquilizadora, que e o erro que C-3 existe para nao cometer.
 ///
 /// O ARCA **avisa e nao conserta** antes de colher: devolver o `{bootmgr}` ao
 /// topo e C-13, e acontece no `arca resultado`.
 ///
 /// [ADR-0009]: ../../docs/adr/0009-a-ordem-permanente-muda-no-ciclo-de-boot.md
 pub fn montar_o_armado(armado: &armar::Armado, ordem: OrdemDeBoot) -> String {
-    // As mesmas cinco linhas do `arca backup`, e de propósito: elas são a
-    // releitura de C-3 impressa, e o que elas afirmam vale igual nos dois
-    // comandos. Ver [`crate::armar::montar_as_linhas`].
+    // As mesmas linhas do `arca backup`, e de propósito: elas são a releitura
+    // de C-3 impressa, e o que elas afirmam vale igual nos dois comandos. Ver
+    // [`crate::armar::montar_as_linhas`].
     let mut saida = String::from("\n");
     saida.push_str(&armar::montar_as_linhas(armado));
 
@@ -1147,43 +1094,12 @@ pub fn montar_o_armado(armado: &armar::Armado, ordem: OrdemDeBoot) -> String {
 
     saida.push_str(armar::montar_o_fim(Operacao::Restauracao));
 
-    saida.push_str(match ordem {
-        OrdemDeBoot::DispositivoEmPrimeiro => concat!(
-            "\n  MAS NESTE COMPUTADOR O REINICIO DO FIM VAI BOOTAR NO DISPOSITIVO, e nao no\n",
-            "  Windows: ele esta em PRIMEIRO na ordem permanente de boot, e com ele\n",
-            "  conectado todo reinicio boota nele. Isso NAO RESTAURA DE NOVO: a receita\n",
-            "  ve que este job ja rodou e desliga (S-7). Conte com o caminho do\n",
-            "  Clonezilla acima.\n",
-            "  O ARCA so devolve o Windows ao topo da ordem ao colher (C-13).\n"
-        ),
-        OrdemDeBoot::OutraCoisaAntes => concat!(
-            "\n  A ordem permanente hoje nao leva ao dispositivo em primeiro, mas ela muda\n",
-            "  sozinha no ciclo de boot (ADR-0009), e o reinicio do fim pode bootar\n",
-            "  nele. Se bootar, isso NAO RESTAURA DE NOVO: e o caminho do Clonezilla\n",
-            "  acima.\n"
-        ),
-        // C-14, e pelo mesmo motivo do ramo abaixo: a ordem foi lida, e o que
-        // ela tem a frente do dispositivo e uma entrada que nao declara alvo.
-        // Nao ha como afirmar que ela nao leva a ele.
-        OrdemDeBoot::SemAlvoAntes => concat!(
-            "\n  UMA ENTRADA A FRENTE DO DISPOSITIVO NAO DIZ PARA ONDE APONTA, e o ARCA\n",
-            "  nao supoe que isso queira dizer que ela nao leva a ele (P-28): quem a\n",
-            "  resolve e o firmware, no POST, pelo que estiver conectado. Trate como se\n",
-            "  levasse: o reinicio do fim pode bootar no dispositivo. Se bootar, isso\n",
-            "  NAO RESTAURA DE NOVO: e o caminho do Clonezilla acima.\n"
-        ),
-        // "Nao entendi a resposta" nao vira uma afirmacao sobre a ordem. Sem
-        // saber, o aviso trata o dispositivo como se pudesse estar a frente —
-        // que e o unico dos dois que nao custa nada estar errado.
-        OrdemDeBoot::NaoDeuParaLer => concat!(
-            "\n  NAO FOI POSSIVEL LÊ A ORDEM PERMANENTE DE BOOT, e o ARCA nao supoe que\n",
-            "  isso queira dizer que ela nao leva ao dispositivo. Trate como se\n",
-            "  levasse: o reinicio do fim pode bootar no dispositivo. Se bootar, isso\n",
-            "  NAO RESTAURA DE NOVO: e o caminho do Clonezilla acima.\n"
-        ),
-    });
+    if ordem == OrdemDeBoot::DispositivoEmPrimeiro {
+        saida.push_str(
+            "\nNeste computador ele volta ao Clonezilla ao terminar: NAO restaura de novo.\n",
+        );
+    }
 
-    saida.push_str("\nReiniciando...\n");
     saida
 }
 
@@ -1222,7 +1138,6 @@ pub fn executar(contexto: &Contexto, nome_pedido: Option<&str>) -> Resultado<()>
         montar_cabecalho(&Cabecalho {
             dispositivo: &dispositivo,
             desarme: desarme.as_ref(),
-            caminho_do_grub: &caminho_do_grub.to_string_lossy(),
         })
     );
 
@@ -1324,9 +1239,8 @@ pub fn executar(contexto: &Contexto, nome_pedido: Option<&str>) -> Resultado<()>
 
     contexto.sistema.reiniciar().inspect_err(|_| {
         eprintln!(
-            "\nO dispositivo FICOU ARMADO e a maquina nao reiniciou. O proximo reinicio,\n\
-             seja qual for a causa, vai bootar no dispositivo e APAGAR o disco de destino.\n\
-             Para desfazer:  arca desarmar"
+            "\nO computador nao reiniciou, e a restauracao ficou armada: o proximo\n\
+             reinicio APAGA o disco de destino. Para cancelar:  arca desarmar"
         );
     })
 }
@@ -1529,14 +1443,11 @@ fn ensaio_da_receita(
         receita.comando().chars().count()
     ));
 
+    // A linha do `grub.cfg` saiu na WPC-670, em 08/12/2026: e a mesma receita
+    // escrita de outro jeito, e o `--dry-run` mostra o que o Clonezilla roda.
     Ok(format!(
-        "\nReceita de restauracao — e esta que o comando sem --dry-run armaria\n\n  \
-         O que o Clonezilla executa:\n\n    {}\n\n  \
-         Como entra na linha do grub.cfg:\n\n    {}\n\
-         \nO selo acima e de ensaio (so zeros), e por isso esta receita nao serviria: o\n\
-         de verdade nasce **ao armar**, de uma fonte de entropia do sistema.\n",
-        receita.comando(),
-        receita.parametros_do_grub()
+        "\nA receita, com selo de ensaio:\n\n    {}\n",
+        receita.comando()
     ))
 }
 
@@ -1559,8 +1470,6 @@ Sector size (logical/physical): 512/512 bytes
         "sda       sda         238.5G disk                                               KGSSE100256\n",
         "nvme0n1   nvme0n1     465.8G disk                                               KINGSTON SNV3S500G\n",
     );
-
-    const COMANDO: &str = "/usr/sbin/ocs-sr -q2 -j2 -z9p -i 4096 -gm -sfsck -senc -batch -p true savedisk 2026-08-22_Apps nvme0n1";
 
     /// Uma imagem do `WPC`, que e este computador nos testes daqui: desde a
     /// WPC-667 so a imagem deste computador e oferecida.
@@ -1614,7 +1523,6 @@ Sector size (logical/physical): 512/512 bytes
             disco: "nvme0n1".to_string(),
             origem: gpt::ler("nvme0n1-gpt.sgdisk", SGDISK).expect("sgdisk legivel"),
             modelo_no_blkdev: Some("KINGSTON SNV3S500G".to_string()),
-            comando_que_criou: Some(COMANDO.to_string()),
         }
     }
 
@@ -1712,14 +1620,38 @@ Sector size (logical/physical): 512/512 bytes
             RecusaDaRestauracao::NaoEODiscoDeOrigem { .. }
         ));
 
-        // E a mensagem diz **por que** sobrar espaco nao resolve, em vez de
-        // deixar quem lê achar que trocou por um SSD maior e ficou melhor.
+        // E a mensagem diz que so o disco de origem serve, em vez de deixar
+        // quem lê achar que trocou por um SSD maior e ficou melhor. Desde a
+        // WPC-670 ela diz isso numa frase so, para o maior e para o menor.
+        let texto = recusa.to_string();
         assert!(
-            recusa
-                .to_string()
-                .contains("sobrar espaco nao e permissao para restaurar aqui"),
-            "a mensagem nao trata o caso do disco maior: {recusa}"
+            texto.contains("931,5 GB") && texto.contains("465,8 GB"),
+            "{texto}"
         );
+        assert!(
+            texto.contains("so restaura no disco de origem"),
+            "a mensagem nao diz que so a origem serve: {texto}"
+        );
+        assert!(!texto.contains("(ADR-"), "{texto}");
+    }
+
+    #[test]
+    fn poucos_setores_de_diferenca_aparecem_em_setores_e_nao_em_gb() {
+        // O caso da regua errada do ADR-0010: 5.103 setores a menos saem
+        // `465,8 GB` dos dois lados, e a recusa diria que dois numeros iguais
+        // sao diferentes.
+        let texto = RecusaDaRestauracao::NaoEODiscoDeOrigem {
+            origem_setores: 976_773_168,
+            destino_setores: 976_768_065,
+            bytes_por_setor: 512,
+        }
+        .to_string();
+
+        assert!(
+            texto.contains("976768065 setores, e o de origem tinha 976773168"),
+            "{texto}"
+        );
+        assert!(!texto.contains("GB"), "{texto}");
     }
 
     #[test]
@@ -2038,7 +1970,6 @@ Sector size (logical/physical): 512/512 bytes
             .com(r"E:\2026-08-22_Apps\disk", "nvme0n1\n")
             .com(r"E:\2026-08-22_Apps\nvme0n1-gpt.sgdisk", SGDISK)
             .com(r"E:\2026-08-22_Apps\blkdev.list", BLKDEV)
-            .com(r"E:\2026-08-22_Apps\Info-saved-by-cmd.txt", COMANDO)
     }
 
     #[test]
@@ -2052,7 +1983,6 @@ Sector size (logical/physical): 512/512 bytes
             conferido.modelo_no_blkdev.as_deref(),
             Some("KINGSTON SNV3S500G")
         );
-        assert_eq!(conferido.comando_que_criou.as_deref(), Some(COMANDO));
     }
 
     #[test]
@@ -2168,15 +2098,14 @@ Sector size (logical/physical): 512/512 bytes
     }
 
     #[test]
-    fn o_blkdev_e_o_comando_sao_informativos_e_nao_derrubam() {
+    fn o_blkdev_e_informativo_e_nao_derruba() {
         let arquivos = crate::duplos::ArquivosEmMemoria::novo()
             .com(r"E:\imagem\disk", "nvme0n1\n")
             .com(r"E:\imagem\nvme0n1-gpt.sgdisk", SGDISK);
 
         let conferido =
-            conferir_a_imagem(&arquivos, Path::new(r"E:\imagem")).expect("os dois sao opcionais");
+            conferir_a_imagem(&arquivos, Path::new(r"E:\imagem")).expect("ele e opcional");
         assert_eq!(conferido.modelo_no_blkdev, None);
-        assert_eq!(conferido.comando_que_criou, None);
     }
 
     // ─────────────────── R-1 e L-2: a lista ───────────────────
@@ -2197,8 +2126,12 @@ Sector size (logical/physical): 512/512 bytes
             "residuo nao pode ganhar indice (L-2):\n{saida}"
         );
         assert!(
-            saida.contains("Sem numero, e nao oferecido (L-2): 2026-08-22_Interrompido"),
+            saida.contains("    2026-08-22_Interrompido · residuo de backup interrompido\n"),
             "o residuo tem de aparecer dito:\n{saida}"
+        );
+        assert!(
+            !saida.contains("(L-"),
+            "o ID da regra nao vai para a tela:\n{saida}"
         );
     }
 
@@ -2242,9 +2175,10 @@ Sector size (logical/physical): 512/512 bytes
         assert!(saida.contains("[1] 2026-08-22_Apps"), "{saida}");
         assert!(!saida.contains("[2]"), "{saida}");
         assert!(
-            saida.contains("o ARCA nao pode restaurar: `Backup Antigo`"),
-            "a pasta tem de aparecer dita, e com o motivo:\n{saida}"
+            saida.contains("    Backup Antigo · nome invalido, renomeie a pasta\n"),
+            "a pasta tem de aparecer dita, e com o que fazer:\n{saida}"
         );
+        assert!(!saida.contains("(C-"), "{saida}");
     }
 
     // ─────────── so a imagem deste computador e oferecida (WPC-667) ───────────
@@ -2284,10 +2218,7 @@ Sector size (logical/physical): 512/512 bytes
         );
 
         let saida = montar_a_lista(&oferta);
-        assert!(
-            saida.contains("Imagens do WPC (este computador) em ARCAVAULT:"),
-            "{saida}"
-        );
+        assert!(saida.contains("Imagens deste computador (WPC):"), "{saida}");
         assert!(saida.contains("[1] 2026-08-22_Apps"), "{saida}");
         assert!(
             !saida.contains("[2]"),
@@ -2302,20 +2233,21 @@ Sector size (logical/physical): 512/512 bytes
         let pastas = pastas_de_toda_origem();
         let saida = montar_a_lista(&Oferta::de(&pastas, &donos()));
 
-        assert!(
-            saida.contains("so restaura no computador\n  de onde saiu (R-9)"),
-            "{saida}"
-        );
+        assert!(saida.contains("  Nao restauram aqui:\n"), "{saida}");
         let outro = saida
-            .find("    NOTE-TRABALHO: 2026-09-03_Trabalho, 2026-09-17_Trabalho\n")
+            .find("    2026-09-03_Trabalho, 2026-09-17_Trabalho · do NOTE-TRABALHO\n")
             .unwrap_or_else(|| panic!("{saida}"));
         let desconhecido = saida
-            .find("    Computador que este dispositivo nao conhece: 2026-09-10_Emprestado\n")
+            .find("    2026-09-10_Emprestado · de computador desconhecido\n")
             .unwrap_or_else(|| panic!("{saida}"));
         let sem_dono = saida
-            .find("    Sem `Info-dmi.txt` que diga de qual computador e: 2026-08-20_SemDmi\n")
+            .find("    2026-08-20_SemDmi · nao diz de qual computador e\n")
             .unwrap_or_else(|| panic!("{saida}"));
         assert!(outro < desconhecido && desconhecido < sem_dono, "{saida}");
+
+        // WPC-670: nem o ID da regra nem o nome do arquivo interno.
+        assert!(!saida.contains("(R-"), "{saida}");
+        assert!(!saida.contains("Info-dmi"), "{saida}");
     }
 
     #[test]
@@ -2346,15 +2278,17 @@ Sector size (logical/physical): 512/512 bytes
             }
         );
         let texto = outro.to_string();
-        assert!(texto.contains("e do computador `NOTE-TRABALHO`"), "{texto}");
-        assert!(texto.contains("Nao ha opcao que libere"), "{texto}");
+        assert!(
+            texto.contains("e do computador `NOTE-TRABALHO`, e so restaura nele"),
+            "{texto}"
+        );
 
         let sem_dono = OutraOrigem::SemDono.recusa("x").to_string();
-        assert!(sem_dono.contains("`Info-dmi.txt`"), "{sem_dono}");
         assert!(
-            sem_dono.contains("nao diz de qual computador"),
+            sem_dono.contains("nao diz de qual computador saiu"),
             "{sem_dono}"
         );
+        assert!(!sem_dono.contains("Info-dmi"), "{sem_dono}");
 
         let desconhecido = OutraOrigem::ComputadorDesconhecido.recusa("x").to_string();
         assert!(
@@ -2372,11 +2306,22 @@ Sector size (logical/physical): 512/512 bytes
         }
         .to_string();
 
-        assert!(
-            recusa.contains("2 imagem(ns) que nao sao deste computador"),
-            "{recusa}"
-        );
-        assert!(recusa.contains("arca list"), "{recusa}");
+        assert!(recusa.contains("2 de outro computador"), "{recusa}");
+        assert!(recusa.contains("Rode: arca list"), "{recusa}");
+        assert!(!recusa.contains("(R-"), "{recusa}");
+    }
+
+    #[test]
+    fn com_nome_invalido_a_recusa_manda_renomear() {
+        let recusa = RecusaDaRestauracao::NadaAOferecer {
+            residuos: 1,
+            sem_nome_valido: 1,
+            de_outra_origem: 0,
+        }
+        .to_string();
+
+        assert!(recusa.contains("1 residuo(s)"), "{recusa}");
+        assert!(recusa.contains("Renomeie a pasta"), "{recusa}");
     }
 
     #[test]
@@ -2432,23 +2377,32 @@ Sector size (logical/physical): 512/512 bytes
     }
 
     #[test]
-    fn a_tela_traz_os_dois_discos_com_a_mesma_regua() {
+    fn a_tela_nomeia_a_imagem_e_o_disco_que_sera_apagado() {
+        // WPC-670: ate 08/12/2026 esta tela trazia as duas pontas de R-7 em
+        // setores, os arquivos conferidos e a linha de `ocs-sr` que criou a
+        // imagem. Ficam a imagem, o disco que vai ser apagado — modelo e
+        // tamanho, que e como a pessoa o reconhece — e o aviso de que ele
+        // sera apagado.
         let pasta = imagem("2026-08-22_Apps", Some(Veredito::Aprovada));
         let destino = escolher(&crate::duplos::discos_desta_mesa()).unwrap();
         let retrato = retrato();
         let saida = montar(&plano_com(&pasta, &destino, &retrato));
 
-        // Os dois lados com o mesmo numero de setores: e a comparacao de R-7
-        // impressa, e nao o veredito dela resumido.
-        assert_eq!(
-            saida.matches("976773168 setores de 512 B").count(),
-            2,
-            "origem e destino tem de sair na mesma regua:\n{saida}"
-        );
-        assert!(saida.contains("ATENCAO: a restauracao APAGA o disco de destino"));
+        assert!(saida.contains("2026-08-22_Apps\n"), "{saida}");
         assert!(
-            saida.contains("Imagem criada por"),
-            "a procedencia da imagem tem de aparecer:\n{saida}"
+            saida.contains("Disco de destino ................ KINGSTON SNV3S500G · 465,8 GB\n"),
+            "{saida}"
+        );
+        assert!(
+            saida.contains("O disco de destino sera APAGADO"),
+            "a tela tem de dizer que o disco sera apagado:\n{saida}"
+        );
+        for detalhe in ["setores", "ocs-sr", "sgdisk", "(R-", "ATENCAO"] {
+            assert!(!saida.contains(detalhe), "`{detalhe}` voltou:\n{saida}");
+        }
+        assert!(
+            saida.lines().all(|linha| linha.chars().count() <= 80),
+            "linha com mais de 80 colunas:\n{saida}"
         );
     }
 
@@ -2468,19 +2422,20 @@ Sector size (logical/physical): 512/512 bytes
     }
 
     #[test]
-    fn a_tela_afirma_identidade_e_nao_capacidade() {
-        // **Este teste mudou de sentido no ADR-0015.** Ele se chamava
+    fn a_tela_nao_fala_de_capacidade() {
+        // **Este teste mudou de sentido duas vezes.** Ele se chamava
         // `a_tela_avisa_quando_o_destino_nao_e_o_disco_de_origem` e cobrava o
-        // paragrafo sobre `-iefi` e `bcdboot` num destino divergente. Nao ha
-        // destino divergente: a tela so e alcancada quando o destino **e** a
-        // origem, e o que ela tem de dizer e isso.
+        // paragrafo sobre `-iefi` e `bcdboot` num destino divergente; o
+        // ADR-0015 tirou o destino divergente, e ele passou a cobrar a linha
+        // `E o disco de origem (R-7)`. A WPC-670 tirou a linha: a tela so e
+        // alcancada quando o destino **e** a origem, e repetir isso nao muda
+        // nada para quem lê. O que sobra e que ela nao volte a falar de sobra.
         let pasta = imagem("2026-08-22_Apps", Some(Veredito::Aprovada));
         let destino = escolher(&crate::duplos::discos_desta_mesa()).unwrap();
         let retrato = retrato();
 
         let saida = montar(&plano_com(&pasta, &destino, &retrato));
 
-        assert!(saida.contains("E o disco de origem (R-7)"), "{saida}");
         assert!(
             !saida.contains("bcdboot"),
             "o aviso de disco novo sobreviveu ao ADR-0015:\n{saida}"
@@ -2497,20 +2452,25 @@ Sector size (logical/physical): 512/512 bytes
         let retrato = retrato();
 
         let reprovada = imagem("x", Some(Veredito::Reprovada));
+        let saida = montar(&plano_com(&reprovada, &destino, &retrato));
         assert!(
-            montar(&plano_com(&reprovada, &destino, &retrato))
-                .contains("ESTA IMAGEM FOI REPROVADA")
+            saida.contains("Esta imagem foi REPROVADA na verificacao"),
+            "{saida}"
         );
+        assert!(!saida.contains("(S-"), "{saida}");
 
-        let sem = imagem("x", None);
+        let sem = imagem("2026-08-22_Apps", None);
+        let saida = montar(&plano_com(&sem, &destino, &retrato));
+        assert!(saida.contains("ainda nao foi verificada"), "{saida}");
         assert!(
-            montar(&plano_com(&sem, &destino, &retrato)).contains("ESTA IMAGEM ESTA SEM VEREDITO")
+            saida.contains("  arca verify 2026-08-22_Apps\n"),
+            "o aviso diz o comando que confere:\n{saida}"
         );
 
         let aprovada = imagem("x", Some(Veredito::Aprovada));
         let saida = montar(&plano_com(&aprovada, &destino, &retrato));
         assert!(
-            !saida.contains("REPROVADA") && !saida.contains("SEM VEREDITO"),
+            !saida.contains("REPROVADA") && !saida.contains("nao foi verificada"),
             "{saida}"
         );
     }
@@ -2524,8 +2484,8 @@ Sector size (logical/physical): 512/512 bytes
         plano.arma_em_seguida = false;
 
         let saida = montar(&plano);
-        assert!(!saida.contains("ATENCAO: a restauracao APAGA"), "{saida}");
-        assert!(saida.contains("Ensaio (--dry-run)"), "{saida}");
+        assert!(!saida.contains("tudo que estiver nele se perde"), "{saida}");
+        assert!(saida.contains("Ensaio: nada foi feito"), "{saida}");
     }
 
     // ─────────── o cabecalho, e o que ele impede a recusa de engolir ───────────
@@ -2534,7 +2494,6 @@ Sector size (logical/physical): 512/512 bytes
         montar_cabecalho(&Cabecalho {
             dispositivo: &dispositivo_conectado(),
             desarme,
-            caminho_do_grub: r"R:\boot\grub\grub.cfg",
         })
     }
 
@@ -2561,17 +2520,18 @@ Sector size (logical/physical): 512/512 bytes
         let saida = cabecalho_com(Some(&desarme));
 
         assert!(
-            saida.contains("Dispositivo ARCA: ARCAVAULT (E:)"),
+            saida.contains("Dispositivo ARCA ................ E:\n"),
             "{saida}"
         );
-        assert!(saida.contains("ok · havia receita armada"), "{saida}");
+        assert!(!saida.contains("livres"), "{saida}");
+        assert!(saida.contains("Receita anterior"), "{saida}");
+        assert!(saida.contains("desarmada"), "{saida}");
     }
 
     #[test]
-    fn no_ensaio_a_linha_do_desarmar_nao_diz_ok() {
+    fn no_ensaio_a_linha_do_desarmar_nao_sai() {
         let saida = cabecalho_com(None);
-        assert!(saida.contains("nao, e ensaio"), "{saida}");
-        assert!(!saida.contains(" ok · "), "{saida}");
+        assert!(!saida.contains("desarmad"), "{saida}");
     }
 
     // ─────────────────── os avisos depois de armado ───────────────────
@@ -2594,32 +2554,47 @@ Sector size (logical/physical): 512/512 bytes
         // WPC-671: a restauracao reinicia sozinha, e com o dispositivo em
         // primeiro o reinicio boota nele. A trava 1 de S-7 e o que torna isso
         // um susto, e nao um disco apagado de novo — e a tela diz as duas
-        // coisas.
+        // coisas, numa linha desde a WPC-670.
         let saida = montar_o_armado(&armado_de_teste(), OrdemDeBoot::DispositivoEmPrimeiro);
 
         assert!(
             saida.contains(armar::montar_o_fim(Operacao::Restauracao)),
             "{saida}"
         );
-        assert!(saida.contains("VAI BOOTAR NO DISPOSITIVO"), "{saida}");
-        assert!(saida.contains("PRIMEIRO na ordem permanente"), "{saida}");
-        assert!(saida.contains("NAO RESTAURA DE NOVO"), "{saida}");
+        assert!(
+            saida.contains(
+                "\nNeste computador ele volta ao Clonezilla ao terminar: NAO restaura de novo.\n"
+            ),
+            "{saida}"
+        );
+        // So o que este comando escreve depois do aviso de `armar`: o texto
+        // de la e de outro modulo.
+        let fim = armar::montar_o_fim(Operacao::Restauracao);
+        let daqui = &saida[saida.find(fim).expect("o aviso do fim") + fim.len()..];
+        for id in ["(S-", "(C-", "ADR-", "P-28"] {
+            assert!(!daqui.contains(id), "`{id}` na tela:\n{daqui}");
+        }
     }
 
     #[test]
-    fn sem_o_dispositivo_a_frente_o_aviso_diz_que_o_reinicio_pode_bootar_nele() {
-        // A ordem permanente muda **sozinha** no ciclo de boot (ADR-0009): nao
-        // estar a frente agora nao quer dizer nao estar a frente depois desta
-        // operacao, que e justamente quando o computador reinicia sozinho.
-        let saida = montar_o_armado(&armado_de_teste(), OrdemDeBoot::OutraCoisaAntes);
-
+    fn sem_certeza_de_que_volta_ao_clonezilla_a_tela_so_traz_o_aviso_do_fim() {
+        // WPC-670. Os tres estados em que o reinicio do fim *pode* bootar no
+        // dispositivo traziam um paragrafo cada; o que fazer nesse caso ja
+        // esta no aviso de C-9, e a tela deixou de prever o que nao e certo.
+        let so_o_fim = montar_o_armado(&armado_de_teste(), OrdemDeBoot::OutraCoisaAntes);
         assert!(
-            saida.contains(armar::montar_o_fim(Operacao::Restauracao)),
-            "{saida}"
+            so_o_fim.contains(armar::montar_o_fim(Operacao::Restauracao)),
+            "{so_o_fim}"
         );
-        assert!(saida.contains("muda\n  sozinha"), "{saida}");
-        assert!(saida.contains("pode bootar"), "{saida}");
-        assert!(saida.contains("NAO RESTAURA DE NOVO"), "{saida}");
+        assert!(!so_o_fim.contains("Neste computador"), "{so_o_fim}");
+
+        for ordem in [OrdemDeBoot::SemAlvoAntes, OrdemDeBoot::NaoDeuParaLer] {
+            assert_eq!(
+                montar_o_armado(&armado_de_teste(), ordem),
+                so_o_fim,
+                "{ordem:?}"
+            );
+        }
     }
 
     #[test]
@@ -2641,59 +2616,36 @@ Sector size (logical/physical): 512/512 bytes
     }
 
     #[test]
-    fn firmware_ilegivel_ganha_o_aviso_duro_e_nao_o_brando() {
-        // "Nao consegui lê" nao vira "o dispositivo nao esta a frente", que e
-        // a resposta tranquilizadora — o mesmo erro que a guarda de
-        // `viu_o_gerenciador` existe para nao cometer no `arca status`.
-        let saida = montar_o_armado(&armado_de_teste(), OrdemDeBoot::NaoDeuParaLer);
-
-        assert!(
-            saida.contains("NAO FOI POSSIVEL LÊ A ORDEM PERMANENTE"),
-            "{saida}"
-        );
-        assert!(saida.contains("Trate como se"), "{saida}");
-
-        // A frase que **afirma** o estado da ordem e a do ramo brando, e ela
-        // nao pode aparecer aqui. Casar por `nao leva ao dispositivo` nao
-        // serviria: o proprio aviso duro contem essas palavras, dentro de
-        // "o ARCA nao supoe que isso queira dizer que ela nao leva ao
-        // dispositivo" — que e a negacao da afirmacao, e nao a afirmacao.
-        assert!(
-            !saida.contains("A ordem permanente hoje"),
-            "sem lê a ordem, o ARCA nao afirma nada sobre ela:\n{saida}"
-        );
-        assert_ne!(
-            saida,
-            montar_o_armado(&armado_de_teste(), OrdemDeBoot::OutraCoisaAntes),
-            "os dois avisos tem de ser diferentes, senao o terceiro estado nao existe"
-        );
+    fn nenhum_estado_afirma_que_o_reinicio_vai_para_o_windows() {
+        // "Nao consegui ler" e "ha uma entrada que nao diz para onde aponta"
+        // (P-28) nunca viram a resposta tranquilizadora — o mesmo erro que a
+        // guarda de `viu_o_gerenciador` existe para nao cometer no
+        // `arca status`. Desde a WPC-670 nenhum dos quatro afirma nada sobre a
+        // ordem alem do caso certo, e e isso que este teste guarda: a frase
+        // branda de antes nao pode voltar em nenhum deles.
+        for ordem in [
+            OrdemDeBoot::DispositivoEmPrimeiro,
+            OrdemDeBoot::OutraCoisaAntes,
+            OrdemDeBoot::SemAlvoAntes,
+            OrdemDeBoot::NaoDeuParaLer,
+        ] {
+            let saida = montar_o_armado(&armado_de_teste(), ordem);
+            assert!(
+                !saida.contains("nao leva ao dispositivo"),
+                "{ordem:?}:\n{saida}"
+            );
+            assert!(
+                !saida.contains("A ordem permanente hoje"),
+                "{ordem:?}:\n{saida}"
+            );
+            // A revisao da WPC-670 pegou o aviso do fim dizendo "volta ao
+            // Windows sozinho" nos quatro estados; ele diz "reinicia".
+            assert!(!saida.contains("volta ao Windows"), "{ordem:?}:\n{saida}");
+        }
     }
 
     #[test]
-    fn a_entrada_sem_alvo_a_frente_nao_ganha_o_aviso_brando() {
-        // P-28. O ramo brando **afirma** — "a ordem permanente hoje nao leva ao
-        // dispositivo em primeiro" —, e essa afirmacao nao se sustenta sobre
-        // uma entrada que nao diz para onde aponta. E a mesma distincao que
-        // separa `NaoDeuParaLer` de `OutraCoisaAntes`, um degrau adiante: aqui
-        // a ordem foi lida, e o que ela tem a frente e que e opaco.
-        let saida = montar_o_armado(&armado_de_teste(), OrdemDeBoot::SemAlvoAntes);
-
-        assert!(saida.contains("NAO DIZ PARA ONDE APONTA"), "{saida}");
-        assert!(saida.contains("Trate como se"), "{saida}");
-        assert!(saida.contains("P-28"), "{saida}");
-        assert!(
-            !saida.contains("A ordem permanente hoje"),
-            "o aviso brando afirma o que esta leitura nao sustenta:\n{saida}"
-        );
-        assert_ne!(
-            saida,
-            montar_o_armado(&armado_de_teste(), OrdemDeBoot::NaoDeuParaLer),
-            "os dois avisos tem de ser diferentes: um leu a ordem e o outro nao"
-        );
-    }
-
-    #[test]
-    fn os_quatro_avisos_dizem_onde_o_reinicio_boota_e_vem_antes_do_reiniciando() {
+    fn o_aviso_do_fim_vem_depois_do_que_vem_pela_frente() {
         for ordem in [
             OrdemDeBoot::DispositivoEmPrimeiro,
             OrdemDeBoot::OutraCoisaAntes,
@@ -2702,21 +2654,16 @@ Sector size (logical/physical): 512/512 bytes
         ] {
             let saida = montar_o_armado(&armado_de_teste(), ordem);
 
-            let aviso = saida.find("AO TERMINAR").expect("o aviso de C-9");
-            let reinicio = saida.find("Reiniciando...").expect("a ultima linha");
-            assert!(
-                aviso < reinicio,
-                "C-9 e a ultima coisa que alguem lê: {ordem:?}"
-            );
-
-            // Nenhum dos quatro pode deixar a pessoa sem saber que o Clonezilla
-            // pode voltar, nem achar que isso apaga o disco. O que muda entre
-            // eles e a certeza da frase — e ela e o que a leitura sustenta,
-            // nunca mais do que isso.
-            assert!(
-                saida.contains("NAO RESTAURA DE NOVO"),
-                "o aviso de {ordem:?} nao diz o que acontece se o reinicio bootar no dispositivo:\n{saida}"
-            );
+            // Pelo texto inteiro de `armar`, e nao por um trecho dele: o
+            // texto e de outro modulo, e o que este teste cobra e a ordem.
+            let aviso = saida
+                .find(armar::montar_o_fim(Operacao::Restauracao))
+                .expect("o aviso de C-9");
+            let pela_frente = saida
+                .find(armar::montar_o_que_vem_pela_frente())
+                .expect("o aviso do menu");
+            assert!(pela_frente < aviso, "{ordem:?}");
+            assert!(!saida.contains("Reiniciando"), "{ordem:?}");
         }
     }
 }
@@ -3035,7 +2982,10 @@ mod antes_da_primeira_pergunta {
             ),
             "veio {erro}"
         );
-        assert!(erro.to_string().contains("`Info-dmi.txt`"), "{erro}");
+        assert!(
+            erro.to_string().contains("nao diz de qual computador saiu"),
+            "{erro}"
+        );
         bancada.recusou_antes_de_perguntar();
     }
 }

@@ -299,6 +299,26 @@ impl fmt::Display for Resposta {
     }
 }
 
+impl Resposta {
+    /// O que a fonte respondeu, em poucas palavras, para a linha `Fonte
+    /// abandonada`.
+    ///
+    /// O `Display` continua sendo o do `arca.log`, com os números e a frase do
+    /// `curl`. Na tela eles sobravam (WPC-670, 08/12/2026): a linha viva logo
+    /// acima já mostrou quanto veio e a que velocidade, e a frase do `curl` é
+    /// inglês técnico que ninguém na frente da tela usa para decidir nada.
+    pub fn na_tela(&self) -> String {
+        match self {
+            Resposta::Entregou => "entregou".to_string(),
+            Resposta::NaoRespondeu => "sem resposta".to_string(),
+            Resposta::Parou { .. } => "parou de mandar".to_string(),
+            Resposta::Http(codigo) => format!("erro HTTP {codigo}"),
+            Resposta::Lenta(_) => "lenta".to_string(),
+            Resposta::NaoConseguiuEscrever(_) | Resposta::Outra(_) => "falhou".to_string(),
+        }
+    }
+}
+
 /// O que a fonte respondeu, julgado pelo codigo e nunca pela frase.
 ///
 /// A frase do `curl` so aparece quando nenhum codigo diz o que houve, e
@@ -477,6 +497,11 @@ pub enum RecusaDoPacote {
     /// (WPC-134), e termina no caminho que nao depende do download do ARCA: o
     /// navegador e o `--iso`.
     ///
+    /// Desde a WPC-670 (08/12/2026) a recusa nao lista as fontes: cada uma ja
+    /// saiu na tela, logo acima, numa linha `Fonte abandonada`, e cada uma ja
+    /// esta no `arca.log`. `tentativas` fica para quem testa e para quem
+    /// diagnostica.
+    ///
     /// # Por que a mensagem pode prometer que nada foi apagado
     ///
     /// Porque o pacote e obtido no pre-voo do `arca prepare`, antes do passo
@@ -505,12 +530,18 @@ pub enum RecusaDoPacote {
 /// Um megabyte, na base 1024 de [`crate::formato::tamanho`].
 pub(crate) const MEGABYTE: u64 = 1024 * 1024;
 
+// WPC-670, 08/12/2026: a tela diz só o que aconteceu e o que fazer; o porquê
+// mora aqui. Saíram o resumo esperado e o que veio (64 dígitos que ninguém
+// compara a olho), os caminhos de dentro do pacote e a explicação de por que o
+// número compilado vale alguma coisa. Ficou o "Nada foi apagado." nas recusas
+// que nascem antes do passo 0, porque quem rodou `arca prepare` teme pelo
+// disco; as que também nascem depois do ponto sem volta não o prometem.
 impl fmt::Display for RecusaDoPacote {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             RecusaDoPacote::NaoEstaLa { caminho } => write!(
                 f,
-                "o arquivo `{}` nao esta la, e e o caminho que o `--iso` deu. O `--iso` nomeia o arquivo, e nao a pasta onde ele esta: ele termina em `{ARQUIVO}`. Um caminho relativo vale a partir da pasta de onde o comando foi digitado — passe o caminho completo, entre aspas se ele tiver espaco. Nada foi apagado (PR-2)",
+                "o arquivo `{}` nao existe. Passe no `--iso` o caminho completo do `{ARQUIVO}`, entre aspas. Nada foi apagado",
                 caminho.display()
             ),
             RecusaDoPacote::EUmaPasta {
@@ -518,7 +549,7 @@ impl fmt::Display for RecusaDoPacote {
                 dentro: Some(pacote),
             } => write!(
                 f,
-                "`{}` e uma pasta, e o `--iso` nomeia o arquivo. O pacote esta dentro dela — passe o caminho inteiro, entre aspas: \"{}\". Nada foi apagado (PR-2)",
+                "`{}` e uma pasta. Passe o arquivo: --iso \"{}\". Nada foi apagado",
                 caminho.display(),
                 pacote.display()
             ),
@@ -527,45 +558,31 @@ impl fmt::Display for RecusaDoPacote {
                 dentro: None,
             } => write!(
                 f,
-                "`{}` e uma pasta, e o `--iso` nomeia o arquivo, que termina em `{ARQUIVO}`. Esse arquivo nao esta nesta pasta. Nada foi apagado (PR-2)",
+                "`{}` e uma pasta, e o `{ARQUIVO}` nao esta nela. Passe no `--iso` o caminho do arquivo. Nada foi apagado",
                 caminho.display()
             ),
             RecusaDoPacote::NaoDeuParaOlhar { caminho, motivo } => write!(
                 f,
-                "nao deu para saber se `{}` esta la ({motivo}). Isto NAO e o mesmo que ele nao estar la. Nada foi apagado (PR-2)",
+                "nao deu para abrir `{}` ({motivo}). Nada foi apagado",
                 caminho.display()
             ),
-            RecusaDoPacote::NaoDeuParaResumir(porque) => write!(
-                f,
-                "nao deu para conferir o SHA256 do pacote do Clonezilla: {porque}. Sem essa conferencia o ARCA nao instala nada — um pacote que nao se conferiu e um pacote que nao se sabe o que e (PR-1)"
-            ),
-            RecusaDoPacote::ResumoDivergente { esperado, veio } => write!(
-                f,
-                "o SHA256 do pacote NAO bate. Esperado `{esperado}`, veio `{veio}`. O ARCA para aqui e nao extrai nada. O numero esperado esta compilado neste binario e nao veio junto do download — e por isso que ele vale alguma coisa (PR-1). Ou o download veio corrompido, ou o arquivo do outro lado nao e o que este ARCA conhece"
-            ),
-            RecusaDoPacote::PacoteIncompleto { faltando } => write!(
-                f,
-                "o pacote foi extraido e nao tem o que faz um dispositivo bootar: falta {}. O `bsdtar` ter saido com codigo zero nao e prova de que o conteudo esta la",
-                faltando.join(", ")
-            ),
-            RecusaDoPacote::NenhumaFonteEntregou { tentativas } => {
-                writeln!(
-                    f,
-                    "nao deu para baixar o Clonezilla {VERSAO} de nenhuma das {} fontes:",
-                    tentativas.len()
-                )?;
-                for (rotulo, resposta) in tentativas {
-                    writeln!(f, "  {rotulo} — {resposta}")?;
-                }
-                write!(
-                    f,
-                    "O que ja veio fica guardado, e a proxima tentativa continua de onde parou. Para nao depender do download do ARCA, baixe pelo navegador\n  {}\ne passe o arquivo com --iso. Nada foi apagado (PR-7)",
-                    PARA_O_NAVEGADOR
-                )
+            RecusaDoPacote::NaoDeuParaResumir(porque) => {
+                write!(f, "nao deu para conferir o pacote: {porque}")
             }
+            RecusaDoPacote::ResumoDivergente { .. } => write!(
+                f,
+                "o arquivo nao e o Clonezilla {VERSAO} que o ARCA usa, ou veio corrompido. Baixe de novo"
+            ),
+            RecusaDoPacote::PacoteIncompleto { .. } => {
+                f.write_str("o pacote esta incompleto. Baixe de novo")
+            }
+            RecusaDoPacote::NenhumaFonteEntregou { .. } => write!(
+                f,
+                "nao deu para baixar o Clonezilla. Confira a internet e rode de novo: o download continua de onde parou.\nOu baixe pelo navegador\n  {PARA_O_NAVEGADOR}\ne passe o arquivo com --iso. Nada foi apagado"
+            ),
             RecusaDoPacote::NaoDeuParaGuardar { pasta, motivo } => write!(
                 f,
-                "nao deu para guardar o pacote em {} ({motivo}). Nada foi apagado (PR-7)",
+                "nao deu para guardar o pacote em {} ({motivo}). Nada foi apagado",
                 pasta.display()
             ),
             // O que falta arredonda para cima e o que ha livre para baixo: uma
@@ -577,7 +594,7 @@ impl fmt::Display for RecusaDoPacote {
                 livre_bytes,
             } => write!(
                 f,
-                "faltam {} MB para baixar o pacote, e {} tem {} MB livres. Nada foi apagado (PR-7)",
+                "faltam {} MB para baixar o pacote, e {} tem {} MB livres. Libere espaco e rode de novo. Nada foi apagado",
                 falta_bytes.div_ceil(MEGABYTE),
                 pasta.display(),
                 livre_bytes / MEGABYTE
@@ -848,10 +865,10 @@ mod testes {
     }
 
     #[test]
-    fn a_recusa_de_nenhuma_fonte_e_o_texto_aprovado() {
-        // O texto do criterio 6 da WPC-134, aprovado em 04/10/2026, byte a
-        // byte. A versao, o tamanho e a URL sao os do pacote da WPC-658, e a
-        // URL passou a ser a do SourceForge — ver [`PARA_O_NAVEGADOR`].
+    fn a_recusa_de_nenhuma_fonte_diz_o_que_fazer_e_o_endereco() {
+        // O texto do criterio 6 da WPC-134, encurtado na WPC-670: sem a lista
+        // das fontes, que a tela ja mostrou uma a uma. A URL e a do
+        // SourceForge — ver [`PARA_O_NAVEGADOR`].
         let recusa = RecusaDoPacote::NenhumaFonteEntregou {
             tentativas: vec![
                 (FONTES[0].rotulo, Resposta::NaoRespondeu),
@@ -867,14 +884,30 @@ mod testes {
 
         assert_eq!(
             recusa.to_string(),
-            "nao deu para baixar o Clonezilla 3.3.5-3 de nenhuma das 3 fontes:\n  \
-             free.nchc.org.tw (oldstable) — nao respondeu em 30 s\n  \
-             free.nchc.org.tw (stable) — parou de mandar por 60 s, com 120,0 MB de 488,6 MB\n  \
-             downloads.sourceforge.net — HTTP 404\n\
-             O que ja veio fica guardado, e a proxima tentativa continua de onde parou. Para nao depender do download do ARCA, baixe pelo navegador\n  \
+            "nao deu para baixar o Clonezilla. Confira a internet e rode de novo: o download continua de onde parou.\n\
+             Ou baixe pelo navegador\n  \
              https://downloads.sourceforge.net/project/clonezilla/clonezilla_live_stable/3.3.5-3/clonezilla-live-3.3.5-3-amd64.zip\n\
-             e passe o arquivo com --iso. Nada foi apagado (PR-7)"
+             e passe o arquivo com --iso. Nada foi apagado"
         );
+    }
+
+    #[test]
+    fn a_tela_diz_a_resposta_da_fonte_em_poucas_palavras() {
+        // O `Display` e o do `arca.log`, com os numeros; a tela leva so o que
+        // houve (WPC-670).
+        let casos = [
+            (Resposta::NaoRespondeu, "sem resposta"),
+            (Resposta::Parou { recebido: 1 }, "parou de mandar"),
+            (Resposta::Http(404), "erro HTTP 404"),
+            (Resposta::Lenta(Lentidao::NadaVeio), "lenta"),
+            (
+                Resposta::Outra("curl: (6) Could not resolve host".to_string()),
+                "falhou",
+            ),
+        ];
+        for (resposta, dita) in casos {
+            assert_eq!(resposta.na_tela(), dita);
+        }
     }
 
     #[test]
@@ -888,7 +921,7 @@ mod testes {
                 motivo: "Acesso negado. (os error 5)".to_string(),
             }
             .to_string(),
-            r"nao deu para guardar o pacote em C:\Users\Ana Paula\AppData\Local\ARCA (Acesso negado. (os error 5)). Nada foi apagado (PR-7)"
+            r"nao deu para guardar o pacote em C:\Users\Ana Paula\AppData\Local\ARCA (Acesso negado. (os error 5)). Nada foi apagado"
         );
 
         // 512.345.611 bytes sao 488,61 MB: faltam 489, e nao 488.
@@ -899,7 +932,7 @@ mod testes {
                 livre_bytes: 100 * MEGABYTE,
             }
             .to_string(),
-            r"faltam 489 MB para baixar o pacote, e C:\Users\Ana Paula\AppData\Local\ARCA tem 100 MB livres. Nada foi apagado (PR-7)"
+            r"faltam 489 MB para baixar o pacote, e C:\Users\Ana Paula\AppData\Local\ARCA tem 100 MB livres. Libere espaco e rode de novo. Nada foi apagado"
         );
     }
 
@@ -950,12 +983,11 @@ mod testes {
         let recusa = conferir_o_resumo(do_certutil(&torto, Algoritmo::Sha256)).unwrap_err();
         assert!(matches!(recusa, RecusaDoPacote::ResumoDivergente { .. }));
 
-        // E a mensagem diz por que o numero esperado vale alguma coisa: ele
-        // nao veio junto do download.
-        assert!(
-            recusa.to_string().contains("nao veio junto do download"),
-            "{recusa}"
-        );
+        // E a mensagem diz o que houve e o que fazer, sem os 64 digitos dos
+        // dois lados (WPC-670).
+        let dito = recusa.to_string();
+        assert!(dito.contains("Baixe de novo"), "{dito}");
+        assert!(!dito.contains(&ultimo_trocado), "{dito}");
     }
 
     #[test]

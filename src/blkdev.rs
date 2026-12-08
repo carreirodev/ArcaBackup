@@ -242,11 +242,12 @@ fn achar_coluna(cabecalho: &str, coluna: &str) -> Option<usize> {
     None
 }
 
-/// De onde o nome do disco veio, e a saida **sempre diz**.
+/// De onde o nome do disco veio, e o `arca.log` **sempre diz**.
 ///
 /// A E3 estabeleceu o padrao: ela imprime `disco nvme0n1 (suposto)` e diz de
 /// onde ele veio. Uma receita destrutiva que nomeie um disco sem dizer a
-/// origem do nome e pior do que nao imprimir nada.
+/// origem do nome e pior do que nao imprimir nada. Desde a WPC-670 a tela
+/// mostra so o disco, o modelo e o tamanho, e a fonte vai para o log.
 ///
 /// # A segunda variante nasceu na E12, e ela **tinha** de nascer
 ///
@@ -268,7 +269,10 @@ pub enum Origem {
         /// Quando o arquivo da sondagem foi escrito — o `mtime` que o sistema
         /// de arquivos devolve, **carimbado pelo relogio do Clonezilla**.
         ///
-        /// # Por que a tela precisa disto, e por que ele nao decide nada
+        /// # Por que o log precisa disto, e por que ele nao decide nada
+        ///
+        /// Ate a WPC-670 a data saia tambem na tela do pre-voo; desde
+        /// 08/12/2026 ela fica no `arca.log`, junto da fonte do nome.
         ///
         /// Uma sondagem descreve a maquina do instante em que rodou. Sem a
         /// data, `lido da sondagem` nao distingue a de cinco minutos atras da
@@ -290,8 +294,8 @@ pub enum Origem {
         /// Tres horas atras, que e P-7 pelo lado de sempre.
         ///
         /// O valor fica como esta, e **nao** se soma nada a ele: corrigir por
-        /// deducao seria fabricar um instante que ninguem mediu. O que muda e a
-        /// tela, que passa a dizer de quem e o carimbo — ver [`NomeDoDisco`].
+        /// deducao seria fabricar um instante que ninguem mediu. O que muda e o
+        /// texto, que passa a dizer de quem e o carimbo — ver [`NomeDoDisco`].
         /// Para o que este campo existe, o deslocamento nao atrapalha: duas
         /// sondagens vem do **mesmo** relogio, e a distancia entre elas e real.
         quando: Option<DateTime<Local>>,
@@ -328,6 +332,11 @@ pub struct NomeDoDisco {
     pub sobra: Option<String>,
 }
 
+// A forma inteira, com a fonte, o carimbo e a divergencia, e a do `arca.log`
+// desde a WPC-670, 08/12/2026. A tela do pre-voo mostra so o disco, o modelo e
+// o tamanho, e a divergencia numa linha a parte, quando ha — ver
+// `crate::prevoo::montar_o_resto`. Esta continua sendo a resposta completa a
+// "de onde veio este nome", e e por ela que o log responde.
 impl fmt::Display for NomeDoDisco {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.origem {
@@ -353,9 +362,10 @@ impl fmt::Display for NomeDoDisco {
                     self.disco,
                     crate::formato::dia_e_hora(*quando)
                 )?;
-                // A divergencia sai na **mesma linha** de propósito: quem lê o
-                // nome do disco tem de lê junto que ha outra fonte dizendo
-                // outra coisa. Uma linha separada seria pulavel.
+                // A divergencia sai na **mesma linha** do log de propósito:
+                // quem lê o nome do disco tem de lê junto que ha outra fonte
+                // dizendo outra coisa. Na tela ela tem linha propria, que so
+                // aparece quando ha divergencia (WPC-670).
                 if let Some(divergencia) = divergencia {
                     write!(
                         f,
@@ -398,24 +408,31 @@ pub enum SemNome {
     NomeInvalido { tem: String },
 }
 
+// WPC-670, 08/12/2026: a tela diz só o que aconteceu e o que fazer; o porquê
+// mora aqui. A lista de discos que a tela nomeia e o `blkdev.list` — o da
+// sondagem ou o de dentro de uma imagem deste computador —, e e dela que sai
+// o nome que o Linux da ao disco, que o Windows nao conhece e o ARCA nao
+// inventa (§4.5). A tela nao nomeia o arquivo: a pessoa nunca o abre, e o que
+// ela faz com a recusa e rodar `arca sondar`, ou nada, quando sondar nao
+// resolve (ver `cada_recusa_manda_sondar_so_quando_sondar_resolve`).
 impl fmt::Display for SemNome {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             SemNome::SemOraculo => write!(
                 f,
-                "nao ha `blkdev.list` legivel no dispositivo — nem de sondagem, nem dentro de imagem nenhuma —, e e dele que sai o nome que o Linux da ao disco. O Windows nao conhece esse nome, e o ARCA nao o inventa. Para produzi-lo:  arca sondar"
+                "o dispositivo nao tem a lista de discos deste computador. Rode: arca sondar"
             ),
             SemNome::ModeloNaoCasa { modelo } => write!(
                 f,
-                "nenhum disco dos `blkdev.list` do dispositivo tem o modelo `{modelo}`, que e o do disco onde o Windows esta. O que ha ali foi escrito noutra maquina. Para descrever esta:  arca sondar"
+                "a lista de discos do dispositivo nao tem o disco `{modelo}` deste computador. Rode: arca sondar"
             ),
             SemNome::ModeloAmbiguo { modelo, quantos } => write!(
                 f,
-                "{quantos} discos com o modelo `{modelo}` aparecem no `blkdev.list`, e nao ha como saber qual e o de origem. O ARCA nao escolhe um disco no chute"
+                "ha {quantos} discos `{modelo}` neste computador, e nao da para saber qual e o de origem"
             ),
             SemNome::NomeInvalido { tem } => write!(
                 f,
-                "o `blkdev.list` traz `{tem}` como nome de disco, e ele nao tem a forma de um nome do Linux. Para gravar um arquivo novo:  arca sondar"
+                "a lista de discos do dispositivo traz um nome de disco invalido (`{tem}`). Rode: arca sondar"
             ),
         }
     }

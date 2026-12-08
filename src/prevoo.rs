@@ -122,6 +122,22 @@ pub enum RecusaDoPreVoo {
     SemEntradaNoFirmware { nome: String },
 }
 
+// WPC-670, 08/12/2026: a tela diz só o que aconteceu e o que fazer; o porquê
+// mora aqui. O que as recusas explicavam e deixaram de explicar:
+//
+// - B-3: o ARCA nunca escreve por cima de uma imagem, e as de todos os
+//   computadores ficam lado a lado no `ARCAVAULT`. Um residuo e a pasta sem
+//   `MD5SUMS` de um backup interrompido, e gravar por cima destruiria o que
+//   sobrou dele sem ninguem ter olhado; quem apaga e a pessoa, porque o ARCA
+//   nunca apaga nada (B-10).
+// - B-4: a conta e o maior entre a maior imagem deste computador x1,3 e o
+//   disco em uso x0,45. As parcelas vao para o `arca.log`.
+// - C-10: com os dois rotulos em discos diferentes, a receita e o estado iriam
+//   para um e as imagens estariam no outro.
+// - C-6: o `bcdedit` recusa em silencio uma entrada que aponta para midia
+//   removivel — responde "exito" e mantem o valor antigo.
+// - WPC-665: o `arca sondar` apresenta o computador e cria a entrada de boot
+//   sem apagar nada do dispositivo; armar nao cria entrada (C-4).
 impl fmt::Display for RecusaDoPreVoo {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -131,7 +147,7 @@ impl fmt::Display for RecusaDoPreVoo {
                 dono: Dono::Outro(dono),
             } => write!(
                 f,
-                "ja ha uma imagem chamada `{nome}` no dispositivo, e ela e do `{dono}`: as imagens de todos os computadores ficam lado a lado no ARCAVAULT, e o ARCA nunca escreve por cima de uma (B-3). Escolha outro nome"
+                "ja ha uma imagem chamada `{nome}` no dispositivo, e ela e do `{dono}`. Escolha outro nome"
             ),
             RecusaDoPreVoo::NomeJaUsado {
                 nome,
@@ -139,7 +155,7 @@ impl fmt::Display for RecusaDoPreVoo {
                 ..
             } => write!(
                 f,
-                "ja ha uma imagem chamada `{nome}` no dispositivo, e o ARCA nunca escreve por cima de uma (B-3). Escolha outro nome"
+                "ja ha uma imagem chamada `{nome}` no dispositivo. Escolha outro nome"
             ),
             RecusaDoPreVoo::NomeJaUsado {
                 nome,
@@ -147,7 +163,7 @@ impl fmt::Display for RecusaDoPreVoo {
                 dono,
             } => write!(
                 f,
-                "ja ha uma pasta chamada `{nome}` no dispositivo{}, sem `MD5SUMS`: e residuo de um backup interrompido (B-3). Gravar por cima destruiria o que sobrou dele sem que ninguem tivesse olhado. Escolha outro nome, ou apague a pasta a mao — o ARCA nunca apaga nada (B-10)",
+                "ja ha uma pasta chamada `{nome}` no dispositivo{}: e residuo de um backup interrompido. Escolha outro nome, ou apague a pasta a mao",
                 match dono {
                     Dono::Outro(dono) => format!(", e ela e do `{dono}`"),
                     Dono::Este(_) | Dono::Desconhecido => String::new(),
@@ -155,27 +171,25 @@ impl fmt::Display for RecusaDoPreVoo {
             ),
             RecusaDoPreVoo::SemEspaco(estimativa) => write!(
                 f,
-                "nao ha espaco no ARCAVAULT (B-4): a imagem deve ocupar cerca de {}, e ha {} livres. A estimativa e o maior entre a maior imagem deste computador x1,3 ({}) e o disco em uso x0,45 ({})",
+                "a imagem deve ocupar cerca de {}, e o dispositivo tem {} livres. Libere espaco apagando imagens antigas a mao",
                 tamanho(estimativa.minimo),
                 tamanho(estimativa.livre),
-                tamanho(estimativa.pela_maior_imagem),
-                tamanho(estimativa.pelo_em_uso)
             ),
             RecusaDoPreVoo::DispositivoPartido { vault, boot } => write!(
                 f,
-                "o ARCAVAULT ({vault}:) e o ARCABOOT ({boot}:) estao em discos fisicos diferentes: sao dois dispositivos meio prontos, e nao um. A receita e o estado iriam para um e as imagens estariam no outro. Desconecte o que nao for o dispositivo ARCA"
+                "o ARCAVAULT ({vault}:) e o ARCABOOT ({boot}:) estao em discos diferentes. Deixe conectado so o dispositivo ARCA"
             ),
             RecusaDoPreVoo::MidiaRemovivel => write!(
                 f,
-                "o Windows classifica o dispositivo como midia removivel, e o bcdedit recusa esse alvo em silencio — responde \"exito\" e mantem o valor antigo (C-6). Um dispositivo assim boota por F12, nunca por entrada de firmware"
+                "o Windows ve o dispositivo como midia removivel, e o computador nao consegue bootar nele sozinho. Use um SSD ou HD externo"
             ),
             RecusaDoPreVoo::ComputadorNaoApresentado { nome_no_windows } => write!(
                 f,
-                "este computador (`{nome_no_windows}` no Windows) ainda nao foi apresentado a este dispositivo: o dispositivo nao sabe como ele se chama nem quais sao os discos dele. Rode `arca sondar`: ele apresenta o computador sem apagar nada do dispositivo, e as imagens dos outros computadores ficam onde estao"
+                "este computador (`{nome_no_windows}`) ainda nao foi apresentado ao dispositivo. Rode: arca sondar"
             ),
             RecusaDoPreVoo::SemEntradaNoFirmware { nome } => write!(
                 f,
-                "o dispositivo conhece este computador como `{nome}`, mas o firmware dele nao tem a entrada `ARCA` nem a legada `Clonezilla`, e sem uma delas nao ha por onde ele bootar no dispositivo sem F12. Armar nao cria entrada de boot (C-4). Rode `arca sondar`: ele cria a entrada neste computador sem apagar nada do dispositivo"
+                "este computador (`{nome}`) perdeu a entrada de boot do ARCA. Rode: arca sondar"
             ),
         }
     }
@@ -199,41 +213,46 @@ pub enum DiscoDeOrigem {
 /// dispositivo armado" sair como so a recusa — e o job armado teria sumido em
 /// silencio. Ver o comentario em [`crate::comandos::backup::executar`].
 ///
-/// O que esta aqui e o que ja e fato: o dispositivo, a origem, a estimativa e
-/// o desarmar. O que vem depois — B-5, B-6, o disco — so faz sentido se o
+/// O que esta aqui e o que ja e fato: o dispositivo, a estimativa e o
+/// desarmar. O que vem depois — B-5, B-6, o disco — so faz sentido se o
 /// julgamento passar.
+///
+/// A linha `Origem:` saiu daqui na WPC-670: o modelo e o tamanho do disco de
+/// origem foram para a linha `Disco de origem` de [`PreVoo`], e o "em uso"
+/// so servia a conta de B-4, que a tela nao mostra mais.
 pub struct Cabecalho<'a> {
     pub dispositivo: &'a Dispositivo,
     pub nome: &'a Nome,
-    pub origem: &'a DiscoFisico,
     pub espaco: Estimativa,
 
     /// O que o desarmar de C-1 fez, e `None` no `--dry-run`, em que ele nao
     /// aconteceu.
     ///
-    /// A primeira linha do §5.2 diz "Desarmando receita anterior ..... ok", e
-    /// ela so pode dizer isso quando de fato desarmou. No ensaio ela diz outra
-    /// coisa — imprimir "ok" sobre uma acao que nao aconteceu e o modo de
-    /// falha que o `--dry-run` deste projeto ja teve uma vez (§11).
+    /// A linha `Receita anterior ..... desarmada` so sai quando de fato
+    /// desarmou um job. No ensaio ela nao sai — dizer que desarmou sobre uma
+    /// acao que nao aconteceu e o modo de falha que o `--dry-run` deste
+    /// projeto ja teve uma vez (§11).
     pub desarme: Option<&'a crate::desarme::Desarme>,
-
-    /// O caminho do `grub.cfg` que o desarmar toca, para a primeira linha.
-    pub caminho_do_grub: &'a str,
 }
 
 /// A segunda metade: o que so se colhe depois de o julgamento passar.
 pub struct PreVoo<'a> {
     pub disco: &'a DiscoDeOrigem,
+
+    /// O disco onde o Windows mora, como o WMI o descreve: o modelo e o
+    /// tamanho que a pessoa reconhece na linha `Disco de origem`.
+    pub origem: &'a DiscoFisico,
+
     pub inicializacao_rapida: InicializacaoRapida,
     pub chkdsk: Chkdsk,
 
     /// Se o que vem a seguir e a confirmacao digitada e o armar (E7), ou se e
     /// o ensaio, que nao arma nada.
     ///
-    /// A E6 fechava o pre-voo dizendo "quem confirma e arma e a etapa E7", e
-    /// aquilo era verdade enquanto a E7 nao existia. Agora ele so pode dizer
-    /// isso no `--dry-run` — no caminho normal, o dispositivo esta inerte
-    /// **por enquanto**, e a proxima linha da tela e a confirmacao.
+    /// Desde a WPC-670 isto decide so os avisos do disco por determinar e da
+    /// sobra de outro sistema: no caminho que arma, a recusa vem logo abaixo e
+    /// diz a mesma coisa, e o aviso seria a mesma frase duas vezes. No ensaio,
+    /// que nao chega a recusar, o aviso e o unico lugar em que ela aparece.
     pub arma_em_seguida: bool,
 }
 
@@ -396,13 +415,9 @@ pub fn montar_cabecalho(cabecalho: &Cabecalho) -> String {
     ));
 
     saida.push_str(&format!(
-        "Origem: {} · {} · {} em uso\n",
-        cabecalho.origem.modelo,
-        tamanho(cabecalho.origem.tamanho_bytes),
-        tamanho(cabecalho.origem.em_uso_bytes)
+        "Imagem: {} · {}\n\n",
+        cabecalho.nome, cabecalho.espaco
     ));
-    saida.push_str(&format!("Imagem estimada: {}\n", cabecalho.espaco));
-    saida.push_str(&format!("Imagem: {}\n\n", cabecalho.nome));
 
     // Esta linha e a razao de o cabecalho existir separado: o desarmar ja
     // aconteceu quando ela e impressa, e uma recusa do julgamento nao pode
@@ -411,10 +426,7 @@ pub fn montar_cabecalho(cabecalho: &Cabecalho) -> String {
     // A montagem mora em [`crate::desarme::linha_do_desarme`] desde a E11, onde
     // um terceiro comando passou a arma — os tres imprimem a mesma linha, e
     // tres copias divergiriam.
-    saida.push_str(&crate::desarme::linha_do_desarme(
-        cabecalho.desarme,
-        cabecalho.caminho_do_grub,
-    ));
+    saida.push_str(&crate::desarme::linha_do_desarme(cabecalho.desarme));
 
     saida
 }
@@ -423,50 +435,52 @@ pub fn montar_cabecalho(cabecalho: &Cabecalho) -> String {
 pub fn montar_o_resto(prevoo: &PreVoo) -> String {
     let mut saida = String::new();
 
+    // WPC-670, 08/12/2026: a tela diz só o que aconteceu e o que fazer; o
+    // porquê mora aqui. Os valores sao `ok` ou o dado que a pessoa reconhece,
+    // e o `chkdsk /scan` ganhou um rotulo que diz o que foi conferido em vez
+    // do nome da ferramenta. O que o `chkdsk` achou vai inteiro para o
+    // `arca.log`, onde o `arca backup` o registra.
     saida.push_str(&linha(
         "Inicializacao rapida",
-        &match prevoo.inicializacao_rapida {
-            InicializacaoRapida::Desativada => "desativada   ok".to_string(),
-            InicializacaoRapida::Ativada => "ATIVADA      atencao".to_string(),
-            InicializacaoRapida::NaoSeSabe => "o registro nao diz   atencao".to_string(),
+        match prevoo.inicializacao_rapida {
+            InicializacaoRapida::Desativada => "desativada",
+            InicializacaoRapida::Ativada => "ativada",
+            InicializacaoRapida::NaoSeSabe => "nao se sabe",
         },
     ));
     saida.push_str(&linha(
-        "chkdsk /scan",
-        &match &prevoo.chkdsk {
-            Chkdsk::Limpo => "limpo        ok".to_string(),
-            Chkdsk::Acusou { codigo, .. } => format!("ACUSOU (codigo {codigo})   atencao"),
+        "Sistema de arquivos do C:",
+        match &prevoo.chkdsk {
+            Chkdsk::Limpo => "ok",
+            Chkdsk::Acusou { .. } => "com problemas",
         },
     ));
     saida.push_str(&linha("Nome disponivel", "ok"));
+
+    // A versao curta proposta na WPC-670 (07/12/2026): o disco, o modelo e
+    // o tamanho, que e o que a pessoa reconhece. De onde o nome veio — a
+    // sondagem, com o carimbo, ou uma imagem — fica no `arca.log`.
+    let modelo_e_tamanho = format!(
+        "{} · {}",
+        prevoo.origem.modelo,
+        tamanho(prevoo.origem.tamanho_bytes)
+    );
     saida.push_str(&linha(
         "Disco de origem",
         &match prevoo.disco {
-            DiscoDeOrigem::Descoberto(nome) => nome.to_string(),
-            DiscoDeOrigem::PorDeterminar(_) => "POR DETERMINAR".to_string(),
+            DiscoDeOrigem::Descoberto(achado) => format!("{} · {modelo_e_tamanho}", achado.disco),
+            DiscoDeOrigem::PorDeterminar(_) => {
+                format!("por determinar · {}", prevoo.origem.modelo)
+            }
         },
     ));
 
     saida.push_str(&avisos(prevoo));
 
-    // "Nada foi gravado" seria falso: o desarmar de C-1 grava, quando ha o que
-    // desarmar. O que **nao** aconteceu ate aqui e armar, e e isso que a frase
-    // diz — em duas versoes, porque a partir da E7 o que vem depois dela e
-    // diferente nos dois caminhos. Uma frase so, dizendo "quem arma e a E7",
-    // passou a ser mentira no caminho normal no instante em que a E7 ficou
-    // pronta.
-    saida.push_str(if prevoo.arma_em_seguida {
-        concat!(
-            "\nPre-voo concluido, e o dispositivo esta inerte. Nada foi armado ainda —\n",
-            "o ponto sem volta e a confirmacao abaixo.\n"
-        )
-    } else {
-        concat!(
-            "\nPre-voo concluido, e o dispositivo esta inerte. Nenhuma receita foi armada\n",
-            "e nenhum boot unico foi marcado: e ensaio, e ensaio nao arma.\n"
-        )
-    });
-
+    // O paragrafo "Pre-voo concluido, e o dispositivo esta inerte..." saiu na
+    // WPC-670: no caminho que arma, a pergunta logo abaixo ja mostra que nada
+    // foi feito ainda; no ensaio, o cabecalho do ensaio diz que nada foi
+    // armado.
     saida
 }
 
@@ -477,71 +491,66 @@ pub fn montar_o_resto(prevoo: &PreVoo) -> String {
 fn avisos(prevoo: &PreVoo) -> String {
     let mut saida = String::new();
 
+    // B-5. Com a Inicializacao Rapida ligada o Windows nao desliga de verdade:
+    // ele hiberna o kernel, e o `C:` fica com estado pendente que o Clonezilla
+    // veria como sujo. O comando desliga a hibernacao **inteira**, e e isso
+    // que o parenteses diz. Quem o roda e a pessoa — ver o doc deste modulo.
+    //
+    // "Nao se sabe" ganha o mesmo comando, e nao um "confira": a pessoa nao
+    // tem como conferir o `HiberbootEnabled`, e o comando e o mesmo nos dois
+    // casos. Ausencia de prova nao vira "desativada" (ADR-0003).
+    let desativar = format!(
+        "  Para desativar (tira tambem o Hibernar do menu Iniciar):  {DESLIGAR_INICIALIZACAO_RAPIDA}\n"
+    );
     match prevoo.inicializacao_rapida {
         InicializacaoRapida::Ativada => {
-            saida.push_str(&format!(
-                "\n  INICIALIZACAO RAPIDA ATIVADA (B-5). Com ela ligada o Windows nao\n\
-                 \x20 desliga de verdade: ele hiberna o kernel, e o sistema de arquivos do\n\
-                 \x20 `C:` fica com estado pendente que o Clonezilla veria como sujo.\n\
-                 \x20 Para desligar:  {DESLIGAR_INICIALIZACAO_RAPIDA}\n\
-                 \x20 O ARCA nao roda esse comando. E ele desliga a hibernacao INTEIRA, e\n\
-                 \x20 nao so a Inicializacao Rapida: o \"Hibernar\" some do menu Iniciar.\n"
-            ));
+            saida.push_str(
+                "\n  A Inicializacao Rapida esta ativada: a imagem pode sair com defeito.\n",
+            );
+            saida.push_str(&desativar);
         }
         InicializacaoRapida::NaoSeSabe => {
-            saida.push_str(concat!(
-                "\n  O registro nao traz o `HiberbootEnabled` (B-5), e o ARCA nao supoe que\n",
-                "  isso queira dizer desativada. Confira antes de armar: com a\n",
-                "  Inicializacao Rapida ligada, o `C:` fica com estado pendente.\n"
-            ));
+            saida.push_str("\n  Nao deu para saber se a Inicializacao Rapida esta ativada.\n");
+            saida.push_str(&desativar);
         }
         InicializacaoRapida::Desativada => {}
     }
 
-    if let Chkdsk::Acusou { codigo, resumo } = &prevoo.chkdsk {
-        saida.push_str(&format!(
-            "\n  O chkdsk /scan saiu com codigo {codigo} (B-6):\n\
-             \x20   {resumo}\n\
-             \x20 Para agendar a correcao no proximo boot:  chkdsk C: /f\n\
-             \x20 O ARCA nao roda esse comando: ele exige reiniciar, e reiniciar e o\n\
-             \x20 que este pre-voo esta preparando.\n"
+    // B-6. O ARCA nao roda o `chkdsk C: /f`: ele exige reiniciar, e reiniciar
+    // e o que este pre-voo esta preparando.
+    if let Chkdsk::Acusou { .. } = &prevoo.chkdsk {
+        saida.push_str(concat!(
+            "\n  A verificacao do C: achou problemas no sistema de arquivos.\n",
+            "  Para agendar a correcao no proximo reinicio:  chkdsk C: /f\n",
         ));
     }
 
-    if let DiscoDeOrigem::PorDeterminar(porque) = prevoo.disco {
-        saida.push_str(&format!(
-            "\n  O NOME DO DISCO DE ORIGEM NAO FOI DETERMINADO.\n\
-             \x20 {porque}\n\
-             \x20 A receita nomeia o disco pelo nome que o **Linux** lhe da, e o Windows\n\
-             \x20 nao conhece esse nome. O ARCA o lê de um `blkdev.list` — o da sondagem,\n\
-             \x20 ou o de dentro de uma imagem ja existente.\n\
-             \x20 Ele nao deriva o nome de indice nem de tipo de barramento, porque o\n\
-             \x20 indice do Windows nao e o do Linux.\n"
-        ));
+    // O disco por determinar e a sobra de outro sistema (WPC-673) so no
+    // ensaio: no caminho que arma, a recusa vem logo abaixo e diz o mesmo.
+    // Sem eles o `--dry-run`, que nao chega a recusar, mostraria um disco de
+    // origem sem nada de errado.
+    if !prevoo.arma_em_seguida {
+        if let DiscoDeOrigem::PorDeterminar(porque) = prevoo.disco {
+            saida.push_str(&format!("\n  {}\n", com_maiuscula(&porque.to_string())));
+        }
+
+        // Com a sobra na linha do disco inteiro, o Clonezilla nao salva a
+        // tabela de particao, para pedindo Enter, e a imagem sai reprovada.
+        if let DiscoDeOrigem::Descoberto(achado) = prevoo.disco
+            && let Some(sobra) = &achado.sobra
+        {
+            saida.push_str(&format!(
+                "\n  O disco {} tem restos de outro sistema ({sobra}).\n\
+                 \x20 O backup seria recusado. Tire-os fora do ARCA e rode: arca sondar\n",
+                achado.disco
+            ));
+        }
     }
 
-    // A sobra de outro sistema (WPC-673). Sem este bloco o `--dry-run`, que nao
-    // chega a recusar, mostraria um disco de origem sem nada de errado.
-    if let DiscoDeOrigem::Descoberto(achado) = prevoo.disco
-        && let Some(sobra) = &achado.sobra
-    {
-        saida.push_str(&format!(
-            "\n  O DISCO {} TEM UMA SOBRA DE OUTRO SISTEMA ({sobra}).\n\
-             \x20 A lista de discos a mostra no disco inteiro, e nao numa particao. Com ela o\n\
-             \x20 Clonezilla nao salva a tabela de particao, para pedindo Enter, e a\n\
-             \x20 imagem sai reprovada. O ARCA nao arma este backup.\n\
-             \x20 A sobra precisa ser tirada do disco fora do ARCA; depois rode\n\
-             \x20 `arca sondar` de novo.\n",
-            achado.disco
-        ));
-    }
-
-    // A divergencia de SD-5, dita fora da linha e nao so dentro dela.
-    //
-    // A linha `Disco de origem` ja carrega o `DIVERGE de ...`, e a linha e
-    // curta: quem lê uma tela inteira pode passar por ela sem notar. Isto aqui
-    // e o que a **explica** — que ha duas fontes, que elas falam de instantes
-    // diferentes, e qual delas o ARCA usou. Nunca resolvida em silencio.
+    // A divergencia de SD-5, numa linha propria e so quando ela acontece: o
+    // ARCA usa a sondagem, que descreve esta maquina agora, e a imagem
+    // descreve a de quando aquele backup foi feito. Nunca resolvida em
+    // silencio — e o porque fica aqui, e nao na tela.
     if let DiscoDeOrigem::Descoberto(achado) = prevoo.disco
         && let crate::blkdev::Origem::LidoDaSondagem {
             divergencia: Some(divergencia),
@@ -549,17 +558,22 @@ fn avisos(prevoo: &PreVoo) -> String {
         } = &achado.origem
     {
         saida.push_str(&format!(
-            "\n  AS DUAS FONTES DO NOME DO DISCO DISCORDAM.\n\
-             \x20 A sondagem diz `{}`; o `blkdev.list` de `{}` diz `{}`.\n\
-             \x20 O ARCA usou o da SONDAGEM, que descreve esta maquina agora — a imagem\n\
-             \x20 descreve a maquina de quando aquele backup foi feito, e um disco trocado\n\
-             \x20 entre as duas muda o nome que o Linux da a ele.\n\
-             \x20 Se a sondagem for antiga, rode `arca sondar` de novo antes de armar.\n",
-            achado.disco, divergencia.imagem, divergencia.disco
+            "\n  Na imagem {} este disco e {}; vale a sondagem.\n",
+            divergencia.imagem, divergencia.disco
         ));
     }
 
     saida
+}
+
+/// O motivo de uma recusa, que nasce para vir depois de dois-pontos, posto
+/// no comeco de uma linha.
+fn com_maiuscula(texto: &str) -> String {
+    let mut letras = texto.chars();
+    match letras.next() {
+        Some(primeira) => primeira.to_uppercase().chain(letras).collect(),
+        None => String::new(),
+    }
 }
 
 /// A estimativa de espaco a partir das pastas do dispositivo e do disco de
@@ -843,7 +857,7 @@ mod testes {
         .to_string();
 
         assert!(!mensagem.contains("e ela e do"), "{mensagem}");
-        assert!(mensagem.contains("nunca escreve por cima"), "{mensagem}");
+        assert!(mensagem.contains("Escolha outro nome"), "{mensagem}");
     }
 
     #[test]
@@ -864,7 +878,7 @@ mod testes {
     }
 
     #[test]
-    fn sem_espaco_o_pre_voo_recusa_e_a_mensagem_mostra_as_duas_parcelas() {
+    fn sem_espaco_o_pre_voo_recusa_dizendo_quanto_precisa_e_quanto_ha() {
         let apertado = estimar(&pastas(), &sem_donos(), &discos()[0], 1_000);
         let recusa = julgar(
             &nome("2026-08-22_Apps"),
@@ -876,10 +890,14 @@ mod testes {
         )
         .unwrap_err();
 
+        // WPC-670: as duas parcelas da conta (x1,3 e x0,45) e o B-4 sairam da
+        // tela. Fica o que a pessoa compara — quanto precisa e quanto ha — e
+        // o que fazer.
         let mensagem = recusa.to_string();
-        assert!(mensagem.contains("B-4"), "{mensagem}");
-        assert!(mensagem.contains("x1,3"), "{mensagem}");
-        assert!(mensagem.contains("x0,45"), "{mensagem}");
+        assert!(mensagem.contains(&tamanho(apertado.minimo)), "{mensagem}");
+        assert!(mensagem.contains("1000 B livres"), "{mensagem}");
+        assert!(mensagem.contains("Libere espaco"), "{mensagem}");
+        assert!(!mensagem.contains("B-4"), "{mensagem}");
     }
 
     #[test]
@@ -1026,10 +1044,12 @@ mod testes {
         })
     }
 
+    const GRUB: &str = r"R:\boot\grub\grub.cfg";
+
     /// Um desarme como o que a E4 produz: nada havia, nada foi regravado.
     fn ja_estava_inerte() -> crate::desarme::Desarme {
         crate::desarme::Desarme {
-            caminho_do_grub: std::path::PathBuf::from(r"R:\boot\grub\grub.cfg"),
+            caminho_do_grub: std::path::PathBuf::from(GRUB),
             blocos_removidos: 0,
             default_devolvido: false,
             grub_regravado: false,
@@ -1066,14 +1086,13 @@ mod testes {
         let cabecalho = montar_cabecalho(&Cabecalho {
             dispositivo: &dispositivo,
             nome: &nome,
-            origem: &discos[0],
             espaco: estimar(&pastas, &sem_donos(), &discos[0], LIVRE),
             desarme: desarme.as_ref(),
-            caminho_do_grub: r"R:\boot\grub\grub.cfg",
         });
 
         let resto = montar_o_resto(&PreVoo {
             disco: &disco,
+            origem: &discos[0],
             inicializacao_rapida,
             chkdsk,
             arma_em_seguida: desarme.is_some(),
@@ -1105,57 +1124,62 @@ mod testes {
             saida.contains("Dispositivo ARCA: ARCAVAULT (E:)"),
             "{saida}"
         );
-        assert!(saida.contains("Origem: KINGSTON SNV3S500G"), "{saida}");
-        assert!(saida.contains("Imagem estimada:"), "{saida}");
         assert!(
-            saida.contains("Desarmando receita anterior ....."),
+            saida.contains("Imagem: 2026-08-22_Apps · ~47,3 GB"),
             "{saida}"
         );
         assert!(
-            saida.contains(&linha("Inicializacao rapida", "desativada   ok")),
+            saida.contains(&linha("Inicializacao rapida", "desativada")),
             "{saida}"
         );
         assert!(
-            saida.contains(&linha("chkdsk /scan", "limpo        ok")),
+            saida.contains(&linha("Sistema de arquivos do C:", "ok")),
             "{saida}"
         );
         assert!(saida.contains(&linha("Nome disponivel", "ok")), "{saida}");
     }
 
+    // A linha do desarmar e montada por `crate::desarme::linha_do_desarme`, e
+    // estes testes conferem o texto dela: desde a WPC-670 so existe uma
+    // linha, e o que eles guardam e em que caminho ela sai.
+
     #[test]
-    fn a_primeira_linha_so_diz_ok_quando_desarmou_de_verdade() {
+    fn a_linha_do_desarme_so_sai_quando_desarmou_um_job() {
         // A primeira versao desta etapa imprimia "Desarmando receita anterior
         // ..... ok" sem desarmar nada. Nao era detalhe de saida: um
-        // dispositivo armado com receita velha sairia daqui com "pre-voo
-        // concluido, pronto para a E7" e continuaria armado. C-1 manda
-        // desarmar incondicionalmente, e a linha tem de ser verdade.
+        // dispositivo armado com receita velha sairia daqui dizendo que
+        // desarmou e continuaria armado. C-1 manda desarmar
+        // incondicionalmente, e a linha tem de ser verdade.
         let inerte = montar_com_desarme(
             InicializacaoRapida::Desativada,
             Chkdsk::Limpo,
             descoberto(),
             Some(ja_estava_inerte()),
         );
-        assert!(inerte.contains("ok · ja estava inerte"), "{inerte}");
+        assert!(!inerte.contains("Receita anterior"), "{inerte}");
 
+        let havia_receita = crate::desarme::Desarme {
+            blocos_removidos: 1,
+            default_devolvido: true,
+            grub_regravado: true,
+            ..ja_estava_inerte()
+        };
         let havia = montar_com_desarme(
             InicializacaoRapida::Desativada,
             Chkdsk::Limpo,
             descoberto(),
-            Some(crate::desarme::Desarme {
-                blocos_removidos: 1,
-                default_devolvido: true,
-                grub_regravado: true,
-                ..ja_estava_inerte()
-            }),
+            Some(havia_receita),
         );
-        assert!(havia.contains("ok · havia receita armada"), "{havia}");
+        assert!(
+            havia.contains("  Receita anterior ................ desarmada\n"),
+            "{havia}"
+        );
     }
 
     #[test]
-    fn no_ensaio_a_linha_do_desarmar_nao_diz_ok() {
+    fn no_ensaio_a_linha_do_desarmar_nao_sai() {
         // O `--dry-run` deste projeto ja virou execucao real uma vez (§11), e
-        // a defesa nao e so nao agir: e nao **dizer** que agiu. Um "ok" sobre
-        // uma acao que nao aconteceu e a mesma mentira, do outro lado.
+        // a defesa nao e so nao agir: e nao **dizer** que agiu.
         let ensaio = montar_com_desarme(
             InicializacaoRapida::Desativada,
             Chkdsk::Limpo,
@@ -1163,11 +1187,7 @@ mod testes {
             None,
         );
 
-        assert!(ensaio.contains("nao, e ensaio"), "{ensaio}");
-        assert!(
-            !ensaio.contains("Desarmando receita anterior ..... ok"),
-            "o ensaio disse que desarmou:\n{ensaio}"
-        );
+        assert!(!ensaio.contains("desarmad"), "{ensaio}");
     }
 
     #[test]
@@ -1195,41 +1215,73 @@ mod testes {
     }
 
     #[test]
-    fn a_frase_final_diz_o_que_vem_depois_dela_em_cada_caminho() {
-        // A E6 fechava com "quem confirma e arma e a etapa E7", e aquilo era
-        // verdade enquanto a E7 nao existia. Com ela pronta, a mesma frase no
-        // caminho normal seria mentira — o ponto sem volta e a proxima linha
-        // da tela, e nao uma etapa futura.
-        let normal = saida_normal();
-        assert!(
-            normal.contains("o ponto sem volta e a confirmacao abaixo"),
-            "{normal}"
-        );
-        assert!(
-            !normal.contains("etapa E7"),
-            "o caminho normal ainda adia o armar para uma etapa futura:\n{normal}"
-        );
-
-        let ensaio = saida_do_ensaio();
-        assert!(ensaio.contains("ensaio nao arma"), "{ensaio}");
-        assert!(ensaio.contains("Nenhuma receita foi armada"), "{ensaio}");
+    fn o_pre_voo_e_curto_e_nao_fecha_com_paragrafo() {
+        // WPC-670: o paragrafo "Pre-voo concluido, e o dispositivo esta
+        // inerte..." saiu — a pergunta logo abaixo ja mostra que nada foi
+        // feito. E nenhum identificador de regra, nem a fonte do nome do
+        // disco, chega a tela.
+        for saida in [saida_normal(), saida_do_ensaio()] {
+            assert!(!saida.contains("Pre-voo concluido"), "{saida}");
+            assert!(!saida.contains("etapa E7"), "{saida}");
+            for proibido in ["(B-", "(C-", "(SD-", "P-7", "blkdev.list", "lido d"] {
+                assert!(!saida.contains(proibido), "`{proibido}` na tela:\n{saida}");
+            }
+        }
     }
 
     #[test]
     fn a_inicializacao_rapida_ativada_diz_o_comando_e_o_que_ele_custa() {
         // "Oferecer" sem dizer que `powercfg /h off` desliga a hibernacao
-        // INTEIRA seria o ARCA mexer em mais coisa do que anunciou. Quem
+        // inteira seria o ARCA mexer em mais coisa do que anunciou. Quem
         // aceitasse perderia o "Hibernar" do menu Iniciar.
         let saida = montar_com(InicializacaoRapida::Ativada, Chkdsk::Limpo, descoberto());
 
-        assert!(saida.contains("ATIVADA"), "{saida}");
-        assert!(saida.contains(DESLIGAR_INICIALIZACAO_RAPIDA), "{saida}");
-        assert!(saida.contains("hibernacao INTEIRA"), "{saida}");
-        assert!(saida.contains("Hibernar"), "{saida}");
         assert!(
-            saida.contains("O ARCA nao roda esse comando"),
-            "quem roda e o usuario:\n{saida}"
+            saida.contains(&linha("Inicializacao rapida", "ativada")),
+            "{saida}"
         );
+        assert!(saida.contains(DESLIGAR_INICIALIZACAO_RAPIDA), "{saida}");
+        assert!(saida.contains("Hibernar"), "{saida}");
+    }
+
+    #[test]
+    fn nenhuma_linha_do_pre_voo_passa_de_80_colunas() {
+        // WPC-670. So a metade que este modulo escreve: a linha do desarmar
+        // e de `crate::desarme`.
+        let mut sobra = match descoberto() {
+            DiscoDeOrigem::Descoberto(achado) => achado,
+            DiscoDeOrigem::PorDeterminar(_) => unreachable!(),
+        };
+        sobra.sobra = Some("zfs_member".to_string());
+
+        for (inicializacao_rapida, disco, arma_em_seguida) in [
+            (InicializacaoRapida::Ativada, descoberto(), true),
+            (InicializacaoRapida::NaoSeSabe, descoberto(), true),
+            (
+                InicializacaoRapida::Desativada,
+                DiscoDeOrigem::PorDeterminar(SemNome::SemOraculo),
+                false,
+            ),
+            (
+                InicializacaoRapida::Desativada,
+                DiscoDeOrigem::Descoberto(sobra.clone()),
+                false,
+            ),
+        ] {
+            let saida = montar_o_resto(&PreVoo {
+                disco: &disco,
+                origem: &discos()[0],
+                inicializacao_rapida,
+                chkdsk: Chkdsk::Acusou {
+                    codigo: 1,
+                    resumo: "x".to_string(),
+                },
+                arma_em_seguida,
+            });
+            for texto in saida.lines() {
+                assert!(texto.chars().count() <= 80, "linha longa: {texto}");
+            }
+        }
     }
 
     #[test]
@@ -1242,8 +1294,11 @@ mod testes {
         );
 
         let saida = montar_com(InicializacaoRapida::NaoSeSabe, Chkdsk::Limpo, descoberto());
-        assert!(saida.contains("o registro nao diz"), "{saida}");
-        assert!(saida.contains("nao supoe"), "{saida}");
+        assert!(
+            saida.contains(&linha("Inicializacao rapida", "nao se sabe")),
+            "{saida}"
+        );
+        assert!(saida.contains(DESLIGAR_INICIALIZACAO_RAPIDA), "{saida}");
     }
 
     #[test]
@@ -1295,9 +1350,11 @@ mod testes {
         });
 
         let saida = montar_com(InicializacaoRapida::Desativada, acusou, descoberto());
-        assert!(saida.contains("codigo 1"), "{saida}");
+        assert!(
+            saida.contains(&linha("Sistema de arquivos do C:", "com problemas")),
+            "{saida}"
+        );
         assert!(saida.contains("chkdsk C: /f"), "{saida}");
-        assert!(saida.contains("O ARCA nao roda esse comando"), "{saida}");
     }
 
     #[test]
@@ -1316,29 +1373,26 @@ mod testes {
     // ────────────── o disco de origem, e de onde o nome veio ──────────────
 
     #[test]
-    fn o_disco_descoberto_sai_dizendo_de_onde_veio() {
-        // O padrao da E3: uma receita destrutiva que nomeie um disco sem dizer
-        // a origem do nome e pior do que nao imprimir nada.
+    fn o_disco_descoberto_sai_com_o_modelo_e_o_tamanho() {
+        // A versao curta proposta na WPC-670 (07/12/2026): o disco, o modelo e o
+        // tamanho, que e o que a pessoa reconhece. A fonte do nome vai para o
+        // `arca.log`.
         let saida = saida_normal();
 
-        assert!(saida.contains("nvme0n1"), "{saida}");
-        assert!(saida.contains("blkdev.list"), "{saida}");
         assert!(
-            saida.contains("2026-08-21_WindowsCompleto"),
-            "faltou dizer de que imagem:\n{saida}"
+            saida.contains(&linha(
+                "Disco de origem",
+                "nvme0n1 · KINGSTON SNV3S500G · 465,8 GB"
+            )),
+            "{saida}"
         );
     }
 
     #[test]
-    fn a_divergencia_entre_as_duas_fontes_sai_explicada_e_nao_so_na_linha() {
-        // **SD-5, e o que a falsificacao mostrou faltando.** A linha
-        // `Disco de origem` ja carrega o `DIVERGE de ...`, e a linha e curta:
-        // quem lê uma tela inteira pode passar por ela sem notar. O aviso e o
-        // que a **explica** — que ha duas fontes, que elas falam de instantes
-        // diferentes, e qual delas o ARCA usou.
-        //
-        // "Nunca resolvida em silencio" so vira propriedade testavel aqui: uma
-        // divergencia que sai so na linha ja e quase silencio.
+    fn a_divergencia_entre_as_duas_fontes_sai_numa_linha_a_parte() {
+        // **SD-5: nunca resolvida em silencio.** Desde a WPC-670 a linha
+        // `Disco de origem` traz so o disco, e a divergencia tem linha
+        // propria — que diz o que a imagem diz e qual das duas vale.
         let saida = montar_com(
             InicializacaoRapida::Desativada,
             Chkdsk::Limpo,
@@ -1356,24 +1410,23 @@ mod testes {
             }),
         );
 
-        assert!(saida.contains("AS DUAS FONTES"), "{saida}");
-        assert!(saida.contains("nvme1n1"), "o que a imagem diz: {saida}");
         assert!(
-            saida.contains("2026-08-21_WindowsCompleto"),
-            "e qual imagem diz: {saida}"
+            saida.contains(
+                "\n  Na imagem 2026-08-21_WindowsCompleto este disco e nvme1n1; vale a sondagem.\n"
+            ),
+            "{saida}"
         );
         assert!(
-            saida.contains("SONDAGEM"),
-            "a tela tem de dizer qual das duas o ARCA usou: {saida}"
-        );
-        assert!(
-            saida.contains("arca sondar"),
-            "e o que fazer se a sondagem for antiga: {saida}"
+            saida.contains(&linha(
+                "Disco de origem",
+                "nvme0n1 · KINGSTON SNV3S500G · 465,8 GB"
+            )),
+            "a linha do disco diz o nome que vale: {saida}"
         );
     }
 
     #[test]
-    fn a_sobra_no_disco_de_origem_e_dita_na_tela_do_pre_voo() {
+    fn a_sobra_no_disco_de_origem_e_dita_no_ensaio() {
         // WPC-673: o `--dry-run` nao chega a recusar, e e por esta tela que
         // ele sabe que o backup de verdade seria recusado.
         let mut achado = match descoberto() {
@@ -1382,20 +1435,35 @@ mod testes {
         };
         achado.sobra = Some("zfs_member".to_string());
 
-        let saida = montar_com(
+        let ensaio = montar_com_desarme(
+            InicializacaoRapida::Desativada,
+            Chkdsk::Limpo,
+            DiscoDeOrigem::Descoberto(achado.clone()),
+            None,
+        );
+        assert!(
+            ensaio.contains("O disco nvme0n1 tem restos de outro sistema (zfs_member)"),
+            "{ensaio}"
+        );
+        assert!(ensaio.contains("arca sondar"), "{ensaio}");
+
+        // No caminho que arma, a recusa vem logo abaixo e diz o mesmo: o
+        // aviso seria a mesma frase duas vezes (WPC-670).
+        let armando = montar_com(
             InicializacaoRapida::Desativada,
             Chkdsk::Limpo,
             DiscoDeOrigem::Descoberto(achado),
         );
-        assert!(
-            saida.contains("O DISCO nvme0n1 TEM UMA SOBRA DE OUTRO SISTEMA (zfs_member)"),
-            "{saida}"
-        );
-        assert!(saida.contains("arca sondar"), "{saida}");
+        assert!(!armando.contains("restos"), "{armando}");
 
         // Sem sobra, o caso de todo disco com tabela de particao, nada.
-        let limpa = montar_com(InicializacaoRapida::Desativada, Chkdsk::Limpo, descoberto());
-        assert!(!limpa.contains("SOBRA"), "{limpa}");
+        let limpa = montar_com_desarme(
+            InicializacaoRapida::Desativada,
+            Chkdsk::Limpo,
+            descoberto(),
+            None,
+        );
+        assert!(!limpa.contains("restos"), "{limpa}");
     }
 
     #[test]
@@ -1417,8 +1485,7 @@ mod testes {
             }),
         );
 
-        assert!(saida.contains("lido da sondagem de 23/08 21:14"), "{saida}");
-        assert!(!saida.contains("AS DUAS FONTES"), "{saida}");
+        assert!(!saida.contains("Na imagem"), "{saida}");
         assert!(!saida.contains("DIVERGE"), "{saida}");
     }
 
@@ -1427,31 +1494,38 @@ mod testes {
         // "Nao da para saber com seguranca ainda" e uma resposta — desde que
         // escrita. O que nao pode e o ARCA inventar uma derivacao e a
         // documentar como descoberta.
-        let saida = montar_com(
+        let ensaio = montar_com_desarme(
+            InicializacaoRapida::Desativada,
+            Chkdsk::Limpo,
+            DiscoDeOrigem::PorDeterminar(SemNome::SemOraculo),
+            None,
+        );
+
+        assert!(
+            ensaio.contains(&linha(
+                "Disco de origem",
+                "por determinar · KINGSTON SNV3S500G"
+            )),
+            "{ensaio}"
+        );
+        assert!(
+            ensaio.contains(
+                "\n  O dispositivo nao tem a lista de discos deste computador. Rode: arca sondar\n"
+            ),
+            "o ensaio tem de dizer o que fazer:\n{ensaio}"
+        );
+        assert!(
+            !ensaio.contains("nvme0n1"),
+            "o pre-voo chutou um nome de disco:\n{ensaio}"
+        );
+
+        // No caminho que arma, quem diz o motivo e a recusa logo abaixo.
+        let armando = montar_com(
             InicializacaoRapida::Desativada,
             Chkdsk::Limpo,
             DiscoDeOrigem::PorDeterminar(SemNome::SemOraculo),
         );
-
-        assert!(saida.contains("POR DETERMINAR"), "{saida}");
-        assert!(saida.contains("blkdev.list"), "{saida}");
-        assert!(
-            saida.contains("nao deriva o nome de indice"),
-            "faltou dizer por que nao se chuta:\n{saida}"
-        );
-        assert!(
-            !saida.contains("nvme0n1"),
-            "o pre-voo chutou um nome de disco:\n{saida}"
-        );
-    }
-
-    #[test]
-    fn o_em_uso_da_origem_e_o_do_disco_e_nao_o_do_volume_com_letra() {
-        // O disco desta maquina tem quatro particoes e so o `C:` tem letra. A
-        // linha "Origem" mostra o que a regra de B-4 usa, e as duas tem de ser
-        // o mesmo numero.
-        let saida = saida_normal();
-        assert!(saida.contains(&tamanho(EM_USO)), "{saida}");
+        assert!(!armando.contains("arca sondar"), "{armando}");
     }
 
     #[test]
@@ -1476,10 +1550,15 @@ mod testes {
         ];
 
         for recusa in todas {
+            let mensagem = recusa.to_string();
             assert!(
-                recusa.to_string().chars().count() > 40,
+                mensagem.chars().count() > 40,
                 "{recusa:?} sem mensagem propria"
             );
+            // WPC-670: o identificador da regra fica no codigo e nos testes.
+            for id in ["(B-", "(C-", "B-10", "bcdedit", "MD5SUMS"] {
+                assert!(!mensagem.contains(id), "`{id}` na recusa: {mensagem}");
+            }
         }
     }
 }
