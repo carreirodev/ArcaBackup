@@ -48,8 +48,14 @@
 //! descuido, e o ramo natural — comparar o selo achado com o esperado —
 //! produziria a mensagem que este modulo existe para nao dar.
 
-use crate::receita::{MARCA_DO_FIM, MARCA_DO_SELO, Selo};
+use crate::receita::{
+    ARCA_FIM, ARCA_PLACA, MARCA_DE_OUTRO_COMPUTADOR, MARCA_DO_FIM, MARCA_DO_SELO, Selo,
+};
 use std::fmt;
+
+/// A segunda linha do desfecho de uma recusa de S-7, que o `arca resultado`
+/// mostra logo abaixo da primeira (texto do WPC-675).
+pub const NADA_FOI_FEITO: &str = "A receita nao rodou: nada foi lido nem gravado em disco nenhum.";
 
 /// O que o `arca-fim.txt` diz, antes de ser julgado contra job nenhum.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,6 +70,9 @@ pub struct Arquivo {
     pub deu_certo: bool,
     /// Se a linha `ARCA_FIM` esta la.
     pub fim: bool,
+    /// Se a trava 2 de S-7 escreveu que a receita deu boot noutro computador
+    /// (WPC-675).
+    pub outro_computador: bool,
 }
 
 /// Lê o `arca-fim.txt` sem julgar de quem ele e.
@@ -86,6 +95,7 @@ pub fn ler(texto: &str) -> Arquivo {
         falhou: false,
         deu_certo: false,
         fim: false,
+        outro_computador: false,
     };
 
     for linha in texto.lines().map(str::trim) {
@@ -94,6 +104,9 @@ pub fn ler(texto: &str) -> Arquivo {
         }
         if linha == MARCA_DO_FIM {
             arquivo.fim = true;
+        }
+        if linha == MARCA_DE_OUTRO_COMPUTADOR {
+            arquivo.outro_computador = true;
         }
         // Por sufixo, e nao pelo marcador inteiro: o `ARCA_BACKUP` e o
         // `ARCA_RESTORE` sao os dois de hoje, e um terceiro amanha continuaria
@@ -167,6 +180,37 @@ pub enum Julgamento {
     /// O arquivo existe e nao e desfecho de job nenhum. **Linha nova do
     /// §5.5**, aberta na etapa E5 — ver o cabecalho deste modulo.
     NaoPertenceAoArca(NaoEDesfecho),
+
+    /// Selo bate, `ARCA_FIM` presente, e a trava 2 de S-7 recusou: o
+    /// dispositivo deu boot noutro computador, e nada foi lido nem gravado
+    /// (WPC-675). O job fica gasto: para rodar, arma-se de novo.
+    ///
+    /// [`julgar`] devolve os dois computadores sem nome, porque so lê o
+    /// `arca-fim.txt`; quem os nomeia e
+    /// [`crate::computador::os_dois_da_recusa`].
+    OutroComputador(OsDoisComputadores),
+}
+
+/// Os dois computadores de uma recusa de S-7, como a tela os chama: o nome no
+/// dispositivo, ou o numero da placa quando o dispositivo nao lhe conhece nome.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OsDoisComputadores {
+    /// Onde a receita deu boot, lido do `arca-placa.txt` que ela gravou.
+    /// `None` quando o arquivo falta, nao traz numero de placa nenhum, ou nao
+    /// se deixou lê — e neste ultimo caso o motivo esta em
+    /// [`OsDoisComputadores::nao_se_leu`].
+    pub onde_bootou: Option<String>,
+
+    /// Quem armou o job, pelo `estado.json`.
+    pub quem_armou: Option<String>,
+
+    /// O que nao se deixou lê ao nomea-los, com o motivo de cada um.
+    ///
+    /// Vazio quando tudo se leu. A revisao da WPC-675 pegou a primeira versao
+    /// transformando um `arca-placa.txt` ilegivel em "o arquivo nao diz", e o
+    /// motivo sumia: "nao consegui olhar" virando "nao ha nada la", que e o
+    /// que o ADR-0005 proibe.
+    pub nao_se_leu: Vec<String>,
 }
 
 /// Julga o que se encontrou contra o selo do job pendente (C-11, R-6).
@@ -202,7 +246,12 @@ pub fn julgar(arquivo: &Arquivo, esperado: &Selo) -> Julgamento {
         return Julgamento::Truncado;
     }
 
-    // 3. So agora o que ele diz — e a falha antes do exito.
+    // 3. So agora o que ele diz — e a falha antes do exito. A recusa de S-7
+    //    vem primeiro: com ela a operacao nem comecou, e nada do que estiver
+    //    escrito depois fala de uma execucao (WPC-675).
+    if arquivo.outro_computador {
+        return Julgamento::OutroComputador(OsDoisComputadores::default());
+    }
     if arquivo.falhou {
         return Julgamento::Falhou;
     }
@@ -255,6 +304,9 @@ impl fmt::Display for Encontrado {
             Encontrado::Arquivo(Julgamento::NaoPertenceAoArca(motivo)) => {
                 write!(f, "nao e desfecho de job nenhum: {motivo}")
             }
+            Encontrado::Arquivo(Julgamento::OutroComputador(os_dois)) => {
+                write!(f, "recusada · {os_dois}")
+            }
             Encontrado::SemArquivo => write!(
                 f,
                 "nao ha `arca-fim.txt`: o Clonezilla nao rodou, e o `arca resultado` diz as tres causas"
@@ -264,6 +316,36 @@ impl fmt::Display for Encontrado {
                 "o `arca-fim.txt` esta la e nao se deixou lê ({motivo}). Isto NAO e o mesmo que o boot nao ter acontecido: a operacao pode ter terminado bem, e o que falhou foi olhar"
             ),
         }
+    }
+}
+
+/// A primeira linha do desfecho recusado, depois do `recusada · `.
+///
+/// Sem o computador em que deu boot, a frase nao diz "outro computador" como
+/// se soubesse qual: diz o arquivo de onde o nome viria. E o caso de um
+/// `dmidecode` que falhou, e ai pode ate ter sido o mesmo computador — a
+/// trava recusa na duvida, e a tela nao a desmente.
+impl fmt::Display for OsDoisComputadores {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let armou = match &self.quem_armou {
+            Some(quem) => format!("este job foi armado em {quem}"),
+            None => "este job foi armado noutro computador".to_string(),
+        };
+        match &self.onde_bootou {
+            Some(onde) => write!(f, "o dispositivo deu boot em {onde}, e {armou}")?,
+            None if self.nao_se_leu.is_empty() => write!(
+                f,
+                "o `{ARCA_PLACA}` ao lado do `{ARCA_FIM}` nao diz em que computador o dispositivo deu boot, e {armou}"
+            )?,
+            None => write!(
+                f,
+                "nao se sabe em que computador o dispositivo deu boot, e {armou}"
+            )?,
+        }
+        if !self.nao_se_leu.is_empty() {
+            write!(f, " · nao se deixou lê: {}", self.nao_se_leu.join("; "))?;
+        }
+        Ok(())
     }
 }
 
@@ -432,6 +514,77 @@ mod testes {
         );
     }
 
+    // ──────────── a recusa por outro computador, da WPC-675 ────────────
+
+    /// O `arca-fim.txt` que a trava 2 de S-7 deixa no `CARR` quando a receita
+    /// foi armada no `WPC`.
+    const DE_OUTRO_COMPUTADOR: &str =
+        "ARCA_SELO=a3f1c9e07b2d4856\nARCA_COMPUTADOR=OUTRO\nARCA_FIM\n";
+
+    fn recusa(onde_bootou: Option<&str>, quem_armou: Option<&str>) -> Encontrado {
+        Encontrado::Arquivo(Julgamento::OutroComputador(OsDoisComputadores {
+            onde_bootou: onde_bootou.map(str::to_string),
+            quem_armou: quem_armou.map(str::to_string),
+            nao_se_leu: Vec::new(),
+        }))
+    }
+
+    #[test]
+    fn o_selo_a_marca_de_outro_computador_e_o_fim_sao_recusa() {
+        // O criterio da WPC-675, na letra. Os nomes ainda nao estao aqui: o
+        // julgamento so lê o `arca-fim.txt`, e quem os acha e
+        // `crate::computador::os_dois_da_recusa`.
+        assert_eq!(
+            julgar_texto(DE_OUTRO_COMPUTADOR),
+            Julgamento::OutroComputador(OsDoisComputadores::default())
+        );
+    }
+
+    #[test]
+    fn a_marca_de_outro_computador_sem_fim_e_truncado() {
+        // A ordem das notas do issue: a recusa e julgada depois da
+        // conferencia do `ARCA_FIM`, como toda leitura do que o arquivo diz.
+        let texto = "ARCA_SELO=a3f1c9e07b2d4856\nARCA_COMPUTADOR=OUTRO\n";
+        assert_eq!(julgar_texto(texto), Julgamento::Truncado);
+    }
+
+    #[test]
+    fn a_marca_de_outro_computador_noutro_job_e_job_fantasma() {
+        // A procedencia vem antes de tudo, inclusive da recusa.
+        let texto = format!("ARCA_SELO={DE_OUTRO}\nARCA_COMPUTADOR=OUTRO\nARCA_FIM\n");
+        assert!(matches!(
+            julgar_texto(&texto),
+            Julgamento::JobFantasma { .. }
+        ));
+    }
+
+    #[test]
+    fn a_recusa_nomeia_os_dois_computadores() {
+        // O texto do WPC-675, caso 1.
+        assert_eq!(
+            recusa(Some("CARR"), Some("WPC")).to_string(),
+            "recusada · o dispositivo deu boot em CARR, e este job foi armado em WPC"
+        );
+        assert_eq!(
+            NADA_FOI_FEITO,
+            "A receita nao rodou: nada foi lido nem gravado em disco nenhum."
+        );
+    }
+
+    #[test]
+    fn a_recusa_sem_nome_nao_inventa_computador() {
+        // Sem o `arca-placa.txt` legivel nao se sabe onde a receita deu boot,
+        // e a frase nao pode dizer "outro computador" como se soubesse qual.
+        let sem_onde = recusa(None, Some("WPC")).to_string();
+        assert!(sem_onde.starts_with("recusada · "), "{sem_onde}");
+        assert!(sem_onde.contains("armado em WPC"), "{sem_onde}");
+        assert!(sem_onde.contains(crate::receita::ARCA_PLACA), "{sem_onde}");
+
+        let sem_nenhum = recusa(None, None).to_string();
+        assert!(sem_nenhum.starts_with("recusada · "), "{sem_nenhum}");
+        assert!(!sem_nenhum.contains(" em ,"), "{sem_nenhum}");
+    }
+
     // ─────────────── a ordem entre falhar e ter dado certo ───────────────
 
     #[test]
@@ -518,60 +671,86 @@ mod testes {
 
     // ────────── os dois lados do reinicio concordam no conteudo ──────────
 
-    /// O `arca-fim.txt` que a receita **de verdade** deixaria, no caminho de
-    /// exito, montado a partir da string que ela grava no `grub.cfg`.
+    /// O `arca-fim.txt` que a receita **de verdade** deixaria no caminho de
+    /// exito da operacao, montado a partir da string que ela grava no
+    /// `grub.cfg`.
     ///
     /// Sem isto, os dois lados do reinicio so estao amarrados pelo marcador:
     /// a constante `MARCA_DO_SELO` e compartilhada, e um teste de
     /// [`crate::receita`] prende o texto literal a §10.1. O que ficava de fora
     /// e a **forma** — se o leitor passasse a exigir o selo na segunda linha,
     /// nada reclamaria.
-    fn arca_fim_que_a_receita_produziria(receita: &str, desfecho: &str) -> String {
-        let mut linhas = Vec::new();
+    ///
+    /// # Um interpretador dos `if`, e nao mais um filtro de `else`
+    ///
+    /// Ate a WPC-675 bastava pular os ramos `else`, que eram todos de falha.
+    /// As travas de S-7 puseram a operacao inteira **dentro** do `else` da
+    /// trava 1, e o filtro antigo nao achava nada. Agora cada `if` e avaliado
+    /// como no primeiro boot: a trava 1 nao acha o selo, a trava 2 acha a placa
+    /// quando `no_computador_que_armou`, e a operacao da certo.
+    ///
+    /// O arquivo e reconhecido pelo nome, com ou sem caminho: o selo, a recusa
+    /// e o `ARCA_FIM` o citam depois do `cd`, e o miolo pelo caminho inteiro.
+    fn arca_fim_que_a_receita_produziria(receita: &str, no_computador_que_armou: bool) -> String {
+        let condicao = |teste: &str| {
+            if teste.starts_with("grep -qs ") {
+                false
+            } else if teste.starts_with("grep -qi ") {
+                no_computador_que_armou
+            } else {
+                true
+            }
+        };
+        let e_o_desfecho = |alvo: &str| alvo == ARCA_FIM || alvo.ends_with(&format!("/{ARCA_FIM}"));
 
-        // O ramo de falha do `if` escreve no mesmo arquivo; aqui se monta o
-        // caminho de exito, que e o unico em que os tres `echo` correm.
-        //
-        // # Um `else` pode ter mais de um comando, e ate a E11 nao tinha
-        //
-        // A primeira versao pulava so o passo que **comeca** com `else `, o
-        // que bastava enquanto cada ramo tinha um comando so. A receita de
-        // verificacao tem dois — o `ARCA_VEREDITO=` no `arca-check.log` e o
-        // `ARCA_VERIFY=` no `arca-fim.txt` —, e o segundo entrava no caminho de
-        // exito como se fosse dele. O teste falou, e o defeito era daqui.
-        //
-        // Entao acompanha-se o ramo: liga em `else `, desliga no `fi` que o
-        // fecha — que pode vir como passo proprio ou grudado no fim do
-        // anterior, como em `... >> arquivo; fi`.
-        let mut no_ramo_de_falha = false;
+        // Por `if` aberto: se o ramo de fora roda, e o valor da condicao.
+        let mut pilha: Vec<(bool, bool)> = Vec::new();
+        let mut roda = true;
+        let mut linhas: Vec<String> = Vec::new();
 
         for passo in receita.split("; ") {
-            let passo = passo.trim().trim_start_matches("then ");
-            let fecha_o_ramo = passo == "fi" || passo.ends_with("; fi") || passo.ends_with(" fi");
-
-            if passo.starts_with("else ") {
-                no_ramo_de_falha = true;
-            }
-            if no_ramo_de_falha {
-                if fecha_o_ramo {
-                    no_ramo_de_falha = false;
+            let mut passo = passo.trim();
+            loop {
+                if let Some(resto) = passo.strip_prefix("then ") {
+                    let (fora, valor) = *pilha.last().expect("`then` sem `if`");
+                    roda = fora && valor;
+                    passo = resto;
+                } else if let Some(resto) = passo.strip_prefix("else ") {
+                    let (fora, valor) = *pilha.last().expect("`else` sem `if`");
+                    roda = fora && !valor;
+                    passo = resto;
+                } else {
+                    break;
                 }
+            }
+
+            if let Some(teste) = passo.strip_prefix("if ") {
+                pilha.push((roda, condicao(teste)));
+                continue;
+            }
+            if passo == "fi" {
+                let (fora, _) = pilha.pop().expect("`fi` sem `if`");
+                roda = fora;
+                continue;
+            }
+            if !roda {
                 continue;
             }
 
             let Some(resto) = passo.strip_prefix("echo ") else {
                 continue;
             };
-
-            for redirecionamento in [" >> ", " > "] {
-                if let Some((texto, alvo)) = resto.split_once(redirecionamento) {
-                    if alvo.trim().trim_end_matches("; fi") == desfecho {
-                        linhas.push(texto.to_string());
-                    }
-                    break;
+            if let Some((texto, alvo)) = resto.split_once(" >> ") {
+                if e_o_desfecho(alvo.trim()) {
+                    linhas.push(texto.to_string());
+                }
+            } else if let Some((texto, alvo)) = resto.split_once(" > ") {
+                if e_o_desfecho(alvo.trim()) {
+                    linhas = vec![texto.to_string()];
                 }
             }
         }
+        assert!(pilha.is_empty(), "um `if` ficou aberto:\n{receita}");
 
         // A guarda que torna este teste honesto: uma extracao que deixasse de
         // achar os passos passaria em silencio sobre um arquivo vazio, e um
@@ -595,23 +774,25 @@ mod testes {
         // marcador, a ordem das linhas e o selo estar na primeira.
         use crate::receita::{Disco, Pedido, Receita};
 
-        // As **tres**, e nao duas: a `Verificacao` entrou na E11 e escreve
-        // `ARCA_VERIFY=`, que este modulo lê pelo **sufixo** — `=OK` ou
-        // `=FALHOU` — e nao pelo marcador inteiro. O comentario de [`ler`] ja
-        // dizia que "um terceiro amanha continuaria a ser lido"; este laco e o
-        // que cobra que a promessa valha.
+        // As **quatro**: a `Verificacao` entrou na E11 e escreve
+        // `ARCA_VERIFY=`, a `Sondagem` na E12 e escreve `ARCA_PROBE=`, e este
+        // modulo lê os dois pelo **sufixo** — `=OK` ou `=FALHOU` — e nao pelo
+        // marcador inteiro. O comentario de [`ler`] ja dizia que "um terceiro
+        // amanha continuaria a ser lido"; este laco e o que cobra a promessa.
         for operacao in [
             Operacao::Backup,
             Operacao::Restauracao,
             Operacao::Verificacao,
+            Operacao::Sondagem,
         ] {
-            let nome = Nome::novo("2026-08-22_Apps").unwrap();
             let esperado = selo(DO_JOB);
 
             let receita = Receita::montar(&Pedido {
-                computador: None,
+                computador: crate::duplos::placa_do_wpc(),
                 operacao,
-                nome: Some(nome.clone()),
+                nome: operacao
+                    .nomeia_imagem()
+                    .then(|| Nome::novo("2026-08-22_Apps").unwrap()),
                 // So as duas primeiras nomeiam disco; o `ocs-chkimg` opera
                 // sobre a imagem, e `Receita::montar` recusa a incoerencia.
                 disco: operacao
@@ -621,12 +802,7 @@ mod testes {
             })
             .unwrap();
 
-            let caminho = format!(
-                "/home/partimag/ARCA-LOGS/{}/arca-fim.txt",
-                receita.pasta_do_log()
-            );
-            let arquivo = arca_fim_que_a_receita_produziria(receita.comando(), &caminho);
-
+            let arquivo = arca_fim_que_a_receita_produziria(receita.comando(), true);
             assert_eq!(
                 julgar(&ler(&arquivo), &esperado),
                 Julgamento::Concluida,
@@ -643,6 +819,17 @@ mod testes {
                     Julgamento::JobFantasma { .. }
                 ),
                 "o desfecho da receita de {} passou por um selo alheio",
+                operacao.nome()
+            );
+
+            // S-7: a mesma receita, com o boot noutro computador, deixa a
+            // recusa — e o leitor a entende como recusa, e nao como desfecho
+            // sem marcador.
+            let recusado = arca_fim_que_a_receita_produziria(receita.comando(), false);
+            assert_eq!(
+                julgar(&ler(&recusado), &esperado),
+                Julgamento::OutroComputador(OsDoisComputadores::default()),
+                "a recusa da receita de {} nao foi entendida:\n{recusado}",
                 operacao.nome()
             );
         }
@@ -664,6 +851,8 @@ mod testes {
             Encontrado::Arquivo(Julgamento::NaoPertenceAoArca(
                 NaoEDesfecho::SemMarcadorDeDesfecho,
             )),
+            Encontrado::Arquivo(Julgamento::OutroComputador(OsDoisComputadores::default())),
+            recusa(Some("CARR"), Some("WPC")),
             Encontrado::SemArquivo,
             Encontrado::NaoDeuParaLer {
                 motivo: "acesso negado".to_string(),

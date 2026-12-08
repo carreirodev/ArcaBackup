@@ -35,6 +35,7 @@
 //! | O `ARCA_VEREDITO=` no `arca-check.log` | **Codigo novo** — ver ADR-0003 |
 //! | O `lsblk` da sondagem, e o `ARCA_PROBE=` | **Codigo novo** — ver `montar_sondagem` |
 //! | As flags do `lsblk` | **Reconstrucao**, e ha uma terceira coluna para isso — ver `FLAGS_DE_SONDAGEM` |
+//! | As duas travas de S-7, o `cd`, o `dmidecode`, o `arca-placa.txt` | **Codigo novo** (WPC-675) — sem execucao real ate o WPC-676; ver `envolver_nas_travas` |
 //!
 //! A terceira procedencia nasceu na etapa E12, e ela nao e nenhuma das duas
 //! anteriores: das outras receitas se tem a **linha de comando** que rodou; da
@@ -77,6 +78,32 @@ pub const MARCA_DO_SELO: &str = "ARCA_SELO=";
 /// A linha que separa um desfecho completo de um truncado por desligamento no
 /// meio (§5.5).
 pub const MARCA_DO_FIM: &str = "ARCA_FIM";
+
+/// A linha que a trava 2 de S-7 escreve no `arca-fim.txt` quando a receita
+/// deu boot noutro computador, e nao no que a armou (WPC-675).
+///
+/// Publica pela razao de [`MARCA_DO_SELO`]: a receita a escreve, e
+/// [`crate::desfecho`] a lê do outro lado do reinicio.
+pub const MARCA_DE_OUTRO_COMPUTADOR: &str = "ARCA_COMPUTADOR=OUTRO";
+
+/// O arquivo em que a receita grava o numero da placa do computador em que
+/// deu boot, ao lado do `arca-fim.txt` (WPC-675).
+///
+/// E a saida do `dmidecode -s system-uuid`, e e dele que o `arca resultado`
+/// tira o nome do computador para a tela quando a trava 2 recusa. Carrega o
+/// numero da placa: nunca vai para `recursos/capturas/` sem a troca da
+/// decisao de 07/12/2026.
+pub const ARCA_PLACA: &str = "arca-placa.txt";
+
+/// A linha que a trava 1 de S-7 mostra na tela do Clonezilla. Texto do
+/// WPC-675, mantido inteiro na decisao de 08/12/2026, que baixou o limite do
+/// nome de imagem para ele caber.
+const FRASE_JA_RODOU: &str =
+    "ARCA: este job ja rodou e nada foi feito agora. Rode arca resultado no Windows.";
+
+/// A linha que a trava 2 de S-7 mostra na tela do Clonezilla (WPC-675).
+const FRASE_OUTRO_COMPUTADOR: &str =
+    "ARCA: este job foi armado noutro computador e nada foi feito neste.";
 
 /// As flags de B-8, **na ordem em que rodaram** nas duas capturas de backup.
 ///
@@ -221,6 +248,9 @@ const TETO_DOS_PARAMETROS: usize = TETO_DA_LINHA_DE_COMANDO - RESERVADO_PARA_O_M
 /// chegar ao disco antes de o `poweroff` cortar: sem `ARCA_FIM`, a colheita
 /// da E8 lê o desfecho como truncado, que e falha (§5.5). Vinte segundos numa
 /// operacao de dezenas de minutos nao custam nada.
+///
+/// Desde a WPC-675 e tambem o tempo de quem esta na frente da tela ler a linha
+/// de uma trava de S-7, que e a unica coisa que a receita recusada mostra.
 const ESPERA_ANTES_DE_DESLIGAR: u32 = 20;
 
 /// Qual das operacoes a receita executa.
@@ -530,13 +560,6 @@ pub enum RecusaDaReceita {
         operacao: Operacao,
         tem_nome: bool,
     },
-
-    /// A operacao e o computador nao combinam: uma sondagem sem o numero da
-    /// placa, ou um backup com ele (WPC-663).
-    ComputadorIncoerente {
-        operacao: Operacao,
-        tem_computador: bool,
-    },
 }
 
 impl fmt::Display for RecusaDaReceita {
@@ -615,22 +638,6 @@ impl fmt::Display for RecusaDaReceita {
                 "a operacao `{}` opera sobre uma imagem e nenhuma foi nomeada",
                 operacao.nome()
             ),
-            RecusaDaReceita::ComputadorIncoerente {
-                operacao,
-                tem_computador: true,
-            } => write!(
-                f,
-                "a operacao `{}` nao grava em pasta de computador, e veio o numero de uma placa",
-                operacao.nome()
-            ),
-            RecusaDaReceita::ComputadorIncoerente {
-                operacao,
-                tem_computador: false,
-            } => write!(
-                f,
-                "a operacao `{}` grava na pasta do computador, e nenhum numero de placa foi dado",
-                operacao.nome()
-            ),
         }
     }
 }
@@ -658,12 +665,15 @@ pub struct Pedido {
     /// confere, num arquivo que arma operacao destrutiva.
     pub disco: Option<Disco>,
 
-    /// O numero da placa do computador, quando a pasta da operacao o leva.
+    /// O numero da placa do computador que arma o job. Obrigatorio nas quatro
+    /// operacoes desde a WPC-675.
     ///
-    /// So na sondagem, e [`Receita::montar`] cobra a coerencia nos dois
-    /// sentidos, como cobra o nome e o disco. E o que da a cada computador a
-    /// sua sondagem (WPC-663).
-    pub computador: Option<NumeroDaPlaca>,
+    /// Ate ali era `Option`, e so a sondagem o levava, para dar nome a pasta
+    /// dela (WPC-663). Agora toda receita o leva, porque a trava 2 de S-7
+    /// compara com ele a placa do computador em que deu boot: sem o numero, a
+    /// receita armada no `WPC` restauraria o disco do `CARR`. O tipo, e nao
+    /// uma recusa de [`Receita::montar`], e o que impede uma receita sem ele.
+    pub computador: NumeroDaPlaca,
 
     pub selo: Selo,
 }
@@ -726,36 +736,22 @@ impl Receita {
             });
         }
 
-        // O terceiro eixo, cobrado do mesmo jeito (WPC-663): a sondagem grava
-        // na pasta do computador, e sem o numero da placa ela voltaria a ter
-        // pasta uma so para todos.
-        if pedido.operacao.nomeia_computador() != pedido.computador.is_some() {
-            return Err(RecusaDaReceita::ComputadorIncoerente {
-                operacao: pedido.operacao,
-                tem_computador: pedido.computador.is_some(),
-            });
-        }
-
-        let (comando, sujeito) = match (
-            pedido.operacao,
-            &pedido.nome,
-            &pedido.disco,
-            &pedido.computador,
-        ) {
-            (Operacao::Backup, Some(nome), Some(disco), None) => {
+        let (miolo, sujeito) = match (pedido.operacao, &pedido.nome, &pedido.disco) {
+            (Operacao::Backup, Some(nome), Some(disco)) => {
                 (montar_backup(pedido, nome, disco), Sujeito::Imagem(nome))
             }
-            (Operacao::Restauracao, Some(nome), Some(disco), None) => (
+            (Operacao::Restauracao, Some(nome), Some(disco)) => (
                 montar_restauracao(pedido, nome, disco),
                 Sujeito::Imagem(nome),
             ),
-            (Operacao::Verificacao, Some(nome), None, None) => {
+            (Operacao::Verificacao, Some(nome), None) => {
                 (montar_verificacao(pedido, nome), Sujeito::Imagem(nome))
             }
-            (Operacao::Sondagem, None, None, Some(placa)) => {
+            (Operacao::Sondagem, None, None) => {
+                let placa = &pedido.computador;
                 (montar_sondagem(pedido, placa), Sujeito::Computador(placa))
             }
-            (operacao, _, disco, _) => {
+            (operacao, _, disco) => {
                 return Err(RecusaDaReceita::DiscoIncoerente {
                     operacao,
                     tem_disco: disco.is_some(),
@@ -763,6 +759,7 @@ impl Receita {
             }
         };
 
+        let comando = envolver_nas_travas(pedido, sujeito, &miolo);
         validar(&comando)?;
 
         let parametros = vec![
@@ -906,48 +903,101 @@ fn arquivo_do_desfecho(operacao: Operacao, sujeito: Sujeito<'_>) -> String {
     format!("{}/{ARCA_FIM}", log_do_job(operacao, sujeito))
 }
 
-/// A receita de backup.
+/// As duas travas de S-7 em volta do miolo da operacao (WPC-675), e os passos
+/// que as quatro receitas sempre tiveram em comum.
+///
+/// ```text
+/// mkdir -p <log>; cd <log>;
+/// if grep -qs <selo> arca-fim.txt; then echo <ja rodou>;            trava 1
+/// else echo ARCA_SELO=<selo> > arca-fim.txt;
+///      dmidecode -s system-uuid > arca-placa.txt 2>&1;
+///      if grep -qi <placa> arca-placa.txt; then <miolo>;            trava 2
+///      else echo ARCA_COMPUTADOR=OUTRO >> arca-fim.txt; echo <outro>; fi;
+///      echo ARCA_FIM >> arca-fim.txt;
+/// fi; sleep 20; poweroff
+/// ```
+///
+/// # Por que `if/else` em volta, e nunca um `poweroff` antecipado
+///
+/// O `poweroff` nao interrompe o shell: ele pede o desligamento e o bash
+/// segue para o proximo passo. Uma trava que fosse `poweroff` seguido do resto
+/// da receita poria o `ocs-sr` para rodar com a maquina desligando.
+///
+/// # A trava 1 procura o selo, e nao o `ARCA_FIM`
+///
+/// Um job cortado por queda de energia deixa o selo sem `ARCA_FIM`, e o
+/// [`crate::desfecho`] o julga `Truncado`. Ele tambem nao roda de novo
+/// sozinho: quem decide refazer e quem colhe, e arma de novo. O `-s` cala o
+/// erro do `grep` na primeira vez, quando o `arca-fim.txt` ainda nao existe.
+///
+/// # A trava 2 compara pelo `dmidecode`, sem diferenciar caixa
+///
+/// O `Info-dmi.txt` que o Clonezilla grava em toda imagem vem do `dmidecode`,
+/// e o numero dele casou com o do Windows nos dois computadores do marco da
+/// WPC-669; o `/sys/class/dmi/id/product_uuid` nunca foi medido neste
+/// projeto. O `-i` porque [`NumeroDaPlaca`] guarda em maiuscula e o
+/// `dmidecode` escreve em minuscula. Um `dmidecode` que falhe deixa a
+/// mensagem dele no `arca-placa.txt` e cai na recusa: na duvida, nada roda.
+///
+/// # O `cd`, e o que ele custou decidir
+///
+/// Na forma proposta no WPC-675 as travas citavam o caminho inteiro do
+/// `arca-fim.txt` a cada vez, e a receita de backup com o nome mais longo que
+/// B-2 aceitava passava de 1271 para 1993 caracteres, contra 1536 de
+/// orcamento. Com o `cd`, as travas citam o arquivo pelo nome, e o miolo
+/// continua com os caminhos absolutos, byte a byte como antes. Nem isso
+/// bastou: em 08/12/2026 o usuario escolheu baixar o limite do nome de 48 para
+/// 40 ([`crate::nome::LIMITE`]) em vez de encurtar as duas frases da tela.
+///
+/// O `cd` deixa o diretorio corrente dentro do `ARCAVAULT` enquanto o
+/// `ocs-sr` roda, o que nenhuma receita fez antes. O repositorio nao e
+/// desmontado no fim do `ocs-sr` — os desfechos de 22/08 e de 23/08 foram
+/// escritos depois dele —, mas a prova de que nada mais muda e o WPC-676.
+fn envolver_nas_travas(pedido: &Pedido, sujeito: Sujeito<'_>, miolo: &str) -> String {
+    let Pedido {
+        selo, computador, ..
+    } = pedido;
+    let log = log_do_job(pedido.operacao, sujeito);
+
+    format!(
+        "mkdir -p {log}; cd {log}; \
+         if grep -qs {selo} {ARCA_FIM}; then echo {FRASE_JA_RODOU}; \
+         else echo {MARCA_DO_SELO}{selo} > {ARCA_FIM}; \
+         dmidecode -s system-uuid > {ARCA_PLACA} 2>&1; \
+         if grep -qi {computador} {ARCA_PLACA}; then {miolo}; \
+         else echo {MARCA_DE_OUTRO_COMPUTADOR} >> {ARCA_FIM}; echo {FRASE_OUTRO_COMPUTADOR}; fi; \
+         echo {MARCA_DO_FIM} >> {ARCA_FIM}; fi; \
+         sleep {ESPERA_ANTES_DE_DESLIGAR}; poweroff"
+    )
+}
+
+/// O miolo da receita de backup.
 ///
 /// A ordem tem uma razao em cada passo:
 ///
-/// 1. `mkdir -p` do log — sem ele o primeiro `>` falha e o desfecho inteiro
-///    se perde. E o unico passo desta lista que tem original: a receita de
-///    `ARCA-TESTE-03` comeca com um `mkdir -p`, pelo mesmo motivo;
-/// 2. o selo, com `>`, que e o que garante que ele e a **primeira** linha do
-///    `arca-fim.txt` (§4.3);
-/// 3. o `savedisk` dentro de um `if`, porque `;` nao olha codigo de saida
+/// 1. o `savedisk` dentro de um `if`, porque `;` nao olha codigo de saida
 ///    (R-5);
-/// 4. a verificacao de B-9 **dentro do ramo de exito**: com o backup
+/// 2. a verificacao de B-9 **dentro do ramo de exito**: com o backup
 ///    falhando, a pasta da imagem pode nem existir, e ate o `else` do
-///    `ocs-chkimg` falharia ao tentar escrever nela;
-/// 5. o `ARCA_FIM`, que e o que separa um desfecho completo de um truncado
-///    por desligamento no meio (§5.5);
-/// 6. a espera e o `poweroff`.
+///    `ocs-chkimg` falharia ao tentar escrever nela.
+///
+/// O que vem antes e depois — o `mkdir -p` do log, o selo na primeira linha
+/// do `arca-fim.txt` (§4.3), o `ARCA_FIM` que separa o desfecho completo do
+/// truncado (§5.5), a espera e o `poweroff` — e comum as quatro, e mora em
+/// [`envolver_nas_travas`] desde a WPC-675.
 fn montar_backup(pedido: &Pedido, nome: &Nome, disco: &Disco) -> String {
-    let Pedido { selo, .. } = pedido;
-
     let marcador = pedido.operacao.marcador();
-    let log = log_do_job(pedido.operacao, Sujeito::Imagem(nome));
     let desfecho = arquivo_do_desfecho(pedido.operacao, Sujeito::Imagem(nome));
     let veredito = format!("{PARTIMAG}/{nome}/{}", CHECK_LOG);
 
-    let passos = [
-        format!("mkdir -p {log}"),
-        format!("echo {MARCA_DO_SELO}{selo} > {desfecho}"),
-        format!(
-            "if ocs-sr {FLAGS_DE_BACKUP} savedisk {nome} {disco}; \
-             then echo {marcador}=OK >> {desfecho}; \
-             if ocs-chkimg {FLAGS_DE_VERIFICACAO} {PARTIMAG} {nome} > {veredito} 2>&1; \
-             then echo ARCA_VEREDITO=APROVADA >> {veredito}; \
-             else echo ARCA_VEREDITO=REPROVADA >> {veredito}; fi; \
-             else echo {marcador}=FALHOU >> {desfecho}; fi"
-        ),
-        format!("echo {MARCA_DO_FIM} >> {desfecho}"),
-        format!("sleep {ESPERA_ANTES_DE_DESLIGAR}"),
-        "poweroff".to_string(),
-    ];
-
-    passos.join("; ")
+    format!(
+        "if ocs-sr {FLAGS_DE_BACKUP} savedisk {nome} {disco}; \
+         then echo {marcador}=OK >> {desfecho}; \
+         if ocs-chkimg {FLAGS_DE_VERIFICACAO} {PARTIMAG} {nome} > {veredito} 2>&1; \
+         then echo ARCA_VEREDITO=APROVADA >> {veredito}; \
+         else echo ARCA_VEREDITO=REPROVADA >> {veredito}; fi; \
+         else echo {marcador}=FALHOU >> {desfecho}; fi"
+    )
 }
 
 /// A receita de restauracao.
@@ -957,8 +1007,6 @@ fn montar_backup(pedido: &Pedido, nome: &Nome, disco: &Disco) -> String {
 /// lado: no backup o `ocs-chkimg` e um segundo sinal independente, e aqui o
 /// unico juiz e o Windows subir ou nao.
 fn montar_restauracao(pedido: &Pedido, nome: &Nome, disco: &Disco) -> String {
-    let Pedido { selo, .. } = pedido;
-
     let marcador = pedido.operacao.marcador();
     let log = log_do_job(pedido.operacao, Sujeito::Imagem(nome));
     let desfecho = arquivo_do_desfecho(pedido.operacao, Sujeito::Imagem(nome));
@@ -969,20 +1017,11 @@ fn montar_restauracao(pedido: &Pedido, nome: &Nome, disco: &Disco) -> String {
     // raiz — um caminho fixo que a restauracao seguinte sobrescreveria.
     let registro_do_clonezilla = format!("{log}/arca-restore.log");
 
-    let passos = [
-        format!("mkdir -p {log}"),
-        format!("echo {MARCA_DO_SELO}{selo} > {desfecho}"),
-        format!(
-            "if ocs-sr {FLAGS_DE_RESTAURACAO} restoredisk {nome} {disco} > {registro_do_clonezilla} 2>&1; \
-             then echo {marcador}=OK >> {desfecho}; \
-             else echo {marcador}=FALHOU >> {desfecho}; fi"
-        ),
-        format!("echo {MARCA_DO_FIM} >> {desfecho}"),
-        format!("sleep {ESPERA_ANTES_DE_DESLIGAR}"),
-        "poweroff".to_string(),
-    ];
-
-    passos.join("; ")
+    format!(
+        "if ocs-sr {FLAGS_DE_RESTAURACAO} restoredisk {nome} {disco} > {registro_do_clonezilla} 2>&1; \
+         then echo {marcador}=OK >> {desfecho}; \
+         else echo {marcador}=FALHOU >> {desfecho}; fi"
+    )
 }
 
 /// A receita da verificacao armada (V-2), e a menor das tres.
@@ -1072,29 +1111,17 @@ fn montar_restauracao(pedido: &Pedido, nome: &Nome, disco: &Disco) -> String {
 /// duas marcas nunca ficam no mesmo arquivo, porque cada verificacao o
 /// substitui. A defesa fica; o caso que ela pega e que nao ocorre.
 fn montar_verificacao(pedido: &Pedido, nome: &Nome) -> String {
-    let Pedido { selo, .. } = pedido;
-
     let marcador = pedido.operacao.marcador();
-    let log = log_do_job(pedido.operacao, Sujeito::Imagem(nome));
     let desfecho = arquivo_do_desfecho(pedido.operacao, Sujeito::Imagem(nome));
     let veredito = format!("{PARTIMAG}/{nome}/{}", CHECK_LOG);
 
-    let passos = [
-        format!("mkdir -p {log}"),
-        format!("echo {MARCA_DO_SELO}{selo} > {desfecho}"),
-        format!(
-            "if ocs-chkimg {FLAGS_DE_VERIFICACAO} {PARTIMAG} {nome} >> {veredito} 2>&1; \
-             then echo ARCA_VEREDITO=APROVADA >> {veredito}; \
-             echo {marcador}=OK >> {desfecho}; \
-             else echo ARCA_VEREDITO=REPROVADA >> {veredito}; \
-             echo {marcador}=FALHOU >> {desfecho}; fi"
-        ),
-        format!("echo {MARCA_DO_FIM} >> {desfecho}"),
-        format!("sleep {ESPERA_ANTES_DE_DESLIGAR}"),
-        "poweroff".to_string(),
-    ];
-
-    passos.join("; ")
+    format!(
+        "if ocs-chkimg {FLAGS_DE_VERIFICACAO} {PARTIMAG} {nome} >> {veredito} 2>&1; \
+         then echo ARCA_VEREDITO=APROVADA >> {veredito}; \
+         echo {marcador}=OK >> {desfecho}; \
+         else echo ARCA_VEREDITO=REPROVADA >> {veredito}; \
+         echo {marcador}=FALHOU >> {desfecho}; fi"
+    )
 }
 
 /// A receita da sondagem (SD-1 a SD-3), e a unica das quatro que nao chama
@@ -1160,27 +1187,16 @@ fn montar_verificacao(pedido: &Pedido, nome: &Nome) -> String {
 /// bate, e [`crate::blkdev::ler`] devolve lista vazia, que e o que ela devolve
 /// para tudo o que nao entende.
 fn montar_sondagem(pedido: &Pedido, placa: &NumeroDaPlaca) -> String {
-    let Pedido { selo, .. } = pedido;
-
     let marcador = pedido.operacao.marcador();
     let log = log_do_job(pedido.operacao, Sujeito::Computador(placa));
     let desfecho = arquivo_do_desfecho(pedido.operacao, Sujeito::Computador(placa));
     let saida = format!("{log}/{ARQUIVO_DA_SONDAGEM}");
 
-    let passos = [
-        format!("mkdir -p {log}"),
-        format!("echo {MARCA_DO_SELO}{selo} > {desfecho}"),
-        format!(
-            "if lsblk {FLAGS_DE_SONDAGEM} > {saida} 2>&1; \
-             then echo {marcador}=OK >> {desfecho}; \
-             else echo {marcador}=FALHOU >> {desfecho}; fi"
-        ),
-        format!("echo {MARCA_DO_FIM} >> {desfecho}"),
-        format!("sleep {ESPERA_ANTES_DE_DESLIGAR}"),
-        "poweroff".to_string(),
-    ];
-
-    passos.join("; ")
+    format!(
+        "if lsblk {FLAGS_DE_SONDAGEM} > {saida} 2>&1; \
+         then echo {marcador}=OK >> {desfecho}; \
+         else echo {marcador}=FALHOU >> {desfecho}; fi"
+    )
 }
 
 /// O porteiro de C-2, sobre a string ja montada.
@@ -1300,7 +1316,7 @@ mod testes {
 
     fn pedido(operacao: Operacao, nome: &str, disco: &str) -> Pedido {
         Pedido {
-            computador: None,
+            computador: placa_do_wpc(),
             operacao,
             nome: Some(Nome::novo(nome).expect("nome valido")),
             disco: Some(Disco::novo(disco).expect("disco valido")),
@@ -1319,7 +1335,7 @@ mod testes {
     /// A terceira, da E11. Sem disco: o `ocs-chkimg` opera sobre a imagem.
     fn verificacao() -> Receita {
         Receita::montar(&Pedido {
-            computador: None,
+            computador: placa_do_wpc(),
             operacao: Operacao::Verificacao,
             nome: Some(Nome::novo("2026-08-22_Apps").expect("nome valido")),
             disco: None,
@@ -1531,14 +1547,20 @@ mod testes {
     fn a_receita_grava_o_selo_na_primeira_linha_do_desfecho() {
         // §4.3: o Clonezilla devolve o selo na primeira linha do
         // `arca-fim.txt`. O `>` inicial e o que garante que ela e a primeira.
+        //
+        // Desde a WPC-675 o arquivo e citado pelo nome, depois do `cd` para a
+        // pasta do log: e o mesmo arquivo, e o `cd` vem antes.
         let receita = backup();
-        assert!(
-            receita.comando().contains(&format!(
-                "echo ARCA_SELO=a3f1c9e07b2d4856 > {PARTIMAG}/{ARCA_LOGS}/backup-2026-08-22_Apps/{ARCA_FIM}"
-            )),
-            "{}",
-            receita.comando()
-        );
+        let comando = receita.comando();
+        let cd = comando
+            .find(&format!(
+                "cd {PARTIMAG}/{ARCA_LOGS}/backup-2026-08-22_Apps;"
+            ))
+            .expect("a receita entra na pasta do log");
+        let selo = comando
+            .find(&format!("echo ARCA_SELO=a3f1c9e07b2d4856 > {ARCA_FIM};"))
+            .expect("a receita grava o selo com `>`");
+        assert!(cd < selo, "{comando}");
     }
 
     #[test]
@@ -1695,6 +1717,81 @@ mod testes {
     }
 
     // ───────────────────────── C-2, o porteiro ─────────────────────────
+
+    // ───────────── as duas travas de S-7, da WPC-675 ─────────────
+    //
+    // Codigo novo, sem execucao real ate o WPC-676. O que se cobra aqui e a
+    // forma; o que o bash faz com ela e o `recursos/ensaio-da-receita.sh`.
+
+    /// O miolo de cada receita, como era antes das travas: o `if` da operacao
+    /// inteiro, com os caminhos absolutos. Literal, e nao montado pelo codigo,
+    /// para que o teste discorde do codigo se o miolo mudar.
+    const MIOLO_DO_BACKUP: &str = "if ocs-sr -q2 -j2 -z9p -i 4096 -gm -sfsck -senc -batch -p true savedisk 2026-08-22_Apps nvme0n1; then echo ARCA_BACKUP=OK >> /home/partimag/ARCA-LOGS/backup-2026-08-22_Apps/arca-fim.txt; if ocs-chkimg -b -or /home/partimag 2026-08-22_Apps > /home/partimag/2026-08-22_Apps/arca-check.log 2>&1; then echo ARCA_VEREDITO=APROVADA >> /home/partimag/2026-08-22_Apps/arca-check.log; else echo ARCA_VEREDITO=REPROVADA >> /home/partimag/2026-08-22_Apps/arca-check.log; fi; else echo ARCA_BACKUP=FALHOU >> /home/partimag/ARCA-LOGS/backup-2026-08-22_Apps/arca-fim.txt; fi";
+    const MIOLO_DA_RESTAURACAO: &str = "if ocs-sr -e1 auto -e2 -batch -j2 -k0 -iefi -p true restoredisk 2026-08-22_Apps nvme0n1 > /home/partimag/ARCA-LOGS/restauracao-2026-08-22_Apps/arca-restore.log 2>&1; then echo ARCA_RESTORE=OK >> /home/partimag/ARCA-LOGS/restauracao-2026-08-22_Apps/arca-fim.txt; else echo ARCA_RESTORE=FALHOU >> /home/partimag/ARCA-LOGS/restauracao-2026-08-22_Apps/arca-fim.txt; fi";
+    const MIOLO_DA_VERIFICACAO: &str = "if ocs-chkimg -b -or /home/partimag 2026-08-22_Apps >> /home/partimag/2026-08-22_Apps/arca-check.log 2>&1; then echo ARCA_VEREDITO=APROVADA >> /home/partimag/2026-08-22_Apps/arca-check.log; echo ARCA_VERIFY=OK >> /home/partimag/ARCA-LOGS/verificacao-2026-08-22_Apps/arca-fim.txt; else echo ARCA_VEREDITO=REPROVADA >> /home/partimag/2026-08-22_Apps/arca-check.log; echo ARCA_VERIFY=FALHOU >> /home/partimag/ARCA-LOGS/verificacao-2026-08-22_Apps/arca-fim.txt; fi";
+    const MIOLO_DA_SONDAGEM: &str = "if lsblk -i -o KNAME,NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL > /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/blkdev.list 2>&1; then echo ARCA_PROBE=OK >> /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt; else echo ARCA_PROBE=FALHOU >> /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt; fi";
+
+    #[test]
+    fn as_quatro_receitas_sao_o_miolo_de_antes_dentro_das_duas_travas() {
+        // S-7, na letra do criterio: as travas so envolvem o miolo, e o miolo
+        // fica byte a byte como estava antes da WPC-675.
+        for (receita, pasta, miolo) in [
+            (backup(), "backup-2026-08-22_Apps", MIOLO_DO_BACKUP),
+            (
+                restauracao(),
+                "restauracao-2026-08-22_Apps",
+                MIOLO_DA_RESTAURACAO,
+            ),
+            (
+                verificacao(),
+                "verificacao-2026-08-22_Apps",
+                MIOLO_DA_VERIFICACAO,
+            ),
+            (
+                sondagem(),
+                "sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732",
+                MIOLO_DA_SONDAGEM,
+            ),
+        ] {
+            let esperado = format!(
+                "mkdir -p /home/partimag/ARCA-LOGS/{pasta}; cd /home/partimag/ARCA-LOGS/{pasta}; \
+                 if grep -qs a3f1c9e07b2d4856 arca-fim.txt; \
+                 then echo ARCA: este job ja rodou e nada foi feito agora. Rode arca resultado no Windows.; \
+                 else echo ARCA_SELO=a3f1c9e07b2d4856 > arca-fim.txt; \
+                 dmidecode -s system-uuid > arca-placa.txt 2>&1; \
+                 if grep -qi 4C4C4544-0042-3510-8052-B4C04F4D3732 arca-placa.txt; \
+                 then {miolo}; \
+                 else echo ARCA_COMPUTADOR=OUTRO >> arca-fim.txt; \
+                 echo ARCA: este job foi armado noutro computador e nada foi feito neste.; fi; \
+                 echo ARCA_FIM >> arca-fim.txt; fi; sleep 20; poweroff"
+            );
+            assert_eq!(receita.comando(), esperado, "{}", receita.operacao().nome());
+        }
+    }
+
+    #[test]
+    fn a_trava_do_computador_compara_com_a_placa_de_quem_armou() {
+        // A receita do NOTE procura a placa do NOTE, e nao a do WPC: e a placa
+        // do pedido, e nao uma fixa.
+        let do_note = Receita::montar(&Pedido {
+            computador: NumeroDaPlaca::novo(crate::duplos::PLACA_DO_NOTE).unwrap(),
+            ..pedido(Operacao::Backup, "2026-08-22_Apps", "nvme0n1")
+        })
+        .unwrap();
+        assert!(
+            do_note.comando().contains(&format!(
+                "if grep -qi {} arca-placa.txt;",
+                crate::duplos::PLACA_DO_NOTE
+            )),
+            "{}",
+            do_note.comando()
+        );
+        assert!(
+            !do_note.comando().contains(crate::duplos::PLACA_DO_WPC),
+            "{}",
+            do_note.comando()
+        );
+    }
 
     #[test]
     fn a_receita_montada_passa_pelo_proprio_validador() {
@@ -1906,7 +2003,7 @@ mod testes {
     /// computador, e grava na pasta dele.
     fn sondagem() -> Receita {
         Receita::montar(&Pedido {
-            computador: Some(placa_do_wpc()),
+            computador: placa_do_wpc(),
             operacao: Operacao::Sondagem,
             nome: None,
             disco: None,
@@ -2017,6 +2114,9 @@ mod testes {
         // forma e rodou em 23/08/2026, e os 51 bytes de
         // `recursos/capturas/arca-fim-verificacao-2026-08-22_Apps.txt` sairam
         // dos dois primeiros passos dela.
+        //
+        // As travas da WPC-675 entraram entre o selo e o `lsblk`, e o
+        // pressuposto e o mesmo: o primeiro passo escreve no repositorio.
         let comando = sondagem().comando().to_string();
         let passos: Vec<&str> = comando.split("; ").collect();
 
@@ -2024,8 +2124,9 @@ mod testes {
             passos[0].starts_with("mkdir -p /home/partimag/"),
             "{comando}"
         );
-        assert!(passos[1].starts_with("echo ARCA_SELO="), "{comando}");
-        assert!(passos[2].starts_with("if lsblk"), "{comando}");
+        let selo = comando.find("echo ARCA_SELO=").expect("o selo");
+        let lsblk = comando.find("if lsblk").expect("o lsblk");
+        assert!(selo < lsblk, "{comando}");
     }
 
     #[test]
@@ -2053,7 +2154,7 @@ mod testes {
         // O defeito que a WPC-663 fecha: com a pasta fixa, a sondagem do
         // segundo computador truncava a do primeiro (ADR-0030).
         let do_note = Receita::montar(&Pedido {
-            computador: Some(NumeroDaPlaca::novo(crate::duplos::PLACA_DO_NOTE).unwrap()),
+            computador: NumeroDaPlaca::novo(crate::duplos::PLACA_DO_NOTE).unwrap(),
             operacao: Operacao::Sondagem,
             nome: None,
             disco: None,
@@ -2066,39 +2167,6 @@ mod testes {
             !do_note.comando().contains(crate::duplos::PLACA_DO_WPC),
             "a sondagem do NOTE escreve na pasta do WPC: {}",
             do_note.comando()
-        );
-    }
-
-    #[test]
-    fn a_sondagem_sem_computador_e_recusada_e_o_backup_com_computador_tambem() {
-        // O terceiro eixo, nos dois sentidos, como o nome e o disco.
-        let sem = Receita::montar(&Pedido {
-            computador: None,
-            operacao: Operacao::Sondagem,
-            nome: None,
-            disco: None,
-            selo: Selo::novo("a3f1c9e07b2d4856").unwrap(),
-        })
-        .unwrap_err();
-        assert_eq!(
-            sem,
-            RecusaDaReceita::ComputadorIncoerente {
-                operacao: Operacao::Sondagem,
-                tem_computador: false
-            }
-        );
-
-        let com = Receita::montar(&Pedido {
-            computador: Some(placa_do_wpc()),
-            ..pedido(Operacao::Backup, "2026-08-22_Apps", "nvme0n1")
-        })
-        .unwrap_err();
-        assert_eq!(
-            com,
-            RecusaDaReceita::ComputadorIncoerente {
-                operacao: Operacao::Backup,
-                tem_computador: true
-            }
         );
     }
 
@@ -2119,7 +2187,7 @@ mod testes {
         // receita que nao o usa e um valor que ninguem confere. E o mesmo
         // argumento do `disco` da E11, no outro eixo.
         let erro = Receita::montar(&Pedido {
-            computador: Some(placa_do_wpc()),
+            computador: placa_do_wpc(),
             operacao: Operacao::Sondagem,
             nome: Some(Nome::novo("2026-08-22_Apps").unwrap()),
             disco: None,
@@ -2146,7 +2214,7 @@ mod testes {
             Operacao::Verificacao,
         ] {
             let erro = Receita::montar(&Pedido {
-                computador: None,
+                computador: placa_do_wpc(),
                 operacao,
                 nome: None,
                 disco: operacao
@@ -2187,7 +2255,7 @@ mod testes {
         // receita que nao o usa e um valor que ninguem confere, e o lugar de
         // recusar e a unica porta por onde uma receita nasce.
         let erro = Receita::montar(&Pedido {
-            computador: None,
+            computador: placa_do_wpc(),
             operacao: Operacao::Verificacao,
             nome: Some(Nome::novo("2026-08-22_Apps").unwrap()),
             disco: Some(Disco::novo("nvme0n1").unwrap()),
@@ -2208,7 +2276,7 @@ mod testes {
     fn backup_e_restauracao_sem_disco_sao_recusados() {
         for operacao in [Operacao::Backup, Operacao::Restauracao] {
             let erro = Receita::montar(&Pedido {
-                computador: None,
+                computador: placa_do_wpc(),
                 operacao,
                 nome: Some(Nome::novo("2026-08-22_Apps").unwrap()),
                 disco: None,
@@ -2278,17 +2346,29 @@ mod testes {
         // uma receita truncada faz o Clonezilla abrir o menu interativo — que
         // e indistinguivel de "o boot nao funcionou".
         //
-        // O nome mais longo que B-2 aceita tem de caber com folga, e a folga
-        // e o que este teste mede. Se um dia nao couber, ou a receita
-        // encurta, ou `crate::nome::LIMITE` baixa.
+        // O nome mais longo que B-2 aceita tem de caber, e este teste mede. A
+        // folga que havia acabou com as travas da WPC-675: com o limite de 40
+        // sobram poucas dezenas de caracteres, alem dos que a reserva do
+        // `menuentry` ja tem. Se um dia nao couber, ou a receita encurta, ou
+        // `crate::nome::LIMITE` baixa.
+        //
+        // As tres que nomeiam imagem, e nao so as duas que ja existiam na E3:
+        // as travas da WPC-675 cresceram as tres, e a sondagem, sem nome, e a
+        // mais curta delas (`a_sondagem_passa_pelo_porteiro_de_c2_e_cabe_na_linha`).
         let mais_longo = "n".repeat(crate::nome::LIMITE);
 
-        for operacao in [Operacao::Backup, Operacao::Restauracao] {
+        for operacao in [
+            Operacao::Backup,
+            Operacao::Restauracao,
+            Operacao::Verificacao,
+        ] {
             let receita = Receita::montar(&Pedido {
-                computador: None,
+                computador: placa_do_wpc(),
                 operacao,
                 nome: Some(Nome::novo(&mais_longo).expect("o nome mais longo que B-2 aceita")),
-                disco: Some(Disco::novo("nvme0n1").unwrap()),
+                disco: operacao
+                    .nomeia_disco()
+                    .then(|| Disco::novo("nvme0n1").unwrap()),
                 selo: Selo::de_ensaio(),
             })
             .unwrap_or_else(|recusa| {
@@ -2341,7 +2421,7 @@ mod testes {
         // este teste monta o `Nome` por dentro, para exercitar a barreira que
         // fica **depois** dela.
         let receita = Receita::montar(&Pedido {
-            computador: None,
+            computador: placa_do_wpc(),
             operacao: Operacao::Backup,
             nome: Some(Nome::sem_julgar_para_teste(&"n".repeat(400))),
             disco: Some(Disco::novo("nvme0n1").unwrap()),

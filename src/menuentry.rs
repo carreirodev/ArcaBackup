@@ -442,7 +442,7 @@ mod testes {
         // o selo, o `ARCA_FIM` e o `if/then/else`. O que se cobra aqui e que a
         // derivacao a aceite inteira e a ponha onde a `teste-02` a punha.
         let receita = Receita::montar(&Pedido {
-            computador: None,
+            computador: crate::duplos::placa_do_wpc(),
             operacao: Operacao::Backup,
             nome: Some(Nome::novo("2026-08-22_Apps").unwrap()),
             disco: Some(Disco::novo("nvme0n1").unwrap()),

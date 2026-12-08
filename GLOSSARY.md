@@ -66,6 +66,10 @@ _Evitar_: adotar, registrar, cadastrar, parear
 A string que o Clonezilla executa sozinho no boot desatendido, gravada no `grub.cfg` a cada operação. Um pipe dentro dela invalida a string inteira.
 _Evitar_: script, comando, configuração
 
+**Trava**:
+Uma das duas conferências que a receita faz antes de rodar a operação, do outro lado do reinício (S-7). A primeira não roda o job cujo selo já está no `arca-fim.txt`; a segunda não roda num computador que não seja o que armou. Recusando, a receita não lê nem grava disco nenhum: mostra uma linha na tela e desliga. A operação que as travas envolvem é o **miolo** da receita ([ADR-0031](docs/adr/0031-a-receita-se-recusa-a-rodar-de-novo-ou-noutro-computador.md)).
+_Evitar_: guarda, bloqueio, proteção
+
 **Job**:
 Uma operação armada e ainda não colhida. Existe entre o reinício e a leitura do desfecho.
 _Evitar_: tarefa, execução, operação pendente
@@ -133,7 +137,7 @@ _Evitar_: job órfão, estado sujo
 ### O que se colhe
 
 **Desfecho**:
-Se a operação terminou ou não: `ARCA_BACKUP=OK`, `ARCA_RESTORE=FALHOU`, `ARCA_PROBE=OK`. Escrito pelo Clonezilla em arquivo, nunca em tela.
+Se a operação terminou ou não: `ARCA_BACKUP=OK`, `ARCA_RESTORE=FALHOU`, `ARCA_PROBE=OK`. Escrito pelo Clonezilla em arquivo, nunca em tela. Desde a WPC-675 a operação também pode sair **recusada**: a trava do computador escreveu `ARCA_COMPUTADOR=OUTRO`, e ela nem começou.
 _Evitar_: resultado, status, saída
 
 **Veredito**:

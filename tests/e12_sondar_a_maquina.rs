@@ -64,7 +64,7 @@ const DA_IMAGEM: &str = concat!(
 
 fn receita_da_sondagem() -> Receita {
     Receita::montar(&Pedido {
-        computador: Some(placa_do_wpc()),
+        computador: placa_do_wpc(),
         operacao: Operacao::Sondagem,
         nome: None,
         disco: None,
@@ -91,10 +91,30 @@ fn sd1_a_receita_nao_chama_programa_nenhum_do_clonezilla() {
     }
 
     // E tudo o que ela escreve mora dentro do `ARCAVAULT`, que o Clonezilla
-    // monta em `/home/partimag`.
-    for escrita in comando.split("; ").filter(|passo| passo.contains('>')) {
+    // monta em `/home/partimag`. Desde a WPC-675 as travas de S-7 escrevem
+    // pelo nome do arquivo, depois de um `cd` para a pasta do log: o `cd` vem
+    // antes de qualquer escrita, e e para dentro do `ARCAVAULT`.
+    let passos: Vec<&str> = comando.split("; ").collect();
+    let cd = passos
+        .iter()
+        .position(|passo| passo.starts_with("cd "))
+        .expect("a receita entra na pasta do log");
+    assert!(
+        passos[cd].starts_with("cd /home/partimag/"),
+        "{}",
+        passos[cd]
+    );
+    for (posicao, escrita) in passos.iter().enumerate() {
+        let Some((_, alvo)) = escrita.split_once('>') else {
+            continue;
+        };
+        let alvo = alvo
+            .trim_start_matches('>')
+            .split_whitespace()
+            .next()
+            .unwrap_or_default();
         assert!(
-            escrita.contains("/home/partimag/"),
+            alvo.starts_with("/home/partimag/") || (!alvo.contains('/') && posicao > cd),
             "a sondagem escreve fora do ARCAVAULT: {escrita}"
         );
     }
@@ -539,7 +559,7 @@ fn a_sondagem_e_a_unica_das_quatro_que_nao_nomeia_imagem_nem_disco() {
             operacao.nome()
         );
         let montada = Receita::montar(&Pedido {
-            computador: operacao.nomeia_computador().then(placa_do_wpc),
+            computador: placa_do_wpc(),
             operacao,
             nome: nomeia_imagem.then(|| Nome::novo("2026-08-22_Apps").unwrap()),
             disco: nomeia_disco.then(|| Disco::novo("nvme0n1").unwrap()),

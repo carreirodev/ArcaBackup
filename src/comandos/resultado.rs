@@ -180,8 +180,12 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
     }
 
     let pasta_do_log = estado_do_job.pasta_do_log().map_err(Erro::EstadoRecusado)?;
-    let onde = estado::caminho_do_desfecho(&raiz_do_vault, &pasta_do_log);
-    let desfecho = ler_o_desfecho(contexto.arquivos, &onde, &estado_do_job);
+    let desfecho = ler_o_desfecho(
+        contexto.arquivos,
+        &raiz_do_vault,
+        &pasta_do_log,
+        &estado_do_job,
+    );
 
     // Desarmar acontece **depois** de lê o desfecho e antes de encerrar o
     // job. Depois de lê porque o `arca-fim.txt` mora no `ARCAVAULT` e nada no
@@ -297,10 +301,20 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
 /// — porque as duas leituras respondem perguntas diferentes: la e diagnostico,
 /// aqui e colheita. O que **e** compartilhado e o que decide:
 /// [`crate::desfecho::julgar`].
-pub(crate) fn ler_o_desfecho(arquivos: &dyn Arquivos, onde: &Path, estado: &Estado) -> Encontrado {
+///
+/// A recusa de S-7 sai daqui com os dois computadores nomeados (WPC-675): o
+/// julgamento so lê o `arca-fim.txt`, e o nome mora noutros dois arquivos.
+pub(crate) fn ler_o_desfecho(
+    arquivos: &dyn Arquivos,
+    raiz_do_vault: &Path,
+    pasta_do_log: &str,
+    estado: &Estado,
+) -> Encontrado {
+    let onde = estado::caminho_do_desfecho(raiz_do_vault, pasta_do_log);
+
     // `ler_texto_alheio` porque quem escreveu foi o `echo` de um bash do outro
     // lado do reinicio: um byte solto nao pode fazer o desfecho sumir.
-    match arquivos.ler_texto_alheio(onde) {
+    let desfecho = match arquivos.ler_texto_alheio(&onde) {
         Ok(texto) => Encontrado::Arquivo(crate::desfecho::julgar(
             &crate::desfecho::ler(&texto),
             &estado.selo,
@@ -309,7 +323,15 @@ pub(crate) fn ler_o_desfecho(arquivos: &dyn Arquivos, onde: &Path, estado: &Esta
         Err(erro) => Encontrado::NaoDeuParaLer {
             motivo: erro.to_string(),
         },
-    }
+    };
+
+    crate::computador::os_dois_da_recusa(
+        desfecho,
+        arquivos,
+        raiz_do_vault,
+        pasta_do_log,
+        &estado.computador,
+    )
 }
 
 /// Se este desfecho e um veredito sobre o job, ou so a impossibilidade de
@@ -467,6 +489,16 @@ pub fn montar(colheita: &Colheita) -> String {
     // desfecho OK com veredito REPROVADA aparece assim mesmo, e e por isso
     // que sao duas linhas e nao uma conclusao.
     saida.push_str(&format!("  Desfecho: {}\n", colheita.desfecho));
+
+    // S-7: a recusa diz logo abaixo que a receita nao rodou, antes das linhas
+    // sobre a imagem — e quem le a imagem de origem de uma restauracao
+    // recusada precisa saber que ela nao foi tocada (WPC-675).
+    if matches!(
+        colheita.desfecho,
+        Encontrado::Arquivo(Julgamento::OutroComputador(_))
+    ) {
+        saida.push_str(&format!("  {}\n", crate::desfecho::NADA_FOI_FEITO));
+    }
 
     // A segunda linha muda de **rotulo** conforme a operacao, e nao so de
     // valor. `Verificacao:` numa restauracao seria a mesma confusao de sujeito
@@ -731,6 +763,17 @@ fn conselho(colheita: &Colheita) -> String {
             "  nele (C-11). Ele continua onde estava — o ARCA nao apaga nada (B-10).\n"
         )
         .to_string(),
+
+        // S-7: o job ficou gasto, e o que resta e armar de novo no computador
+        // que o armou. Nao ha pasta a olhar: nada foi gravado (WPC-675).
+        Encontrado::Arquivo(Julgamento::OutroComputador(os_dois)) => format!(
+            "\n  O JOB FICOU GASTO: a receita so roda no computador que a armou (S-7).\n\
+             \x20 Para fazer esta operacao no {}, arme de novo, nele.\n",
+            os_dois
+                .quem_armou
+                .as_deref()
+                .unwrap_or("computador que a armou")
+        ),
     }
 }
 
@@ -1128,6 +1171,145 @@ mod testes {
         assert!(saida.contains("Desfecho: concluida"), "{saida}");
         assert!(saida.contains("Verificacao: REPROVADA"), "{saida}");
         assert!(saida.contains("FALHA PARCIAL E FALHA TOTAL"), "{saida}");
+    }
+
+    // ──────────── a recusa por outro computador, da WPC-675 ────────────
+
+    /// O dispositivo do caso 1 do WPC-675 depois de o `CARR` dar boot por
+    /// ele: os dois computadores apresentados, e o que a trava 2 deixou na
+    /// pasta do log de uma restauracao armada no `WPC`.
+    fn recusada_no_note() -> crate::duplos::ArquivosEmMemoria {
+        use crate::duplos::{NOME_DO_WPC_NO_DISPOSITIVO, PLACA_DO_NOTE};
+        crate::duplos::ArquivosEmMemoria::novo()
+            .com(NOME_DO_WPC_NO_DISPOSITIVO, "WPC\n")
+            .com(
+                format!(r"E:\ARCA-LOGS\sondagem-{PLACA_DO_NOTE}\computador.txt"),
+                "CARR\n",
+            )
+            .com(
+                r"E:\ARCA-LOGS\restauracao-2026-08-22_Apps\arca-fim.txt",
+                &format!("ARCA_SELO={DO_JOB}\nARCA_COMPUTADOR=OUTRO\nARCA_FIM\n"),
+            )
+            // O `dmidecode` escreve em minuscula (`crate::computador`).
+            .com(
+                r"E:\ARCA-LOGS\restauracao-2026-08-22_Apps\arca-placa.txt",
+                &format!("{}\n", PLACA_DO_NOTE.to_ascii_lowercase()),
+            )
+    }
+
+    fn restauracao_do_wpc() -> Estado {
+        Estado {
+            comando: Operacao::Restauracao,
+            ..estado(Situacao::Armado)
+        }
+    }
+
+    #[test]
+    fn a_recusa_sai_lida_com_os_dois_computadores_nomeados() {
+        let desfecho = ler_o_desfecho(
+            &recusada_no_note(),
+            Path::new(r"E:\"),
+            "restauracao-2026-08-22_Apps",
+            &restauracao_do_wpc(),
+        );
+        assert_eq!(
+            desfecho.to_string(),
+            "recusada · o dispositivo deu boot em CARR, e este job foi armado em WPC"
+        );
+        // E e veredito sobre o job: ele se encerra, e fica gasto.
+        assert!(encerra_o_job(&desfecho));
+        assert!(julgar_o_conjunto(&desfecho, None, Operacao::Restauracao).is_some());
+    }
+
+    #[test]
+    fn o_computador_que_o_dispositivo_nao_conhece_sai_pelo_numero() {
+        // So o WPC apresentado: o CARR nunca rodou `arca sondar` neste
+        // dispositivo, e a tela diz o numero dele em vez de inventar um nome.
+        let arquivos = recusada_no_note();
+        let sem_o_note = crate::duplos::ArquivosEmMemoria::novo()
+            .com(crate::duplos::NOME_DO_WPC_NO_DISPOSITIVO, "WPC\n")
+            .com(
+                r"E:\ARCA-LOGS\restauracao-2026-08-22_Apps\arca-fim.txt",
+                &arquivos
+                    .conteudo_de(r"E:\ARCA-LOGS\restauracao-2026-08-22_Apps\arca-fim.txt")
+                    .unwrap(),
+            )
+            .com(
+                r"E:\ARCA-LOGS\restauracao-2026-08-22_Apps\arca-placa.txt",
+                &arquivos
+                    .conteudo_de(r"E:\ARCA-LOGS\restauracao-2026-08-22_Apps\arca-placa.txt")
+                    .unwrap(),
+            );
+
+        let desfecho = ler_o_desfecho(
+            &sem_o_note,
+            Path::new(r"E:\"),
+            "restauracao-2026-08-22_Apps",
+            &restauracao_do_wpc(),
+        );
+        assert_eq!(
+            desfecho.to_string(),
+            format!(
+                "recusada · o dispositivo deu boot em {}, e este job foi armado em WPC",
+                crate::duplos::PLACA_DO_NOTE
+            )
+        );
+    }
+
+    #[test]
+    fn o_arca_placa_que_nao_se_deixa_lê_nao_vira_arquivo_que_nao_diz() {
+        // ADR-0005, aqui: "nao consegui olhar" nunca vira "nao ha nada la". A
+        // revisao da WPC-675 pegou a primeira versao dizendo que o arquivo
+        // "nao diz em que computador" foi o boot quando ele so nao se deixou
+        // lê — e o motivo sumia.
+        let arquivos = crate::duplos::ArquivosQueRecusam::com(
+            r"E:\ARCA-LOGS\restauracao-2026-08-22_Apps\arca-placa.txt",
+            std::io::ErrorKind::PermissionDenied,
+            "acesso negado",
+        )
+        .com_arquivo(crate::duplos::NOME_DO_WPC_NO_DISPOSITIVO, "WPC\n")
+        .com_arquivo(
+            r"E:\ARCA-LOGS\restauracao-2026-08-22_Apps\arca-fim.txt",
+            &format!("ARCA_SELO={DO_JOB}\nARCA_COMPUTADOR=OUTRO\nARCA_FIM\n"),
+        );
+
+        let desfecho = ler_o_desfecho(
+            &arquivos,
+            Path::new(r"E:\"),
+            "restauracao-2026-08-22_Apps",
+            &restauracao_do_wpc(),
+        );
+        let texto = desfecho.to_string();
+        assert!(texto.starts_with("recusada · "), "{texto}");
+        assert!(texto.contains("acesso negado"), "{texto}");
+        assert!(texto.contains("armado em WPC"), "{texto}");
+        assert!(!texto.contains("nao diz"), "{texto}");
+    }
+
+    #[test]
+    fn a_tela_da_recusa_diz_que_nada_foi_feito_e_manda_armar_de_novo() {
+        // O texto do WPC-675, caso 1: a linha do desfecho e, logo abaixo, a
+        // de que a receita nao rodou.
+        let desfecho = ler_o_desfecho(
+            &recusada_no_note(),
+            Path::new(r"E:\"),
+            "restauracao-2026-08-22_Apps",
+            &restauracao_do_wpc(),
+        );
+        let saida = colher_restauracao(desfecho, Some(Veredito::Aprovada));
+
+        assert!(
+            saida.contains(
+                "  Desfecho: recusada · o dispositivo deu boot em CARR, e este job foi armado em WPC\n  A receita nao rodou: nada foi lido nem gravado em disco nenhum.\n"
+            ),
+            "{saida}"
+        );
+        assert!(
+            saida.contains("Para fazer esta operacao no WPC, arme de novo, nele."),
+            "{saida}"
+        );
+        // A recusa nao e restauracao concluida: o conselho do exito nao sai.
+        assert!(!saida.contains("A RESTAURACAO TERMINOU"), "{saida}");
     }
 
     /// A mesma colheita, com o job sendo uma **restauracao**.

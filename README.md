@@ -906,7 +906,7 @@ O nome vira uma pasta no `ARCAVAULT` **e** uma palavra dentro de uma string de s
 | Terminar com `.` | `backup.` | O Windows corta o ponto final em silêncio, e a pasta criada não teria o nome pedido |
 | Nome reservado do Windows | `CON`, `COM0`–`COM9`, `LPT0`–`LPT9`, `NUL`, `PRN`, `AUX` | O Clonezilla criaria a pasta do lado Linux, e do lado Windows nada dentro dela abriria |
 | Pasta de serviço | `ARCA-LOGS`, `ARCA-DOCS` | A imagem seria gravada dentro dela e sumiria da listagem |
-| Tamanho | mais de **48** caracteres | — |
+| Tamanho | mais de **40** caracteres | A receita repete o nome nove vezes, e a linha inteira tem de caber no que o kernel aceita (§9). Era 48 até 08/12/2026, quando as travas de S-7 aumentaram a receita |
 
 O nome é julgado **antes de tocar no dispositivo**: um nome recusado não precisa de SSD conectado para ser recusado.
 
@@ -1073,6 +1073,7 @@ São independentes: **um backup pode terminar e a imagem ser reprovada.** Mostra
 | Selo bate, `ARCA_FIM` presente, desfecho `OK` | Operação concluída | Mostra o veredito da imagem |
 | Selo bate, desfecho `FALHOU` | O Clonezilla falhou e disse | Reporta falha e aponta o log |
 | Selo bate, sem `ARCA_FIM` | Truncado — desligamento no meio | Falha; a pasta é resíduo |
+| Selo bate, `ARCA_FIM` presente, `ARCA_COMPUTADOR=OUTRO` | **Recusada** (S-7) — o dispositivo deu boot noutro computador, e nada foi lido nem gravado | Falha, nomeando os dois computadores: `recusada · o dispositivo deu boot em CARR, e este job foi armado em WPC`. O job fica gasto; para rodar, arma-se de novo no computador que armou |
 | Selo não bate | **Job fantasma** | Ignora o arquivo e avisa |
 | Sem linha de selo, selo repetido, ou sem marcador de desfecho | Não é desfecho de job nenhum do ARCA | Recusa nomeando qual dos três. **Nunca diz "o selo não bate": não há selo a bater** |
 | Sem `arca-fim.txt`, com job pendente | O firmware ignorou o boot único e voltou ao Windows, **ou** o boot não aconteceu, **ou** o Clonezilla abriu menu | Falha, **nomeando as três causas** e o boot à mão pelo menu do firmware (WPC-661) |
@@ -1785,14 +1786,51 @@ ocs_live_run="bash -c '<A RECEITA>'" ocs_live_batch="yes"
 
 Cinco parâmetros. Note o `dev:///LABEL=ARCAVAULT` — **o destino é sempre por rótulo**, nunca por letra, `sda` ou número de série.
 
-### Receita de backup
+### As duas travas, em volta das quatro (S-7)
+
+Toda receita tem a mesma forma: um **miolo**, que é a operação (o `ocs-sr`, o `ocs-chkimg` ou o `lsblk`), dentro de duas travas que decidem se ele roda.
 
 ```bash
-mkdir -p /home/partimag/ARCA-LOGS/backup-<nome>
-echo ARCA_SELO=<selo> > /home/partimag/ARCA-LOGS/backup-<nome>/arca-fim.txt
+mkdir -p /home/partimag/ARCA-LOGS/<pasta do job>
+cd /home/partimag/ARCA-LOGS/<pasta do job>
+if grep -qs <selo> arca-fim.txt
+then echo ARCA: este job ja rodou e nada foi feito agora. Rode arca resultado no Windows.
+else
+   echo ARCA_SELO=<selo> > arca-fim.txt
+   dmidecode -s system-uuid > arca-placa.txt 2>&1
+   if grep -qi <número da placa de quem armou> arca-placa.txt
+   then <O MIOLO>
+   else
+      echo ARCA_COMPUTADOR=OUTRO >> arca-fim.txt
+      echo ARCA: este job foi armado noutro computador e nada foi feito neste.
+   fi
+   echo ARCA_FIM >> arca-fim.txt
+fi
+sleep 20
+poweroff
+```
+
+*(quebrada em linhas para leitura — na realidade é uma linha só, com `;`)*
+
+| Passo | Por quê |
+|---|---|
+| `mkdir -p` primeiro | Sem ele o primeiro `>` falha e o desfecho inteiro se perde |
+| O `cd` para a pasta do job | As travas citam `arca-fim.txt` e `arca-placa.txt` pelo nome. Com o caminho inteiro, a receita de backup não cabia na linha do kernel |
+| **Trava 1:** o selo já está no `arca-fim.txt` | O job já rodou, e o dispositivo continua armado porque ninguém colheu. A receita não roda de novo: nem depois de um backup, nem depois de um corte de energia no meio |
+| O selo com `>` | Garante que ele seja a **primeira** linha do `arca-fim.txt` |
+| O `dmidecode` | O número da placa-mãe do computador em que o dispositivo deu boot. É o mesmo número que o Windows responde, e fica gravado em `arca-placa.txt` para o `arca resultado` dizer onde foi o boot |
+| **Trava 2:** a placa não é a de quem armou | O dispositivo foi levado a outro computador. Uma restauração gravaria a imagem por cima do disco errado. Um `dmidecode` que falha também cai aqui: na dúvida, nada roda |
+| `ARCA_FIM` no fim | É o que separa um desfecho completo de um truncado por desligamento no meio |
+| `sleep 20` | Dá tempo de o `echo` chegar ao disco antes de o `poweroff` cortar, e de quem está na frente da tela ler a linha da trava |
+
+O miolo de cada receita é o que vem abaixo, e ele não mudou com as travas: usa os caminhos inteiros, como antes. As travas e o `cd` são código novo, ainda sem execução em hardware (WPC-676). Veja o [ADR-0031](docs/adr/0031-a-receita-se-recusa-a-rodar-de-novo-ou-noutro-computador.md).
+
+### Miolo do backup
+
+```bash
 if ocs-sr -q2 -j2 -z9p -i 4096 -gm -sfsck -senc -batch -p true savedisk <nome> <disco>
 then
-   echo ARCA_BACKUP=OK >> .../arca-fim.txt
+   echo ARCA_BACKUP=OK >> /home/partimag/ARCA-LOGS/backup-<nome>/arca-fim.txt
    if ocs-chkimg -b -or /home/partimag <nome> > /home/partimag/<nome>/arca-check.log 2>&1
    then echo ARCA_VEREDITO=APROVADA >> .../arca-check.log
    else echo ARCA_VEREDITO=REPROVADA >> .../arca-check.log
@@ -1800,70 +1838,44 @@ then
 else
    echo ARCA_BACKUP=FALHOU >> .../arca-fim.txt
 fi
-echo ARCA_FIM >> .../arca-fim.txt
-sleep 20
-poweroff
 ```
-
-*(quebrada em linhas para leitura — na realidade é uma linha só, com `;`)*
-
-Cada passo tem uma razão:
 
 | Passo | Por quê |
 |---|---|
-| `mkdir -p` primeiro | Sem ele o primeiro `>` falha e o desfecho inteiro se perde |
-| O selo com `>` | Garante que ele seja a **primeira** linha do `arca-fim.txt` |
 | O `savedisk` dentro de um `if` | `;` não olha código de saída |
 | O `ocs-chkimg` **dentro do ramo de êxito** | Com o backup falhando, a pasta da imagem pode nem existir |
-| `ARCA_FIM` no fim | É o que separa um desfecho completo de um truncado por desligamento no meio |
-| `sleep 20` | Dá tempo de o `echo` chegar ao disco antes de o `poweroff` cortar |
 
 **As flags nunca mudam de ordem**: `-q2 -j2 -z9p -i 4096 -gm -sfsck -senc -batch -p true` é a sequência exata que rodou nos backups validados. `-batch` é o que suprime as perguntas; `-p true` é o que impede o `ocs-sr` de reiniciar antes de o `ocs-chkimg` rodar. **Nunca `-scs`** — ele pula a conferência nativa, o oposto do que se quer.
 
-### Receita de restauração
+### Miolo da restauração
 
 ```bash
-mkdir -p /home/partimag/ARCA-LOGS/restauracao-<nome>
-echo ARCA_SELO=<selo> > .../arca-fim.txt
-if ocs-sr -e1 auto -e2 -batch -j2 -k0 -iefi -p true restoredisk <nome> <disco> > .../arca-restore.log 2>&1
+if ocs-sr -e1 auto -e2 -batch -j2 -k0 -iefi -p true restoredisk <nome> <disco> > /home/partimag/ARCA-LOGS/restauracao-<nome>/arca-restore.log 2>&1
 then echo ARCA_RESTORE=OK >> .../arca-fim.txt
 else echo ARCA_RESTORE=FALHOU >> .../arca-fim.txt
 fi
-echo ARCA_FIM >> .../arca-fim.txt
-sleep 20
-poweroff
 ```
 
 Sem verificação: aqui não há imagem nova para conferir. O log do Clonezilla vai para dentro do `ARCA-LOGS`, no `ARCAVAULT` — **que a restauração não toca**. A imagem substitui o disco interno, e o desfecho sobrevive num disco que não estava no caminho.
 
-### Receita de verificação (`verify --completo`)
+### Miolo da verificação (`verify --completo`)
 
 ```bash
-mkdir -p /home/partimag/ARCA-LOGS/verificacao-<nome>
-echo ARCA_SELO=<selo> > .../arca-fim.txt
 if ocs-chkimg -b -or /home/partimag <nome> >> /home/partimag/<nome>/arca-check.log 2>&1
 then echo ARCA_VEREDITO=APROVADA >> .../arca-check.log; echo ARCA_VERIFY=OK   >> .../arca-fim.txt
 else echo ARCA_VEREDITO=REPROVADA >> .../arca-check.log; echo ARCA_VERIFY=FALHOU >> .../arca-fim.txt
 fi
-echo ARCA_FIM >> .../arca-fim.txt
-sleep 20
-poweroff
 ```
 
 Note o `>>` no `arca-check.log`, onde o backup usa `>`: lá a imagem acabou de nascer e o log não existe; aqui ele existe, e o `>` **trunca ao abrir** — um desligamento nessa janela deixaria uma imagem boa com o log em zero byte.
 
-### Receita de sondagem
+### Miolo da sondagem
 
 ```bash
-mkdir -p /home/partimag/ARCA-LOGS/sondagem-<NÚMERO DA PLACA>
-echo ARCA_SELO=<selo> > .../arca-fim.txt
-if lsblk -i -o KNAME,NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL > .../blkdev.list 2>&1
+if lsblk -i -o KNAME,NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL > /home/partimag/ARCA-LOGS/sondagem-<NÚMERO DA PLACA>/blkdev.list 2>&1
 then echo ARCA_PROBE=OK >> .../arca-fim.txt
 else echo ARCA_PROBE=FALHOU >> .../arca-fim.txt
 fi
-echo ARCA_FIM >> .../arca-fim.txt
-sleep 20
-poweroff
 ```
 
 A única das quatro que **não chama programa nenhum do Clonezilla**, e a única cuja pasta leva o número da placa-mãe do computador, e não o nome de uma imagem. O `2>&1` aponta para o próprio `blkdev.list`: falhando o `lsblk`, o arquivo fica com a mensagem dele em vez de vazio, e a próxima sessão lê **qual** flag foi recusada em vez de deduzir.
@@ -1945,6 +1957,7 @@ O `estado.json` é um JSON escrito e lido à mão, sem dependência nova:
 | `ARCA-LOGS\sondagem-<placa>\computador.txt` | ARCA (`sondar`) | O nome do computador naquele dispositivo |
 | `ARCA-LOGS\sondagem-<placa>\arca-fim.txt` | a receita | idem — uma pasta **por computador**, substituída a cada sondagem dele |
 | `ARCA-LOGS\sondagem-<placa>\blkdev.list` | o `lsblk`, pela receita | A outra fonte do **oráculo**, só para este computador |
+| `ARCA-LOGS\<pasta do job>\arca-placa.txt` | o `dmidecode`, pela receita | O número da placa-mãe do computador em que a receita deu boot (S-7). É dele que o `arca resultado` tira o nome do computador quando a receita se recusa |
 | `clonezilla-live-*.zip` | ARCA (`prepare`) | Cópia do pacote, para o dispositivo se reconstruir sozinho |
 
 **Cada operação escreve numa pasta de log própria**, e o motivo é concreto: toda receita começa truncando o próprio `arca-fim.txt`, e duas operações que dividissem a pasta apagariam o desfecho uma da outra.
@@ -2306,6 +2319,7 @@ Cada uma custou uma execução real para existir. Elas têm identificadores no c
 | **S-4** | Veredito e desfecho sempre gravados **em arquivo**, nunca só em tela |
 | **S-5** | **Falha parcial é falha total** |
 | **S-6** | **Nunca comparar uma data escrita pelo Windows com outra escrita pelo Linux.** O que liga um job ao desfecho é o selo |
+| **S-7** | **A receita só roda uma vez, e só no computador que a armou.** Ela não roda se o selo do job já está no `arca-fim.txt`, nem se a placa-mãe em que deu boot não é a de quem armou. Recusando, não lê nem grava disco nenhum (§9) |
 
 ### Preparação
 

@@ -1290,7 +1290,7 @@ pub fn executar(contexto: &Contexto, nome_pedido: Option<&str>) -> Resultado<()>
     );
 
     if contexto.dry_run {
-        print!("{}", ensaio_da_receita(contexto, &nome, &destino)?);
+        print!("{}", ensaio_da_receita(contexto, &nome, &destino, &placa)?);
         return Ok(());
     }
 
@@ -1509,13 +1509,18 @@ fn escolher_pelo_indice<'a>(oferta: &Oferta<'a>, digitado: &str) -> Option<&'a P
 }
 
 /// A receita inteira, so no `--dry-run`.
-fn ensaio_da_receita(contexto: &Contexto, nome: &Nome, destino: &Destino) -> Resultado<String> {
+fn ensaio_da_receita(
+    contexto: &Contexto,
+    nome: &Nome,
+    destino: &Destino,
+    placa: &crate::computador::NumeroDaPlaca,
+) -> Resultado<String> {
     // O selo de verdade nasce ao armar. Este e de ensaio, e a saida o diz.
     let receita = Receita::montar(&Pedido {
         operacao: Operacao::Restauracao,
         nome: Some(nome.clone()),
         disco: Some(destino.disco.clone()),
-        computador: None,
+        computador: placa.clone(),
         selo: Selo::de_ensaio(),
     })
     .map_err(Erro::ReceitaRecusada)?;

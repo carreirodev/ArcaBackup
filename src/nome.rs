@@ -22,19 +22,28 @@ use std::fmt;
 /// Ate onde um nome de imagem pode ir.
 ///
 /// Quem manda aqui nao e o NTFS, cujo limite por componente e 255. E a
-/// **linha de comando do kernel**: o nome aparece dez vezes na receita de
-/// backup, e cada caractere a mais custa dez na linha do `grub.cfg`. Medido:
+/// **linha de comando do kernel**: o nome aparecia dez vezes na receita de
+/// backup, e cada caractere a mais custava dez na linha do `grub.cfg`. Medido:
 /// um nome de 13 caracteres gera 921; um de 64 gera 1431, contra os 1536 que
 /// `crate::receita::TETO_DOS_PARAMETROS` orca — 105 de folga, para uma falha
 /// que acontece em silencio e so aparece com a maquina parada num menu.
 ///
-/// Com 48, a receita mais longa fica em 1271 e sobram 265 do orcamento, mais
-/// os 143 que a reserva do `menuentry` ja tem de sobra. Os nomes de verdade
-/// nem chegam perto: `2026-08-21_WindowsCompleto` tem 26.
+/// Com 48, a receita mais longa ficava em 1271 e sobravam 265 do orcamento,
+/// mais os 143 que a reserva do `menuentry` ja tem de sobra. Os nomes de
+/// verdade nem chegam perto: `2026-08-21_WindowsCompleto` tem 26.
+///
+/// # Baixou para 40 em 08/12/2026, com as travas de S-7
+///
+/// As duas travas da WPC-675 levaram os cinco parametros do backup com o nome
+/// de 48 a 1582 caracteres, mesmo citando o `arca-fim.txt` pelo nome depois
+/// de um `cd`. Perguntado, o usuario escolheu baixar o limite do nome em vez
+/// de encurtar as frases que a receita mostra na tela do Clonezilla. Com 40,
+/// os cinco parametros ficam em 1510, e o teste do nome mais longo em
+/// `crate::receita` diz quanto sobra.
 ///
 /// Baixar isto e barato; descobrir que a linha estourou, nao. O teto de
 /// verdade continua sendo cobrado em `crate::receita`, sobre a linha pronta.
-pub const LIMITE: usize = 48;
+pub const LIMITE: usize = 40;
 
 /// Nomes que o Windows reserva para dispositivos, em qualquer caixa e com
 /// qualquer extensao.

@@ -85,7 +85,7 @@ fn gerenciador() -> Option<firmware::Leitura> {
 /// A receita de backup como o ARCA a monta hoje, com um selo de exemplo.
 fn receita() -> Receita {
     Receita::montar(&Pedido {
-        computador: None,
+        computador: arca::duplos::placa_do_wpc(),
         operacao: Operacao::Backup,
         nome: Some(Nome::novo("2026-08-22_Apps").expect("nome valido")),
         disco: Some(Disco::novo("nvme0n1").expect("disco valido")),

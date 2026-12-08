@@ -1559,7 +1559,7 @@ Todos exigem privilégio administrativo.
 | ID | Requisito |
 |---|---|
 | B-1 | Localizar o dispositivo pela partição `ARCAVAULT` |
-| B-2 | Recusar nome com espaço, acento ou caractere inválido para nome de pasta. **Por lista de permissão** (`A-Z a-z 0-9 . _ -`), e não de recusa: uma lista de recusa só está certa enquanto ninguém esquecer um caractere. Recusar também: nome reservado do Windows (`CON`, `COM0`–`COM9`, `LPT0`–`LPT9`, …), as pastas de serviço do dispositivo (`ARCA-LOGS`, `ARCA-DOCS`), nome começando com `-` (o `ocs-sr` o leria como opção) ou com `.`, e nome acima de 48 caracteres (§10.2.3) |
+| B-2 | Recusar nome com espaço, acento ou caractere inválido para nome de pasta. **Por lista de permissão** (`A-Z a-z 0-9 . _ -`), e não de recusa: uma lista de recusa só está certa enquanto ninguém esquecer um caractere. Recusar também: nome reservado do Windows (`CON`, `COM0`–`COM9`, `LPT0`–`LPT9`, …), as pastas de serviço do dispositivo (`ARCA-LOGS`, `ARCA-DOCS`), nome começando com `-` (o `ocs-sr` o leria como opção) ou com `.`, e nome acima de 40 caracteres (§10.2.3; era 48 até 08/12/2026, quando as travas de S-7 aumentaram a receita) |
 | B-3 | **Recusar nome cuja pasta já exista** — mesmo sem `MD5SUMS`. Pasta sem `MD5SUMS` é resíduo de backup interrompido; o usuário apaga à mão |
 | B-4 | Espaço mínimo: o maior entre `maior imagem do dispositivo × 1,3` e `em uso × 0,45`. Entre 1× e 1,5× disso: avisar e pedir confirmação digitada. **`em uso` é do disco, e não dos volumes com letra**: o disco desta máquina tem quatro partições e só o `C:` tem letra — as outras três somam ~1,3 GB que a soma por volume ignora, e o `Win32_DiskPartition` nem enxerga a MSR. Contado como `tamanho do disco menos o livre nos volumes com letra`, o que superestima, e superestimar é o lado seguro de "cabe uma imagem?" |
 | B-5 | Verificar Inicialização Rápida; oferecer `powercfg /h off`. **A leitura é do registro** (`HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Power` → `HiberbootEnabled`, um `REG_DWORD`), e nunca do `powercfg /a`: ele responde traduzido, e parsear frase traduzida é o erro que a E2 nomeou. Valor ausente é **"não se sabe"**, nunca "desativada". **Oferecer é dizer o comando e o que ele custa** — o ARCA não o roda, e a oferta diz que `powercfg /h off` desliga a hibernação **inteira**, não só a Inicialização Rápida |
@@ -1593,6 +1593,7 @@ Todos exigem privilégio administrativo.
 | S-4 | Veredito e desfecho sempre gravados em arquivo, nunca só em tela — o `arca-check.log` e o `arca-fim.txt`, ambos escritos pela receita. **Rodou em 22/08/2026**, e os dois originais estão em `recursos/capturas/`: o `arca-fim.txt` com selo, desfecho e `ARCA_FIM`, e o `arca-check.log` terminando em `ARCA_VEREDITO=APROVADA` |
 | S-5 | Falha parcial é tratada como falha total. *(Etapa E8: o desfecho e o veredito saem em **duas linhas** da §5.4, e nenhuma esconde a outra. Um `ARCA_BACKUP=OK` com imagem reprovada, sem veredito, resíduo, ou sem pasta nenhuma — os quatro são falha, e o comando sai com código diferente de zero depois de imprimir a tela inteira.)* |
 | S-6 | **Nunca comparar uma data escrita pelo Windows com outra escrita pelo Linux.** O que liga um job ao seu desfecho é o selo (C-11), nunca o tempo |
+| S-7 | **A receita só roda uma vez, e só no computador que a armou** (WPC-675). Antes do miolo, ela procura o próprio selo no `arca-fim.txt` e não roda se ele já está lá (trava 1); depois, lê o número da placa-mãe com o `dmidecode`, grava em `arca-placa.txt` e não roda se ele não é o do computador que armou (trava 2), escrevendo `ARCA_COMPUTADOR=OUTRO`. Recusando, não lê nem grava disco nenhum: mostra uma linha na tela e desliga. O desfecho recusado é colhido como os outros, e o job fica gasto. Ver o ADR-0031 |
 
 ### 9.5 — Consulta e verificação
 
@@ -1933,6 +1934,8 @@ O nome da imagem aparece dez vezes na receita de backup, e cada caractere a mais
 | Receita de backup com o nome mais longo que B-2 aceita (48) | 1271 |
 
 A recusa acontece nos dois pontos: B-2 limita o nome a 48 caracteres, e a montagem da receita confere os cinco parâmetros que gera contra os 1536 — porque o limite do nome é uma estimativa e o tamanho da linha é o fato.
+
+**Em 08/12/2026 as travas de S-7 mudaram esta conta** (WPC-675, ADR-0031). Na forma proposta, com o caminho inteiro do `arca-fim.txt` em cada trava, a receita de backup com o nome de 48 passava de 1271 para 1993 caracteres. A receita passou a entrar na pasta do log com `cd` e a citar os arquivos das travas pelo nome, o que a trouxe para 1582, ainda acima do orçamento. O usuário escolheu baixar o limite de B-2 para **40** em vez de encurtar as frases que a receita mostra na tela; com 40, os cinco parâmetros do backup ocupam 1510. O nome aparece nove vezes na receita de hoje, e não mais dez.
 
 #### O orçamento medido contra a linha que rodou
 

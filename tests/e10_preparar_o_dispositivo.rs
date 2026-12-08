@@ -239,7 +239,7 @@ fn o_bloco_do_arca_deriva_do_live_toram_do_pacote() {
     // string inventada: o que se quer provar é que o caminho inteiro funciona
     // sobre o `grub.cfg` do pacote.
     let receita = Receita::montar(&Pedido {
-        computador: None,
+        computador: arca::duplos::placa_do_wpc(),
         operacao: Operacao::Backup,
         nome: Some(Nome::novo("2026-08-23_Novo").expect("nome valido por B-2")),
         disco: Some(Disco::novo("nvme0n1").expect("nome de disco valido")),
@@ -344,7 +344,7 @@ fn o_bloco_do_arca_deriva_do_live_toram_do_pacote_da_3_3_5_3() {
     // promete, agora sobre um `grub.cfg` que ela nunca tinha visto.
     let inerte = grub::desarmar(DO_PACOTE_3_3_5_3).expect("desarma").texto;
     let receita = Receita::montar(&Pedido {
-        computador: None,
+        computador: arca::duplos::placa_do_wpc(),
         operacao: Operacao::Backup,
         nome: Some(Nome::novo("2026-12-06_Novo").expect("nome valido por B-2")),
         disco: Some(Disco::novo("nvme0n1").expect("nome de disco valido")),

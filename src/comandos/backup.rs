@@ -198,7 +198,7 @@ pub fn executar(contexto: &Contexto, nome_bruto: &str) -> Resultado<()> {
     if contexto.dry_run {
         print!(
             "{}",
-            ensaio_das_receitas(contexto, &dispositivo, &nome, &disco)?
+            ensaio_das_receitas(contexto, &dispositivo, &nome, &disco, &placa)?
         );
         return Ok(());
     }
@@ -470,6 +470,7 @@ fn ensaio_das_receitas(
     dispositivo: &Dispositivo,
     nome: &Nome,
     disco: &DiscoDeOrigem,
+    placa: &NumeroDaPlaca,
 ) -> Resultado<String> {
     // Sem nome de disco descoberto, o ensaio imprime a receita com um disco de
     // **exemplo** e diz isso. Recusar seria pior: quem quer conferir a forma da
@@ -491,7 +492,7 @@ fn ensaio_das_receitas(
         operacao: Operacao::Backup,
         nome: Some(nome.clone()),
         disco: Some(o_disco.clone()),
-        computador: None,
+        computador: placa.clone(),
         selo: selo.clone(),
     })
     .map_err(Erro::ReceitaRecusada)?;
@@ -601,7 +602,7 @@ mod testes {
 
     fn receita(operacao: Operacao) -> Receita {
         Receita::montar(&Pedido {
-            computador: None,
+            computador: crate::duplos::placa_do_wpc(),
             operacao,
             nome: Some(Nome::novo("2026-08-22_Apps").unwrap()),
             disco: Some(Disco::novo(DISCO_DE_EXEMPLO).unwrap()),

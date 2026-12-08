@@ -471,7 +471,7 @@ fn armada(
     )?;
 
     if contexto.dry_run {
-        print!("{}", ensaio_da_receita(nome)?);
+        print!("{}", ensaio_da_receita(nome, &placa)?);
         return Ok(());
     }
 
@@ -548,13 +548,13 @@ pub fn montar_o_armado(armado: &armar::Armado) -> String {
 }
 
 /// A receita inteira, so no `--dry-run`.
-fn ensaio_da_receita(nome: &Nome) -> Resultado<String> {
+fn ensaio_da_receita(nome: &Nome, placa: &crate::computador::NumeroDaPlaca) -> Resultado<String> {
     // O selo de verdade nasce ao armar. Este e de ensaio, e a saida o diz.
     let receita = Receita::montar(&Pedido {
         operacao: Operacao::Verificacao,
         nome: Some(nome.clone()),
         disco: None,
-        computador: None,
+        computador: placa.clone(),
         selo: Selo::de_ensaio(),
     })
     .map_err(Erro::ReceitaRecusada)?;
@@ -781,7 +781,8 @@ mod testes {
 
     #[test]
     fn o_ensaio_imprime_a_receita_e_diz_que_o_selo_e_de_mentira() {
-        let saida = ensaio_da_receita(&nome("2026-08-22_Apps")).unwrap();
+        let saida =
+            ensaio_da_receita(&nome("2026-08-22_Apps"), &crate::duplos::placa_do_wpc()).unwrap();
 
         assert!(saida.contains("ocs-chkimg"));
         assert!(saida.contains("ARCA_VERIFY=OK"));

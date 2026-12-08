@@ -470,7 +470,7 @@ fn a_receita_da_restauracao_escreve_o_marcador_que_o_original_traz() {
         include_str!("../recursos/capturas/arca-fim-restauracao-2026-08-22_Apps.txt");
 
     let pedido = Pedido {
-        computador: None,
+        computador: arca::duplos::placa_do_wpc(),
         operacao: Operacao::Restauracao,
         nome: Some(Nome::novo("2026-08-22_Apps").expect("o nome do marco passa por B-2")),
         disco: Some(Disco::novo("nvme0n1").expect("disco valido")),

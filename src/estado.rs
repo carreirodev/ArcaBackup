@@ -494,6 +494,16 @@ pub fn caminho_do_desfecho(raiz_do_vault: &Path, pasta_do_log: &str) -> PathBuf 
         .join(crate::receita::ARCA_FIM)
 }
 
+/// O caminho Windows do `arca-placa.txt` que a trava 2 de S-7 grava ao lado
+/// do desfecho (WPC-675). Mesma pasta, pela mesma razao de
+/// [`caminho_do_desfecho`].
+pub fn caminho_da_placa(raiz_do_vault: &Path, pasta_do_log: &str) -> PathBuf {
+    raiz_do_vault
+        .join(ARCA_LOGS)
+        .join(pasta_do_log)
+        .join(crate::receita::ARCA_PLACA)
+}
+
 /// Grava o estado no `ARCABOOT`, criando `arca\` se preciso.
 ///
 /// O diretorio nao existe num dispositivo preparado a mao — o desta mesa nao
@@ -1641,7 +1651,7 @@ mod testes {
 
         let nome = Nome::novo("2026-08-22_Apps").unwrap();
         let receita = Receita::montar(&Pedido {
-            computador: None,
+            computador: crate::duplos::placa_do_wpc(),
             operacao: Operacao::Backup,
             nome: Some(nome.clone()),
             disco: Some(Disco::novo("nvme0n1").unwrap()),

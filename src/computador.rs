@@ -538,6 +538,87 @@ pub fn placa_do_info_dmi(texto: &str) -> Option<NumeroDaPlaca> {
     None
 }
 
+/// Como a tela chama o computador da placa `placa`: o nome dele no
+/// dispositivo, ou o numero quando o dispositivo nao lhe conhece nome.
+///
+/// Pela placa, e nunca pelo nome: o nome muda a cada `arca sondar` que o
+/// usuario quiser. O numero e feio e e verdade.
+pub fn como_se_chama(apresentados: &[Computador], placa: &NumeroDaPlaca) -> String {
+    apresentados
+        .iter()
+        .find(|computador| computador.placa == *placa)
+        .map_or_else(
+            || placa.to_string(),
+            |computador| computador.nome.to_string(),
+        )
+}
+
+/// Nomeia os dois computadores de uma recusa de S-7 (WPC-675): onde a receita
+/// deu boot, pelo [`crate::receita::ARCA_PLACA`] que ela gravou na pasta do
+/// log, e quem armou, pelo `estado.json`. Os outros desfechos passam como
+/// vieram.
+///
+/// # O que nao se lê vai para a tela com o motivo, e nao para o vazio
+///
+/// Isto roda na colheita, e uma colheita nao pode parar porque um nome nao se
+/// deixou lê: o desfecho e o que importa, e ele ja esta julgado. Mas o motivo
+/// tambem nao some (ADR-0005): ele vai para
+/// [`crate::desfecho::OsDoisComputadores::nao_se_leu`], e a frase o diz.
+///
+/// - Um `computador.txt` ilegivel deixa os dois sem nome, e a tela sai com o
+///   numero da placa, que e feio e e a identidade de verdade do computador.
+/// - Um `arca-placa.txt` ilegivel deixa sem saber onde foi o boot. O que falta
+///   ou nao traz numero sai sem motivo: e o que a receita deixou, e a frase
+///   diz que o arquivo nao diz.
+pub fn os_dois_da_recusa(
+    desfecho: crate::desfecho::Encontrado,
+    arquivos: &dyn Arquivos,
+    raiz_do_vault: &Path,
+    pasta_do_log: &str,
+    quem_armou: &NumeroDaPlaca,
+) -> crate::desfecho::Encontrado {
+    use crate::desfecho::{Encontrado, Julgamento, OsDoisComputadores};
+
+    let Encontrado::Arquivo(Julgamento::OutroComputador(_)) = desfecho else {
+        return desfecho;
+    };
+
+    let mut nao_se_leu = Vec::new();
+    let apresentados = match apresentados(arquivos, raiz_do_vault) {
+        Ok(apresentados) => apresentados,
+        Err(erro) => {
+            nao_se_leu.push(format!("os nomes dos computadores ({erro})"));
+            Vec::new()
+        }
+    };
+
+    let arquivo = crate::estado::caminho_da_placa(raiz_do_vault, pasta_do_log);
+    let lido = match arquivos.ler_texto_alheio(&arquivo) {
+        Ok(texto) => Some(texto),
+        Err(erro) if erro.e_arquivo_ausente() => None,
+        Err(erro) => {
+            nao_se_leu.push(format!("o `{}` ({erro})", crate::receita::ARCA_PLACA));
+            None
+        }
+    };
+    let onde_bootou = lido
+        .as_deref()
+        .and_then(|texto| {
+            texto
+                .lines()
+                .map(str::trim)
+                .find(|linha| !linha.is_empty())
+                .and_then(|linha| NumeroDaPlaca::novo(linha).ok())
+        })
+        .map(|placa| como_se_chama(&apresentados, &placa));
+
+    Encontrado::Arquivo(Julgamento::OutroComputador(OsDoisComputadores {
+        onde_bootou,
+        quem_armou: Some(como_se_chama(&apresentados, quem_armou)),
+        nao_se_leu,
+    }))
+}
+
 /// O numero da placa de uma pasta `sondagem-<numero>`, quando ela e uma.
 fn placa_da_pasta(nome_da_pasta: &str) -> Option<NumeroDaPlaca> {
     let prefixo = format!("{}-", crate::receita::Operacao::Sondagem.nome());

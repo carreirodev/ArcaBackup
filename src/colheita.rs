@@ -193,7 +193,8 @@ fn colher_o_job_de_outro(
     let pasta_do_log = estado_do_job.pasta_do_log().map_err(Erro::EstadoRecusado)?;
     let desfecho = resultado::ler_o_desfecho(
         contexto.arquivos,
-        &estado::caminho_do_desfecho(&raiz_do_vault, &pasta_do_log),
+        &raiz_do_vault,
+        &pasta_do_log,
         &estado_do_job,
     );
 
@@ -277,21 +278,17 @@ fn colher_o_job_de_outro(
 
 /// O nome que o dono do job tem neste dispositivo.
 ///
-/// Pela placa, e nunca pelo nome: o nome muda a cada `arca sondar` que o
-/// usuario quiser. Quem armou foi apresentado antes (WPC-665), entao o nome
-/// existe; sem ele, sobra o numero da placa, que e feio e e verdade.
+/// Quem armou foi apresentado antes (WPC-665), entao o nome existe; sem ele,
+/// sobra o numero da placa — ver [`computador::como_se_chama`].
 fn nome_do_dono(
     arquivos: &dyn Arquivos,
     raiz_do_vault: &Path,
     placa: &NumeroDaPlaca,
 ) -> Resultado<String> {
-    Ok(computador::apresentados(arquivos, raiz_do_vault)?
-        .into_iter()
-        .find(|computador| computador.placa == *placa)
-        .map_or_else(
-            || placa.to_string(),
-            |computador| computador.nome.to_string(),
-        ))
+    Ok(computador::como_se_chama(
+        &computador::apresentados(arquivos, raiz_do_vault)?,
+        placa,
+    ))
 }
 
 fn devolver_a_ordem_deste(
@@ -500,6 +497,14 @@ fn resumo(job: &JobDeOutro) -> String {
         | Encontrado::Arquivo(Julgamento::NaoPertenceAoArca(_)) => {
             "o `arca-fim.txt` encontrado nao e deste job".to_string()
         }
+        // S-7: a frase inteira da recusa, porque e ela que diz onde o
+        // dispositivo foi parar. O `CARR` que colhe o job do `WPC` lê aqui que
+        // o boot foi nele mesmo, e que nada foi feito (WPC-675).
+        desfecho @ Encontrado::Arquivo(Julgamento::OutroComputador(_)) => format!(
+            "{desfecho}. {}",
+            // Sem o ponto final: `linha_do_job` poe o dela.
+            crate::desfecho::NADA_FOI_FEITO.trim_end_matches('.')
+        ),
         Encontrado::SemArquivo => "o Clonezilla nao rodou".to_string(),
         Encontrado::NaoDeuParaLer { motivo } => {
             format!("o `arca-fim.txt` esta la e nao se deixou lê ({motivo})")
@@ -833,6 +838,49 @@ mod testes {
         // E o comando seguinte a esse ja nao tem o que devolver.
         let depois = antes_do_comando(&mesa.em(&wpc, false));
         assert!(matches!(depois.ordem, Ok(None)), "{depois:?}");
+    }
+
+    #[test]
+    fn o_job_do_wpc_recusado_no_note_e_colhido_la_e_diz_onde_bootou() {
+        // O caso 1 da WPC-675 com o backup: o WPC arma, e quem da boot pelo
+        // dispositivo e o NOTE-TRABALHO. A trava 2 de S-7 recusa la, e o
+        // primeiro comando no NOTE colhe a recusa, dizendo onde foi o boot.
+        let mesa = Mesa::nova();
+        let wpc = Computador::wpc().digitando(&[NOME]);
+        let note = Computador::note();
+
+        rodar(&mesa, &wpc, &["arca", "backup", NOME]).expect("o WPC arma o backup");
+        assert!(
+            mesa.arquivos
+                .conteudo_de(GRUB)
+                .unwrap()
+                .contains(&format!("if grep -qi {PLACA_DO_WPC} arca-placa.txt;")),
+            "a receita armada no WPC nao compara com a placa dele"
+        );
+
+        // O que a receita deixa no NOTE: o selo, a recusa e o fim, e a placa
+        // do NOTE como o `dmidecode` a escreve.
+        mesa.escrever(
+            &format!(r"E:\ARCA-LOGS\backup-{NOME}\arca-fim.txt"),
+            &format!("ARCA_SELO={SELO}\nARCA_COMPUTADOR=OUTRO\nARCA_FIM\n"),
+        );
+        mesa.escrever(
+            &format!(r"E:\ARCA-LOGS\backup-{NOME}\arca-placa.txt"),
+            &format!("{}\n", PLACA_DO_NOTE.to_ascii_lowercase()),
+        );
+
+        let antes = antes_do_comando(&mesa.em(&note, false));
+        assert_eq!(
+            montar(&antes),
+            format!(
+                "Havia um job do WPC sem colher: backup {NOME} — recusada · o dispositivo deu boot em NOTE-TRABALHO, e este job foi armado em WPC. A receita nao rodou: nada foi lido nem gravado em disco nenhum.\n\n"
+            )
+        );
+        assert_eq!(mesa.estado().situacao, Situacao::Colhido);
+        assert!(
+            falha_do_job_de_outro(&antes).is_some(),
+            "a recusa saiu como job que deu certo"
+        );
     }
 
     #[test]

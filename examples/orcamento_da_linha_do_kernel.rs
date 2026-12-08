@@ -43,7 +43,7 @@ const RESERVADO: usize = 512;
 /// O pedido do marco, como o `estado.json` e o `arca.log` o registram.
 fn pedido_do_marco() -> Pedido {
     Pedido {
-        computador: None,
+        computador: arca::duplos::placa_do_wpc(),
         operacao: Operacao::Backup,
         nome: Some(Nome::novo("2026-08-22_Apps").expect("nome valido")),
         disco: Some(Disco::novo("nvme0n1").expect("disco valido")),
@@ -78,7 +78,10 @@ fn main() {
     let base = linha_do_kernel(&modelo);
     let armada = linha_do_kernel(&bloco);
 
-    println!("═══ A LINHA QUE RODOU EM 22/08/2026 ═══\n");
+    // Ate a WPC-675 a linha reproduzida era a que rodou. As travas de S-7
+    // entraram depois do marco, e o titulo deixou de poder dizer isso: o
+    // pedido e o do marco, e a receita e a do codigo de hoje.
+    println!("═══ O PEDIDO DE 22/08/2026, COM A RECEITA DE HOJE ═══\n");
     println!("{armada}\n");
 
     println!("═══ O ORCAMENTO DO §10.2.3, CONTRA A MEDICAO ═══\n");
@@ -127,9 +130,9 @@ fn main() {
     );
 
     println!("\n═══ O PIOR CASO QUE B-2 AINDA DEIXA PASSAR ═══\n");
-    let nome_maximo = "A".repeat(48);
+    let nome_maximo = "A".repeat(arca::nome::LIMITE);
     let pior = Receita::montar(&Pedido {
-        nome: Some(Nome::novo(&nome_maximo).expect("48 e o teto de B-2")),
+        nome: Some(Nome::novo(&nome_maximo).expect("o teto de B-2")),
         ..pedido_do_marco()
     })
     .expect("cabe, e e o que o §10.2.3 preve");
@@ -137,12 +140,12 @@ fn main() {
     let linha_pior = linha_do_kernel(&bloco_pior);
     println!(
         "  {:<46} {:>6}",
-        "Os 5 parametros, com o nome de 48",
+        format!("Os 5 parametros, com o nome de {}", arca::nome::LIMITE),
         pior.parametros_do_grub().len()
     );
     println!(
         "  {:<46} {:>6}",
-        "Receita sozinha, com o nome de 48",
+        format!("Receita sozinha, com o nome de {}", arca::nome::LIMITE),
         pior.comando().len()
     );
     println!("  {:<46} {:>6}", "Linha armada, inteira", linha_pior.len());

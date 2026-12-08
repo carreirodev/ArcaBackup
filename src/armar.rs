@@ -130,11 +130,10 @@ pub struct Pedir<'a> {
 
     /// O numero da placa do computador que arma.
     ///
-    /// Vai sempre para o `estado.json`, que diz de quem e o job (WPC-668), e
-    /// para a receita so na sondagem, que e a unica cuja pasta do desfecho o
-    /// leva (WPC-663). Quem decide a segunda parte e
-    /// [`Operacao::nomeia_computador`], e nao quem chama: um campo so, em vez
-    /// de dois que pudessem discordar sobre quem armou.
+    /// Vai para o `estado.json`, que diz de quem e o job (WPC-668), e para a
+    /// receita, que desde a WPC-675 se recusa a rodar noutro computador (S-7).
+    /// Na sondagem ele da nome tambem a pasta do desfecho (WPC-663). Um campo
+    /// so, em vez de dois que pudessem discordar sobre quem armou.
     pub computador: &'a NumeroDaPlaca,
 }
 
@@ -193,10 +192,7 @@ pub fn executar(
         operacao: pedido.operacao,
         nome: pedido.nome.cloned(),
         disco: pedido.disco.cloned(),
-        computador: pedido
-            .operacao
-            .nomeia_computador()
-            .then(|| pedido.computador.clone()),
+        computador: pedido.computador.clone(),
         selo: selo.clone(),
     })
     .map_err(Erro::ReceitaRecusada)?;
@@ -669,12 +665,15 @@ mod testes {
     }
 
     #[test]
-    fn o_estado_diz_quem_armou_e_a_receita_do_backup_nao_leva_a_placa() {
+    fn o_estado_e_a_receita_dizem_a_mesma_placa_de_quem_armou() {
         // WPC-668: o backup da noite no `WPC` vai ser colhido de manha noutro
-        // computador, e e por esta linha que o outro sabe de quem era. A
-        // receita continua sem a placa: so a da sondagem a leva no nome da
-        // pasta (WPC-663), e uma placa a mais no `grub.cfg` seria um valor que
-        // nenhum lado do reinicio usa.
+        // computador, e e pelo `estado.json` que o outro sabe de quem era.
+        //
+        // Ate a WPC-675 este teste cobrava o contrario no `grub.cfg`: a
+        // receita do backup nao levava a placa, porque nenhum lado do reinicio
+        // a usava. Agora a trava 2 de S-7 a compara com a do computador em que
+        // deu boot, e ela tem de ser a mesma do `estado.json` — e a que o
+        // `arca resultado` nomeia como quem armou.
         let arquivos = arquivos();
         armar_com(&arquivos, &firmware_desta_maquina()).expect("arma");
 
@@ -688,7 +687,13 @@ mod testes {
         );
 
         let grub = arquivos.conteudo_de(GRUB).expect("grub gravado");
-        assert!(!grub.contains(crate::duplos::PLACA_DO_WPC), "{grub}");
+        assert!(
+            grub.contains(&format!(
+                "if grep -qi {} arca-placa.txt;",
+                crate::duplos::PLACA_DO_WPC
+            )),
+            "{grub}"
+        );
     }
 
     #[test]

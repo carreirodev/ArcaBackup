@@ -474,7 +474,7 @@ fn ensaio_da_receita(placa: &NumeroDaPlaca) -> Resultado<String> {
         operacao: Operacao::Sondagem,
         nome: None,
         disco: None,
-        computador: Some(placa.clone()),
+        computador: placa.clone(),
         selo: Selo::de_ensaio(),
     })
     .map_err(Erro::ReceitaRecusada)?;

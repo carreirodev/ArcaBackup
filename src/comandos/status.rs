@@ -192,14 +192,16 @@ fn ler_o_job(
     // O `estado.json` ja passou pelo leitor, que cobra a coerencia de que a
     // pasta sai. A recusa aqui e de um estado que ninguem escreve, e ela e
     // dita como as outras: o estado nao serve.
-    let onde = match estado.pasta_do_log() {
-        Ok(pasta) => estado::caminho_do_desfecho(raiz_do_vault, &pasta),
+    let pasta_do_log = match estado.pasta_do_log() {
+        Ok(pasta) => pasta,
         Err(recusa) => {
             return EstadoDoJob::Ilegivel {
                 motivo: recusa.to_string(),
             };
         }
     };
+
+    let onde = estado::caminho_do_desfecho(raiz_do_vault, &pasta_do_log);
 
     // Pelo mesmo caminho: "nao ha desfecho" quer dizer que o boot nao
     // aconteceu (C-12), e "nao consegui lê" nao diz nada sobre o boot.
@@ -216,6 +218,16 @@ fn ler_o_job(
             motivo: erro.to_string(),
         },
     };
+
+    // A recusa de S-7 com os mesmos dois nomes que o `arca resultado` vai
+    // dizer ao colher (WPC-675).
+    let desfecho = crate::computador::os_dois_da_recusa(
+        desfecho,
+        arquivos,
+        raiz_do_vault,
+        &pasta_do_log,
+        &estado.computador,
+    );
 
     EstadoDoJob::Pendente { estado, desfecho }
 }
@@ -1562,6 +1574,47 @@ mod testes {
             }
             outro => panic!("esperava job pendente, veio {outro:?}"),
         }
+    }
+
+    #[test]
+    fn o_status_mostra_a_recusa_por_outro_computador_sem_colher() {
+        // WPC-675: o mesmo desfecho que o `arca resultado` vai dizer, com os
+        // dois nomes, e o job continua armado — o status so lê.
+        let arquivos = ArquivosEmMemoria::novo()
+            .com(r"E:\2026-08-21_WindowsCompleto\MD5SUMS", "abc")
+            .com(ESTADO, &estado_gravado().como_json().unwrap())
+            .com(crate::duplos::NOME_DO_WPC_NO_DISPOSITIVO, "WPC\n")
+            .com(
+                format!(
+                    r"E:\ARCA-LOGS\sondagem-{}\computador.txt",
+                    crate::duplos::PLACA_DO_NOTE
+                ),
+                "CARR\n",
+            )
+            .com(
+                r"E:\ARCA-LOGS\backup-2026-08-22_Apps\arca-fim.txt",
+                &format!("ARCA_SELO={DO_JOB}\nARCA_COMPUTADOR=OUTRO\nARCA_FIM\n"),
+            )
+            .com(
+                r"E:\ARCA-LOGS\backup-2026-08-22_Apps\arca-placa.txt",
+                &format!("{}\n", crate::duplos::PLACA_DO_NOTE.to_ascii_lowercase()),
+            );
+
+        let dispositivo = dispositivo_conectado();
+        match ler_o_job(&arquivos, &dispositivo, std::path::Path::new(r"E:\")) {
+            EstadoDoJob::Pendente { desfecho, .. } => assert_eq!(
+                desfecho.to_string(),
+                "recusada · o dispositivo deu boot em CARR, e este job foi armado em WPC"
+            ),
+            outro => panic!("esperava job pendente, veio {outro:?}"),
+        }
+        assert!(
+            arquivos
+                .conteudo_de(ESTADO)
+                .unwrap()
+                .contains("\"situacao\": \"armado\""),
+            "o status colheu o job"
+        );
     }
 
     #[test]
