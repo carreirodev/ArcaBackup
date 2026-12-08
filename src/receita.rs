@@ -35,7 +35,7 @@
 //! | O `ARCA_VEREDITO=` no `arca-check.log` | **Codigo novo** — ver ADR-0003 |
 //! | O `lsblk` da sondagem, e o `ARCA_PROBE=` | **Codigo novo** — ver `montar_sondagem` |
 //! | As flags do `lsblk` | **Reconstrucao**, e ha uma terceira coluna para isso — ver `FLAGS_DE_SONDAGEM` |
-//! | As duas travas de S-7, o `cd`, o `dmidecode`, o `arca-placa.txt` | **Codigo novo** (WPC-675) — sem execucao real ate o WPC-676; ver `envolver_nas_travas` |
+//! | As duas travas de S-7, o `cd`, o `dmidecode`, o `arca-placa.txt` | **Codigo novo** (WPC-675) — rodou em hardware no WPC-676, em 08/12/2026; ver `envolver_nas_travas` |
 //!
 //! A terceira procedencia nasceu na etapa E12, e ela nao e nenhuma das duas
 //! anteriores: das outras receitas se tem a **linha de comando** que rodou; da
@@ -952,7 +952,8 @@ fn arquivo_do_desfecho(operacao: Operacao, sujeito: Sujeito<'_>) -> String {
 /// O `cd` deixa o diretorio corrente dentro do `ARCAVAULT` enquanto o
 /// `ocs-sr` roda, o que nenhuma receita fez antes. O repositorio nao e
 /// desmontado no fim do `ocs-sr` — os desfechos de 22/08 e de 23/08 foram
-/// escritos depois dele —, mas a prova de que nada mais muda e o WPC-676.
+/// escritos depois dele. O WPC-676 mediu o `cd` em 08/12/2026: um backup com
+/// ele concluiu e saiu aprovado pelo `ocs-chkimg`.
 fn envolver_nas_travas(pedido: &Pedido, sujeito: Sujeito<'_>, miolo: &str) -> String {
     let Pedido {
         selo, computador, ..
@@ -1720,8 +1721,9 @@ mod testes {
 
     // ───────────── as duas travas de S-7, da WPC-675 ─────────────
     //
-    // Codigo novo, sem execucao real ate o WPC-676. O que se cobra aqui e a
-    // forma; o que o bash faz com ela e o `recursos/ensaio-da-receita.sh`.
+    // O que se cobra aqui e a forma; o que o bash faz com ela e o
+    // `recursos/ensaio-da-receita.sh`; e o que o Clonezilla fez com ela, no
+    // marco do WPC-676 (08/12/2026), e `tests/e8_colher_o_desfecho.rs`.
 
     /// O miolo de cada receita, como era antes das travas: o `if` da operacao
     /// inteiro, com os caminhos absolutos. Literal, e nao montado pelo codigo,

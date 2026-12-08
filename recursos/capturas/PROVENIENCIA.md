@@ -1522,3 +1522,35 @@ do Windows: a captura do `bcdedit` de depois dela é das 18:50. O `mtime` do
 `blkdev.list` diz 15:41, que é P-7 pelo lado de sempre, e por isso o intervalo
 não é contado em minutos aqui. O aviso estava no arquivo de onde o ARCA tira o
 nome do disco, na coluna que ele não lê. O que fazer com isso está no WPC-673.
+
+## A recusa por outro computador (WPC-676, 08/12/2026)
+
+O marco das travas do ADR-0031. Uma verificação armada no `WPC` foi levada,
+sem rodar, a um terceiro computador que o dispositivo nunca tinha visto (ele
+não rodou `arca sondar`). Lá a trava 2 recusou, e a receita gravou os dois
+arquivos abaixo, na pasta `ARCA-LOGS\verificacao-TRAVAS_WPC\`. A mesma recusa,
+antes, no `CARR`, gravou na mesma pasta, e o arquivo dela foi truncado pelo
+`>` da receita seguinte: os dois que ficaram são os do terceiro computador.
+
+| Arquivo | O que é | Bytes | SHA256 | SHA256 do original |
+|---|---|---|---|---|
+| `arca-fim-verificacao-2026-12-08-recusada-noutro-computador.txt` | O `arca-fim.txt` da recusa, byte a byte: o selo, `ARCA_COMPUTADOR=OUTRO` e `ARCA_FIM` | 58 | `2c7506da…2fba9032` | o mesmo |
+| `arca-placa-2026-12-08-recusada-noutro-computador-anonimizado.txt` | O `arca-placa.txt`, a saída do `dmidecode -s system-uuid` no boot, com o número trocado | 37 | `4884fa12…06577432` | `1286aaa8…ac670504` |
+
+**O `arca-placa.txt` é anonimizado, pela decisão de 07/12/2026 (WPC-667).** O
+número da placa-mãe do terceiro computador foi trocado por
+`6b2e9d14-3c80-4a57-b1f6-0d9e8c7a5b23`, inventado, do mesmo tamanho e em
+minúscula, como o `dmidecode` escreve. O resto é o arquivo byte a byte: uma
+linha só, terminada em LF. O `arca-fim.txt` não traz identificador nenhum, e
+entrou como está.
+
+**O que os dois provam.** O julgamento da recusa tinha sido escrito contra um
+`arca-fim.txt` montado à mão na WPC-675. Este é o que o Clonezilla escreveu, e
+o `arca resultado` daquele computador o julgou `recusada`.
+`tests/e8_colher_o_desfecho.rs` cobra o julgamento e o nome que a tela dá aos
+dois computadores: o `WPC` pelo nome, e o computador desconhecido pelo número,
+lido do `arca-placa.txt` como o `dmidecode` o deixou.
+
+Os `grub.cfg` armados não vieram: o `arca resultado` os desarma ao colher, e a
+receita de cada um está inteira nas transcrições do WPC-676 e nos testes de
+`src/receita.rs`.

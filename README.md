@@ -1823,7 +1823,7 @@ poweroff
 | `ARCA_FIM` no fim | É o que separa um desfecho completo de um truncado por desligamento no meio |
 | `sleep 20` | Dá tempo de o `echo` chegar ao disco antes de o `poweroff` cortar, e de quem está na frente da tela ler a linha da trava |
 
-O miolo de cada receita é o que vem abaixo, e ele não mudou com as travas: usa os caminhos inteiros, como antes. As travas e o `cd` são código novo, ainda sem execução em hardware (WPC-676). Veja o [ADR-0031](docs/adr/0031-a-receita-se-recusa-a-rodar-de-novo-ou-noutro-computador.md).
+O miolo de cada receita é o que vem abaixo, e ele não mudou com as travas: usa os caminhos inteiros, como antes. As travas e o `cd` são código novo, e rodaram em hardware em 08/12/2026 (WPC-676): um backup com o `cd` concluiu aprovado, a trava 1 recusou um segundo boot do mesmo job, e a trava 2 recusou dois computadores que não eram o que armou. Veja o [ADR-0031](docs/adr/0031-a-receita-se-recusa-a-rodar-de-novo-ou-noutro-computador.md).
 
 ### Miolo do backup
 

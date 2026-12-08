@@ -14,14 +14,16 @@
 
 use arca::adaptadores::ArquivosDoSistema;
 use arca::adaptadores::windows::volumes::VolumesDoWindows;
+use arca::computador;
 use arca::desfecho::{self, Julgamento, NaoEDesfecho};
 use arca::dispositivo::{self, Dispositivo};
+use arca::duplos::{self, ArquivosEmMemoria};
 use arca::estado;
 use arca::imagens;
 use arca::nome::Nome;
 use arca::portas::Arquivos;
 use arca::receita::{Operacao, Selo};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 fn dispositivo() -> Option<Dispositivo> {
     match dispositivo::encontrar(&VolumesDoWindows) {
@@ -229,6 +231,98 @@ fn a_primeira_reprovada_que_ninguem_forcou_so_o_marcador_a_diz() {
         imagens::interpretar_veredito(&sem_o_marcador),
         None,
         "sem a linha da receita, nada neste log reprova nem aprova"
+    );
+}
+
+/// O `arca-fim.txt` que a trava 2 de S-7 deixou de verdade, no marco das
+/// travas (WPC-676, 08/12/2026): a verificacao armada no `WPC`, com o boot num
+/// terceiro computador que o dispositivo nunca tinha visto.
+const DA_RECUSA: &str = include_str!(
+    "../recursos/capturas/arca-fim-verificacao-2026-12-08-recusada-noutro-computador.txt"
+);
+
+/// O `arca-placa.txt` gravado ao lado dele, com o numero da placa trocado por
+/// um inventado do mesmo tamanho (ver `PROVENIENCIA.md`).
+const PLACA_DA_RECUSA: &str = include_str!(
+    "../recursos/capturas/arca-placa-2026-12-08-recusada-noutro-computador-anonimizado.txt"
+);
+
+#[test]
+fn a_recusa_por_outro_computador_que_o_hardware_escreveu_e_julgada_como_recusa() {
+    // **Medido em 08/12/2026 (WPC-676).** Ate aqui o julgamento da recusa de
+    // S-7 so tinha visto o `arca-fim.txt` que a WPC-675 escreveu a mao em
+    // `src/desfecho.rs`. Este e o que a receita escreveu no Clonezilla, e a
+    // tela do `arca resultado` naquele computador disse `recusada` a partir
+    // dele. O selo e o que o `estado.json` trazia, conferido contra a linha
+    // `Selo` da mesma tela.
+    let selo_do_job = Selo::novo("130447fcc77bc5f7").expect("selo valido");
+
+    let lido = desfecho::ler(DA_RECUSA);
+    assert_eq!(lido.linhas_de_selo, 1, "{DA_RECUSA:?}");
+    assert!(lido.fim, "a recusa perdeu o ARCA_FIM: {DA_RECUSA:?}");
+    assert!(
+        !lido.deu_certo,
+        "a recusa traz marcador de exito, e nada rodou: {DA_RECUSA:?}"
+    );
+
+    assert_eq!(
+        desfecho::julgar(&lido, &selo_do_job),
+        Julgamento::OutroComputador(desfecho::OsDoisComputadores::default()),
+        "a recusa que o hardware escreveu nao foi julgada como recusa"
+    );
+
+    // A procedencia continua vindo antes: cobrada por outro job, a mesma
+    // recusa e job fantasma, e nao uma recusa de outro job.
+    let de_outro = Selo::novo("a3f1c9e07b2d4856").expect("selo valido");
+    assert!(matches!(
+        desfecho::julgar(&lido, &de_outro),
+        Julgamento::JobFantasma { .. }
+    ));
+}
+
+#[test]
+fn o_computador_que_o_dispositivo_nao_conhece_sai_pelo_numero_da_placa() {
+    // **Medido em 08/12/2026 (WPC-676).** O `dmidecode` do Clonezilla escreve
+    // o numero em minuscula e com quebra de linha, e e assim que o
+    // `arca-placa.txt` chega a `os_dois_da_recusa`. O computador do boot nunca
+    // rodou `arca sondar`, e a tela o nomeou pelo numero; o `WPC`, que armou,
+    // pelo nome. E o caso que a WPC-675 so tinha visto nos duplos.
+    let raiz = Path::new(r"E:\");
+    let pasta_do_log = "verificacao-TRAVAS_WPC";
+    let wpc = computador::NumeroDaPlaca::novo(duplos::PLACA_DO_WPC).expect("placa valida");
+
+    let arquivos = ArquivosEmMemoria::novo().com(
+        estado::caminho_da_placa(raiz, pasta_do_log),
+        PLACA_DA_RECUSA,
+    );
+    computador::gravar(
+        &arquivos,
+        raiz,
+        &computador::Computador {
+            placa: wpc.clone(),
+            nome: computador::NomeDoComputador::novo("WPC").expect("nome valido"),
+        },
+    )
+    .expect("grava o nome do WPC");
+
+    let nomeados = computador::os_dois_da_recusa(
+        desfecho::Encontrado::Arquivo(desfecho::julgar(
+            &desfecho::ler(DA_RECUSA),
+            &Selo::novo("130447fcc77bc5f7").expect("selo valido"),
+        )),
+        &arquivos,
+        raiz,
+        pasta_do_log,
+        &wpc,
+    );
+
+    assert_eq!(
+        nomeados,
+        desfecho::Encontrado::Arquivo(Julgamento::OutroComputador(desfecho::OsDoisComputadores {
+            onde_bootou: Some(PLACA_DA_RECUSA.trim().to_ascii_uppercase()),
+            quem_armou: Some("WPC".to_string()),
+            nao_se_leu: Vec::new(),
+        }))
     );
 }
 

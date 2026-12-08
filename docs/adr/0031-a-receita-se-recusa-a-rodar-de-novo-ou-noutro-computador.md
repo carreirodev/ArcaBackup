@@ -102,6 +102,16 @@ O que nenhum dos dois prova é que o `dmidecode` do Clonezilla responde o mesmo
 número que o Windows, e que a linha aparece na tela antes de a máquina
 desligar.
 
+**Medido em 08/12/2026, no marco do WPC-676.** O backup do `WPC` rodou: o
+`dmidecode` do Clonezilla respondeu o número que o Windows dele responde, e o
+`cd` não atrapalhou o `ocs-sr` nem o `ocs-chkimg` (a imagem saiu aprovada).
+Um segundo boot pelo dispositivo, sem colher, mostrou a linha da trava 1 e não
+tocou no `arca-fim.txt`. Uma verificação armada no `WPC`, levada a dois outros
+computadores — um apresentado ao dispositivo, outro nunca visto por ele —,
+mostrou a linha da trava 2 nos dois, sem chamar o `ocs-chkimg`. Nas três
+recusas a linha apareceu na tela e ficou lá o bastante para ser fotografada. As telas estão no WPC-676, e o
+`arca-fim.txt` de uma das recusas está em `recursos/capturas/`.
+
 ## O que fica de fora
 
 Um job armado que **ainda não rodou** — o boot único ignorado do WPC-661 —
