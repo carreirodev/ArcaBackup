@@ -924,7 +924,7 @@ O nome é julgado **antes de tocar no dispositivo**: um nome recusado não preci
    - **O computador está apresentado?** O dispositivo tem de conhecê-lo, e o firmware dele tem de ter a entrada `ARCA`. Faltando uma das duas, recusa e manda rodar `arca sondar` ([ADR-0030](docs/adr/0030-um-dispositivo-serve-a-varios-computadores.md)). A placa-mãe sem número único também é recusada aqui: ela nunca pode ser apresentada.
 6. **Lê a Inicialização Rápida** (B-5) — direto do registro, em `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Power` → `HiberbootEnabled`. Nunca do `powercfg /a`, que responde traduzido. Valor ausente é **"não se sabe"**, nunca "desativada".
 7. **Roda `chkdsk /scan`** no volume do **sistema** (B-6) — julgado pelo **código de saída**, nunca pelo texto, que vem traduzido. Leva ~16 s nesta máquina.
-8. **Descobre o disco de origem** no oráculo (§4.5).
+8. **Descobre o disco de origem** no oráculo (§4.5). Se a linha dele traz uma sobra de outro sistema no disco inteiro, como um `zfs_member`, recusa aqui (ver o diagnóstico de erros).
 9. **Pede a confirmação por extenso** — o nome da imagem, comparação exata, uma tentativa só.
 10. **Arma**: grava a receita, reaponta a entrada de firmware, marca o boot único — e **relê cada uma** para provar que aconteceu.
 11. **Avisa para remover o SSD** e reinicia.
@@ -2046,6 +2046,12 @@ O computador já foi apresentado, e o firmware dele perdeu a entrada de boot, co
 ### `o nome que o Linux da ao disco de origem nao foi determinado`
 
 Rode `arca sondar`, religue, e `arca resultado`. Depois disso o `arca backup` acha o disco sozinho.
+
+### `o disco nvme0n1 tem uma sobra de outro sistema (zfs_member)`
+
+A sondagem mostra um sistema de arquivos na linha do **disco inteiro**, e não numa partição: uma sobra de um sistema instalado antes do Windows atual, como o `zfs_member` que um Linux deixou num notebook em 07/12/2026. Com ela o Clonezilla trata o disco como partição, para duas vezes pedindo Enter apesar do `-batch`, não salva a tabela de partição, e a imagem sai reprovada. Por isso o `arca backup` recusa antes da confirmação, e nada é armado. O `arca resultado` da sondagem já avisa quando vê a sobra.
+
+O ARCA não escreve em disco e não tira a sobra. Tire-a fora do ARCA e rode `arca sondar` de novo; com a linha do disco limpa, o `arca backup` segue.
 
 ### `o estado do job nao pode ser lido`
 

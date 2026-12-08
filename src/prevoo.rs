@@ -520,6 +520,22 @@ fn avisos(prevoo: &PreVoo) -> String {
         ));
     }
 
+    // A sobra de outro sistema (WPC-673). Sem este bloco o `--dry-run`, que nao
+    // chega a recusar, mostraria um disco de origem sem nada de errado.
+    if let DiscoDeOrigem::Descoberto(achado) = prevoo.disco
+        && let Some(sobra) = &achado.sobra
+    {
+        saida.push_str(&format!(
+            "\n  O DISCO {} TEM UMA SOBRA DE OUTRO SISTEMA ({sobra}).\n\
+             \x20 A lista de discos a mostra no disco inteiro, e nao numa particao. Com ela o\n\
+             \x20 Clonezilla nao salva a tabela de particao, para pedindo Enter, e a\n\
+             \x20 imagem sai reprovada. O ARCA nao arma este backup.\n\
+             \x20 A sobra precisa ser tirada do disco fora do ARCA; depois rode\n\
+             \x20 `arca sondar` de novo.\n",
+            achado.disco
+        ));
+    }
+
     // A divergencia de SD-5, dita fora da linha e nao so dentro dela.
     //
     // A linha `Disco de origem` ja carrega o `DIVERGE de ...`, e a linha e
@@ -954,6 +970,7 @@ mod testes {
                 imagem: "2026-08-21_WindowsCompleto".to_string(),
                 modelo: "KINGSTON SNV3S500G".to_string(),
             },
+            sobra: None,
         })
     }
 
@@ -1283,6 +1300,7 @@ mod testes {
                         disco: "nvme1n1".to_string(),
                     }),
                 },
+                sobra: None,
             }),
         );
 
@@ -1303,6 +1321,32 @@ mod testes {
     }
 
     #[test]
+    fn a_sobra_no_disco_de_origem_e_dita_na_tela_do_pre_voo() {
+        // WPC-673: o `--dry-run` nao chega a recusar, e e por esta tela que
+        // ele sabe que o backup de verdade seria recusado.
+        let mut achado = match descoberto() {
+            DiscoDeOrigem::Descoberto(achado) => achado,
+            DiscoDeOrigem::PorDeterminar(_) => unreachable!(),
+        };
+        achado.sobra = Some("zfs_member".to_string());
+
+        let saida = montar_com(
+            InicializacaoRapida::Desativada,
+            Chkdsk::Limpo,
+            DiscoDeOrigem::Descoberto(achado),
+        );
+        assert!(
+            saida.contains("O DISCO nvme0n1 TEM UMA SOBRA DE OUTRO SISTEMA (zfs_member)"),
+            "{saida}"
+        );
+        assert!(saida.contains("arca sondar"), "{saida}");
+
+        // Sem sobra, o caso de todo disco com tabela de particao, nada.
+        let limpa = montar_com(InicializacaoRapida::Desativada, Chkdsk::Limpo, descoberto());
+        assert!(!limpa.contains("SOBRA"), "{limpa}");
+    }
+
+    #[test]
     fn concordando_as_duas_fontes_a_tela_nao_fala_de_divergencia() {
         // Aviso que aparece sempre vira ruido, e a E10 ja pagou por essa licao
         // no `arca resultado`. O caso normal — uma fonte so, ou as duas
@@ -1317,6 +1361,7 @@ mod testes {
                     quando: Some(crate::duplos::momento("2026-08-23T21:14:07")),
                     divergencia: None,
                 },
+                sobra: None,
             }),
         );
 

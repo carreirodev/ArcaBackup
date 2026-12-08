@@ -246,14 +246,25 @@ fn armar_e_reiniciar(
     // app existe para nao precisar. Agora e um `arca sondar`: um reinicio,
     // nenhuma tela do Clonezilla. O custo do outro lado continua o mesmo, e e
     // uma receita destrutiva (E9) nomeando um disco por suposicao.
-    let disco = match disco {
-        DiscoDeOrigem::Descoberto(achado) => &achado.disco,
+    let achado = match disco {
+        DiscoDeOrigem::Descoberto(achado) => achado,
         DiscoDeOrigem::PorDeterminar(porque) => {
             return Err(Erro::DiscoDeOrigemPorDeterminar {
                 porque: porque.to_string(),
             });
         }
     };
+
+    // A sobra de outro sistema, tambem antes da confirmacao: com ela o backup
+    // para pedindo Enter e sai reprovado (WPC-673). Avisar e deixar seguir foi
+    // a outra opcao, recusada em 07/12/2026, porque leva a mesma tela parada.
+    if let Some(sobra) = &achado.sobra {
+        return Err(Erro::SobraNoDiscoDeOrigem {
+            disco: achado.disco.to_string(),
+            sobra: sobra.clone(),
+        });
+    }
+    let disco = &achado.disco;
 
     // S-2: texto digitado, nunca `s`. A recusa acontece antes de qualquer
     // escrita — o dispositivo continua inerte, porque o desarmar de C-1 ja
@@ -621,6 +632,7 @@ mod testes {
         let achado = origem.map(|origem| blkdev::NomeDoDisco {
             disco: disco.clone(),
             origem,
+            sobra: None,
         });
 
         montar(&Ensaio {
@@ -753,6 +765,7 @@ mod testes {
         let dito = blkdev::NomeDoDisco {
             disco: Disco::novo(DISCO_DE_EXEMPLO).unwrap(),
             origem: da_sondagem(),
+            sobra: None,
         }
         .to_string();
         assert!(
@@ -1104,6 +1117,46 @@ mod testes {
                 .conteudo_de(r"R:\arca\estado.json")
                 .is_none()
         );
+    }
+
+    #[test]
+    fn com_sobra_no_disco_de_origem_o_comando_recusa_antes_da_confirmacao() {
+        // WPC-673. O `CARR` armou um backup com `zfs_member` na linha do
+        // disco inteiro, e o Clonezilla parou duas vezes pedindo Enter e
+        // entregou uma imagem reprovada. A recusa vem antes de a pessoa digitar
+        // o nome, e nada e armado.
+        let com_sobra = concat!(
+            "KNAME     NAME          SIZE TYPE FSTYPE     MOUNTPOINT MODEL\n",
+            "nvme0n1   nvme0n1     465.8G disk zfs_member            KINGSTON SNV3S500G\n",
+        );
+        let bancada = Bancada::com(
+            DiscosDeMentira::com_dispositivo(),
+            vault_com_as_imagens()
+                .com(r"E:\2026-08-21_WindowsCompleto\blkdev.list", com_sobra)
+                .com(r"R:\boot\grub\grub.cfg", GRUB_INERTE),
+        )
+        .com_firmware(firmware_que_obedece())
+        .digitando(&["2026-08-22_Apps"]);
+
+        match executar(&bancada.contexto(false), "2026-08-22_Apps").unwrap_err() {
+            Erro::SobraNoDiscoDeOrigem { disco, sobra } => {
+                assert_eq!(disco, "nvme0n1");
+                assert_eq!(sobra, "zfs_member");
+            }
+            outro => panic!("esperava a recusa pela sobra, veio {outro}"),
+        }
+        assert_eq!(
+            bancada.console.lidas.get(),
+            0,
+            "pediu a confirmacao antes de saber que ia recusar"
+        );
+        assert!(
+            bancada
+                .arquivos
+                .conteudo_de(r"R:\arca\estado.json")
+                .is_none()
+        );
+        assert_eq!(bancada.sistema.reinicios(), 0);
     }
 
     #[test]

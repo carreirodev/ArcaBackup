@@ -88,10 +88,24 @@ pub struct DiscoDaImagem {
     pub nome: String,
     /// O modelo, como o `lsblk` o escreveu.
     pub modelo: String,
+
+    /// O `FSTYPE` da linha do **disco inteiro**, quando ela traz um: uma sobra
+    /// de outro sistema, como o `zfs_member` que um Linux deixou no `CARR`.
+    ///
+    /// Num disco com tabela de particao a coluna vem vazia, e foi assim em todo
+    /// `blkdev.list` visto ate 07/12/2026. Com ela preenchida o Clonezilla
+    /// trata o disco como particao, para pedindo Enter e nao salva a tabela de
+    /// particao, e a imagem sai reprovada (WPC-673).
+    pub sobra: Option<String>,
 }
 
 /// As colunas que o cabecalho do `lsblk` precisa trazer para o arquivo servir.
 const COLUNAS: [&str; 3] = ["NAME", "TYPE", "MODEL"];
+
+/// A coluna da sobra, que **nao** entra em [`COLUNAS`]: um cabecalho sem ela
+/// ainda nomeia o disco, e recusar o arquivo inteiro por isso trocaria um
+/// aviso por um `POR DETERMINAR`.
+const COLUNA_DA_SOBRA: &str = "FSTYPE";
 
 /// Os discos que um `blkdev.list` descreve.
 ///
@@ -124,6 +138,18 @@ pub fn ler(texto: &str) -> Vec<DiscoDaImagem> {
         }
     }
     let (nome_em, tipo_em, modelo_em) = (deslocamentos[0], deslocamentos[1], deslocamentos[2]);
+
+    // A sobra se lê entre o inicio da coluna `FSTYPE` e o da coluna seguinte,
+    // e nao ate o fim da linha: com o `FSTYPE` vazio, o primeiro campo dali em
+    // diante e o `MOUNTPOINT` ou o `MODEL`, e o `KGSSE100256` viraria sobra.
+    let sobra_em = achar_coluna(cabecalho, COLUNA_DA_SOBRA).map(|inicio| {
+        let colunas: Vec<char> = cabecalho.chars().collect();
+        let mut fim = inicio + COLUNA_DA_SOBRA.len();
+        while colunas.get(fim).is_some_and(|c| c.is_whitespace()) {
+            fim += 1;
+        }
+        (inicio, fim)
+    });
 
     let mut discos = Vec::new();
     for linha in linhas {
@@ -166,7 +192,21 @@ pub fn ler(texto: &str) -> Vec<DiscoDaImagem> {
             continue;
         }
 
-        discos.push(DiscoDaImagem { nome, modelo });
+        let sobra = sobra_em.and_then(|(de, ate)| {
+            let celula: String = caracteres
+                .get(de.min(caracteres.len())..ate.min(caracteres.len()))
+                .unwrap_or_default()
+                .iter()
+                .collect();
+            let celula = celula.trim();
+            (!celula.is_empty()).then(|| celula.to_string())
+        });
+
+        discos.push(DiscoDaImagem {
+            nome,
+            modelo,
+            sobra,
+        });
     }
 
     discos
@@ -280,6 +320,12 @@ pub struct Divergencia {
 pub struct NomeDoDisco {
     pub disco: Disco,
     pub origem: Origem,
+
+    /// A sobra de outro sistema que **a fonte que respondeu** traz na linha
+    /// deste disco ([`DiscoDaImagem::sobra`]). Vem da mesma lista que deu o
+    /// nome: uma sondagem limpa de agora ganha de uma imagem antiga com sobra,
+    /// pelo mesmo motivo que ganha no nome (SD-5).
+    pub sobra: Option<String>,
 }
 
 impl fmt::Display for NomeDoDisco {
@@ -437,12 +483,12 @@ pub fn nome_do_disco(modelo_do_windows: &str, listas: &[Lista]) -> Result<NomeDo
     let pelas_imagens = procurar(modelo_do_windows, &imagens);
 
     match procurar(modelo_do_windows, &sondagens) {
-        Ok((disco, Fonte::Sondagem { quando })) => {
+        Ok((disco, Fonte::Sondagem { quando }, sobra)) => {
             // A divergencia so existe quando as imagens **respondem** outra
             // coisa. Elas nao responderem e o caso normal do dispositivo
             // recem-preparado, e nao uma discordancia.
             let divergencia = match &pelas_imagens {
-                Ok((outro, Fonte::Imagem(imagem))) if *outro != disco => Some(Divergencia {
+                Ok((outro, Fonte::Imagem(imagem), _)) if *outro != disco => Some(Divergencia {
                     imagem: imagem.clone(),
                     disco: outro.como_texto().to_string(),
                 }),
@@ -456,12 +502,13 @@ pub fn nome_do_disco(modelo_do_windows: &str, listas: &[Lista]) -> Result<NomeDo
                     quando,
                     divergencia,
                 },
+                sobra,
             })
         }
         // Inalcancavel: so entraram sondagens, e [`procurar`] devolve a fonte
         // que achou. Cai para as imagens em vez de entrar em panico — e o que
         // esta certo se um dia a filtragem acima mudar.
-        Ok((_, Fonte::Imagem(_))) => achado(modelo_do_windows, pelas_imagens),
+        Ok((_, Fonte::Imagem(_), _)) => achado(modelo_do_windows, pelas_imagens),
 
         // A sondagem nao tem o que dizer: e o dispositivo sem sondagem, que e
         // o caminho de antes da E12, e as imagens decidem.
@@ -475,9 +522,9 @@ pub fn nome_do_disco(modelo_do_windows: &str, listas: &[Lista]) -> Result<NomeDo
 /// O par que [`procurar`] devolve, virando o [`NomeDoDisco`] que a tela lê.
 fn achado(
     modelo_do_windows: &str,
-    procurado: Result<(Disco, Fonte), SemNome>,
+    procurado: Result<(Disco, Fonte, Option<String>), SemNome>,
 ) -> Result<NomeDoDisco, SemNome> {
-    let (disco, fonte) = procurado?;
+    let (disco, fonte, sobra) = procurado?;
     Ok(NomeDoDisco {
         disco,
         origem: match fonte {
@@ -491,6 +538,7 @@ fn achado(
                 divergencia: None,
             },
         },
+        sobra,
     })
 }
 
@@ -501,9 +549,13 @@ fn achado(
 /// copias desta funcao — uma por fonte — divergiriam na primeira mudanca, e
 /// uma delas passaria a resolver um nome de disco por outra regra.
 ///
-/// Devolve o disco e a **fonte que o respondeu**; quem monta a [`Origem`] e
-/// quem tem as duas fontes em maos, porque so ele sabe se ha divergencia.
-fn procurar(modelo_do_windows: &str, listas: &[&Lista]) -> Result<(Disco, Fonte), SemNome> {
+/// Devolve o disco, a **fonte que o respondeu** e a sobra que ela traz na
+/// linha dele; quem monta a [`Origem`] e quem tem as duas fontes em maos,
+/// porque so ele sabe se ha divergencia.
+fn procurar(
+    modelo_do_windows: &str,
+    listas: &[&Lista],
+) -> Result<(Disco, Fonte, Option<String>), SemNome> {
     let procurado = normalizar(modelo_do_windows);
     if procurado.is_empty() {
         return Err(SemNome::ModeloNaoCasa {
@@ -512,7 +564,7 @@ fn procurar(modelo_do_windows: &str, listas: &[&Lista]) -> Result<(Disco, Fonte)
     }
 
     let mut houve_oraculo = false;
-    let mut achados: Vec<(String, Fonte)> = Vec::new();
+    let mut achados: Vec<(String, Fonte, Option<String>)> = Vec::new();
 
     for lista in listas {
         let discos = ler(&lista.texto);
@@ -523,9 +575,9 @@ fn procurar(modelo_do_windows: &str, listas: &[&Lista]) -> Result<(Disco, Fonte)
 
         for disco in discos {
             if normalizar(&disco.modelo) == procurado
-                && !achados.iter().any(|(nome, _)| *nome == disco.nome)
+                && !achados.iter().any(|(nome, ..)| *nome == disco.nome)
             {
-                achados.push((disco.nome, lista.fonte.clone()));
+                achados.push((disco.nome, lista.fonte.clone(), disco.sobra));
             }
         }
     }
@@ -539,9 +591,9 @@ fn procurar(modelo_do_windows: &str, listas: &[&Lista]) -> Result<(Disco, Fonte)
             modelo: modelo_do_windows.to_string(),
         }),
         1 => {
-            let (nome, fonte) = achados.remove(0);
+            let (nome, fonte, sobra) = achados.remove(0);
             match Disco::novo(&nome) {
-                Ok(disco) => Ok((disco, fonte)),
+                Ok(disco) => Ok((disco, fonte, sobra)),
                 Err(_) => Err(SemNome::NomeInvalido { tem: nome }),
             }
         }
@@ -654,11 +706,13 @@ mod testes {
             vec![
                 DiscoDaImagem {
                     nome: "sda".to_string(),
-                    modelo: "KGSSE100256".to_string()
+                    modelo: "KGSSE100256".to_string(),
+                    sobra: None,
                 },
                 DiscoDaImagem {
                     nome: "nvme0n1".to_string(),
-                    modelo: "KINGSTON SNV3S500G".to_string()
+                    modelo: "KINGSTON SNV3S500G".to_string(),
+                    sobra: None,
                 },
             ]
         );
@@ -687,7 +741,8 @@ mod testes {
             ler(multipath),
             vec![DiscoDaImagem {
                 nome: "mpatha".to_string(),
-                modelo: "ACME ARRAY".to_string()
+                modelo: "ACME ARRAY".to_string(),
+                sobra: None,
             }]
         );
     }
@@ -1205,57 +1260,85 @@ mod testes {
 
     /// O `blkdev.list` que a sondagem gravou no segundo computador do marco
     /// de 07/12/2026. Ver `recursos/capturas/PROVENIENCIA.md`.
-    const COM_MARCA_NO_DISCO: &str = include_str!(
+    const COM_SOBRA_NO_DISCO: &str = include_str!(
         "../recursos/capturas/blkdev-list-da-sondagem-2026-12-07-disco-com-zfs-member.txt"
     );
 
     #[test]
-    fn a_marca_no_disco_inteiro_nao_atrapalha_o_nome() {
+    fn a_sobra_no_disco_inteiro_nao_atrapalha_o_nome() {
         // Ate este arquivo, toda linha de disco vista tinha o `FSTYPE` vazio.
         // Nesta a coluna vem preenchida, e mais larga que o `squashfs` que a
         // dimensionava: o `MODEL` comeca duas colunas adiante. O modelo sai
         // inteiro porque o deslocamento vem do cabecalho deste arquivo, e nao
         // de uma largura escrita aqui.
         assert_eq!(
-            ler(COM_MARCA_NO_DISCO),
+            ler(COM_SOBRA_NO_DISCO),
             vec![
                 DiscoDaImagem {
                     nome: "sda".to_string(),
-                    modelo: "SDSSDE10".to_string()
+                    modelo: "SDSSDE10".to_string(),
+                    sobra: None,
                 },
                 DiscoDaImagem {
                     nome: "nvme0n1".to_string(),
-                    modelo: "SAMSUNG MZVLW256HEHP-000L2".to_string()
+                    modelo: "SAMSUNG MZVLW256HEHP-000L2".to_string(),
+                    sobra: Some("zfs_member".to_string()),
                 },
             ]
         );
 
         let achado = nome_do_disco(
             "SAMSUNG MZVLW256HEHP-000L2",
-            &[da_sondagem(COM_MARCA_NO_DISCO)],
+            &[da_sondagem(COM_SOBRA_NO_DISCO)],
         )
         .expect("o modelo casa, e foi o que o pre-voo disse no marco");
         assert_eq!(achado.disco.to_string(), "nvme0n1");
     }
 
     #[test]
-    fn a_sondagem_ja_trazia_o_aviso_que_o_backup_nao_leu() {
+    fn a_sobra_chega_ao_nome_do_disco_pela_fonte_que_respondeu() {
         // O disco inteiro, e nao uma particao, diz `zfs_member`: sobra de um
         // Linux anterior ao Windows. O Clonezilla leu isso, tratou o disco
         // como particao, falhou nela pedindo Enter duas vezes, nao salvou a
-        // tabela de particao, e a imagem saiu reprovada (WPC-673).
-        //
-        // Este teste nao defende comportamento do ARCA: ele guarda que o
-        // aviso estava neste arquivo, ja colhido, antes de o backup ser
-        // armado, na coluna que `ler` ainda nao olha.
-        let do_disco = COM_MARCA_NO_DISCO
-            .lines()
-            .find(|linha| linha.starts_with("nvme0n1 "))
-            .expect("a linha do disco de origem");
+        // tabela de particao, e a imagem saiu reprovada (WPC-673). O aviso ja
+        // estava na sondagem colhida antes de o backup ser armado.
+        let achado = nome_do_disco(
+            "SAMSUNG MZVLW256HEHP-000L2",
+            &[da_sondagem(COM_SOBRA_NO_DISCO)],
+        )
+        .unwrap();
+        assert_eq!(achado.sobra.as_deref(), Some("zfs_member"));
+
+        // A sondagem de depois de a sobra sair ganha da imagem reprovada de
+        // antes, que ainda traz a linha velha: e a maquina de agora que conta.
+        let limpa = COM_SOBRA_NO_DISCO.replace("zfs_member", "          ");
+        let achado = nome_do_disco(
+            "SAMSUNG MZVLW256HEHP-000L2",
+            &[
+                da_sondagem(&limpa),
+                da_imagem("MARCO_SCI", COM_SOBRA_NO_DISCO),
+            ],
+        )
+        .unwrap();
+        assert_eq!(achado.sobra, None);
+    }
+
+    #[test]
+    fn um_cabecalho_sem_fstype_ainda_nomeia_o_disco() {
+        // A coluna da sobra nao e exigida: sem ela, o nome sai como antes, e
+        // o que se perde e so o aviso.
+        let sem_fstype = concat!(
+            "KNAME     NAME          SIZE TYPE MODEL\n",
+            "nvme0n1   nvme0n1     465.8G disk KINGSTON SNV3S500G\n",
+        );
 
         assert_eq!(
-            do_disco.split_whitespace().collect::<Vec<_>>()[..5],
-            ["nvme0n1", "nvme0n1", "238.5G", "disk", "zfs_member"]
+            ler(sem_fstype),
+            vec![DiscoDaImagem {
+                nome: "nvme0n1".to_string(),
+                modelo: "KINGSTON SNV3S500G".to_string(),
+                sobra: None,
+            }]
         );
     }
 }

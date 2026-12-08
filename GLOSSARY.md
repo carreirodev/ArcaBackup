@@ -90,6 +90,10 @@ _Evitar_: scan, detecção, descoberta, inventário
 O `blkdev.list` de onde sai o nome que o **Linux** dá ao disco — um par nome-modelo que o Windows não conhece e que o ARCA não inventa. Há **duas fontes**: o de dentro de cada imagem, que descreve o computador de quando o backup foi feito, e o da sondagem, que descreve o de agora. Havendo as duas, a sondagem ganha, e a divergência é dita na tela. **Só valem as fontes deste computador**: o que outro computador deixou no dispositivo descreve os discos dele, e não os daqui (WPC-657).
 _Evitar_: mapa de discos, tabela, cache
 
+**Sobra de outro sistema**:
+Um sistema de arquivos na linha do **disco inteiro** do oráculo, e não numa partição, como o `zfs_member` que um Linux deixou no disco de um notebook e que sobreviveu à instalação do Windows. Com ela o Clonezilla trata o disco como partição, para pedindo Enter e não salva a tabela de partição, e a imagem sai reprovada (WPC-673). Por isso o `arca backup` recusa um disco de origem com sobra. O ARCA não a tira do disco. Nome decidido pelo usuário em 07/12/2026.
+_Evitar_: marca (que é a do boot único), assinatura, resto
+
 **Colher**:
 Ler o que há no lugar do desfecho, julgá-lo pelo selo e dizer o que era. Encerra o job — inclusive quando o que se encontra é nada, que é uma resposta. O que não encerra é não ter conseguido ler.
 

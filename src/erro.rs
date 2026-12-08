@@ -346,6 +346,21 @@ pub enum Erro {
     )]
     DiscoDeOrigemPorDeterminar { porque: String },
 
+    /// A linha do disco de origem traz um sistema de arquivos no disco
+    /// inteiro, e nao numa particao: uma sobra de outro sistema (WPC-673).
+    ///
+    /// No `CARR`, em 07/12/2026, um `zfs_member` que um Linux deixou fez o
+    /// Clonezilla tratar o disco como particao: parou duas vezes pedindo Enter
+    /// apesar do `-batch`, nao salvou a tabela de particao, e a imagem saiu
+    /// reprovada. O ARCA nao escreve em disco (S-1), entao nao tira a sobra;
+    /// ele nao arma um backup que sairia assim. A mensagem nao ensina como
+    /// tirar: ninguem mediu um jeito que nao toque no Windows (decisao do
+    /// usuario, 07/12/2026).
+    #[error(
+        "o disco {disco} tem uma sobra de outro sistema ({sobra}): a lista de discos deste computador a mostra no disco inteiro, e nao numa particao. Com ela o Clonezilla nao salva a tabela de particao, para pedindo Enter, e a imagem sai reprovada. A sobra precisa ser tirada do disco fora do ARCA; depois rode `arca sondar` de novo. Nada foi armado"
+    )]
+    SobraNoDiscoDeOrigem { disco: String, sobra: String },
+
     /// S-2: a confirmacao digitada nao bate com o nome da imagem.
     #[error(
         "a confirmacao nao bate: era para digitar `{esperado}` e veio `{digitado}`. Nada foi armado"

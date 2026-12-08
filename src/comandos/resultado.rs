@@ -599,6 +599,34 @@ fn nome_da_pasta(colheita: &Colheita) -> String {
 /// recusava passar a funcionar. Sem esta linha, quem colhesse uma sondagem
 /// leria `ARCA_PROBE=OK` e nao saberia o que fazer com aquilo.
 fn conselho_da_sondagem(colheita: &Colheita) -> String {
+    // A sobra de outro sistema e dita aqui, na hora em que e vista pela
+    // primeira vez, e nao so quando o `arca backup` recusar (WPC-673). O
+    // conselho de sempre ("o primeiro backup ja pode ser feito") seria falso.
+    let com_sobra: Vec<String> = colheita
+        .sondagem
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|disco| {
+            disco
+                .sobra
+                .as_ref()
+                .map(|sobra| format!("{} ({sobra})", disco.nome))
+        })
+        .collect();
+    if !com_sobra.is_empty() {
+        return format!(
+            concat!(
+                "\n  SOBRA DE OUTRO SISTEMA NO DISCO INTEIRO: {}.\n",
+                "  Com ela o Clonezilla nao salva a tabela de particao, para pedindo\n",
+                "  Enter, e a imagem sai reprovada. Sendo o disco do Windows, o\n",
+                "  `arca backup` recusa ate a sobra ser tirada fora do ARCA e a sondagem\n",
+                "  rodar de novo:\n",
+                "    arca sondar\n"
+            ),
+            com_sobra.join(", ")
+        );
+    }
+
     match colheita.sondagem {
         // A pasta e a do computador que armou, e nao uma fixa: desde a WPC-663
         // cada computador tem a sua.
@@ -1670,6 +1698,47 @@ mod testes {
         assert!(o_veredito_fala_desta_operacao(Operacao::Verificacao));
         assert!(!o_veredito_fala_desta_operacao(Operacao::Restauracao));
         assert!(!o_veredito_fala_desta_operacao(Operacao::Sondagem));
+    }
+
+    #[test]
+    fn a_colheita_de_uma_sondagem_com_sobra_no_disco_avisa_e_nao_manda_seguir() {
+        // WPC-673: a sondagem do `CARR`, de 07/12/2026, trazia `zfs_member` na
+        // linha do disco inteiro, e esta tela dizia que o backup ja podia ser
+        // feito. Ele parou pedindo Enter e saiu reprovado.
+        let discos = crate::blkdev::ler(include_str!(
+            "../../recursos/capturas/blkdev-list-da-sondagem-2026-12-07-disco-com-zfs-member.txt"
+        ));
+        let estado = Estado {
+            comando: Operacao::Sondagem,
+            nome: None,
+            disco: None,
+            computador: placa_do_wpc(),
+            ..estado(Situacao::Armado)
+        };
+        let desarme = desarme();
+        let desfecho = Encontrado::Arquivo(Julgamento::Concluida);
+
+        let saida = montar(&Colheita {
+            estado: &estado,
+            desfecho: &desfecho,
+            pasta: None,
+            sondagem: Some(&discos),
+            desarme: &desarme,
+            ordem: &OrdemDevolvida::JaEstavaNaFrente,
+            encerramento: &Encerramento::Encerrado,
+            pastas: &[],
+            livre_bytes: 176_000_000_000,
+        });
+
+        assert!(
+            saida.contains("SOBRA DE OUTRO SISTEMA NO DISCO INTEIRO: nvme0n1 (zfs_member)"),
+            "{saida}"
+        );
+        assert!(saida.contains("arca sondar"), "{saida}");
+        assert!(
+            !saida.contains("ja pode ser feito"),
+            "mandou fazer o backup que vai sair reprovado: {saida}"
+        );
     }
 
     #[test]
