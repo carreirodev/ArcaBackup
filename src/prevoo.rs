@@ -460,19 +460,26 @@ pub fn montar_o_resto(prevoo: &PreVoo) -> String {
     // A versao curta proposta na WPC-670 (07/12/2026): o disco, o modelo e
     // o tamanho, que e o que a pessoa reconhece. De onde o nome veio — a
     // sondagem, com o carimbo, ou uma imagem — fica no `arca.log`.
-    let modelo_e_tamanho = format!(
-        "{} · {}",
-        prevoo.origem.modelo,
-        tamanho(prevoo.origem.tamanho_bytes)
-    );
+    //
+    // O tamanho tem linha propria desde a WPC-679 (09/12/2026). Na mesma
+    // linha, o modelo do `CARR` (`SAMSUNG MZVLW256HEHP-000L2`) a levava a 83
+    // colunas, e o `GB` caia sozinho na linha de baixo. Encurtar o rotulo nao
+    // adiantava: `linha` completa os pontos ate a mesma coluna. A `arca clean`
+    // tirou o tamanho pelo mesmo motivo; aqui o usuario quis mante-lo.
     saida.push_str(&linha(
         "Disco de origem",
         &match prevoo.disco {
-            DiscoDeOrigem::Descoberto(achado) => format!("{} · {modelo_e_tamanho}", achado.disco),
+            DiscoDeOrigem::Descoberto(achado) => {
+                format!("{} · {}", achado.disco, prevoo.origem.modelo)
+            }
             DiscoDeOrigem::PorDeterminar(_) => {
                 format!("por determinar · {}", prevoo.origem.modelo)
             }
         },
+    ));
+    saida.push_str(&linha(
+        "Tamanho do disco",
+        &tamanho(prevoo.origem.tamanho_bytes),
     ));
 
     saida.push_str(&avisos(prevoo));
@@ -1249,7 +1256,12 @@ mod testes {
     #[test]
     fn nenhuma_linha_do_pre_voo_passa_de_80_colunas() {
         // WPC-670. So a metade que este modulo escreve: a linha do desarmar
-        // e de `crate::desarme`.
+        // e de `crate::desarme`. Com o disco do WPC e com o do CARR, cujo
+        // modelo mais longo levava a linha `Disco de origem` a 83 colunas
+        // (WPC-679).
+        let mut do_carr = discos()[0].clone();
+        do_carr.modelo = "SAMSUNG MZVLW256HEHP-000L2".to_string();
+        do_carr.tamanho_bytes = 256_060_514_304;
         let mut sobra = match descoberto() {
             DiscoDeOrigem::Descoberto(achado) => achado,
             DiscoDeOrigem::PorDeterminar(_) => unreachable!(),
@@ -1270,18 +1282,20 @@ mod testes {
                 false,
             ),
         ] {
-            let saida = montar_o_resto(&PreVoo {
-                disco: &disco,
-                origem: &discos()[0],
-                inicializacao_rapida,
-                chkdsk: Chkdsk::Acusou {
-                    codigo: 1,
-                    resumo: "x".to_string(),
-                },
-                arma_em_seguida,
-            });
-            for texto in saida.lines() {
-                assert!(texto.chars().count() <= 80, "linha longa: {texto}");
+            for origem in [&discos()[0], &do_carr] {
+                let saida = montar_o_resto(&PreVoo {
+                    disco: &disco,
+                    origem,
+                    inicializacao_rapida,
+                    chkdsk: Chkdsk::Acusou {
+                        codigo: 1,
+                        resumo: "x".to_string(),
+                    },
+                    arma_em_seguida,
+                });
+                for texto in saida.lines() {
+                    assert!(texto.chars().count() <= 80, "linha longa: {texto}");
+                }
             }
         }
     }
@@ -1375,16 +1389,17 @@ mod testes {
     // ────────────── o disco de origem, e de onde o nome veio ──────────────
 
     #[test]
-    fn o_disco_descoberto_sai_com_o_modelo_e_o_tamanho() {
+    fn o_disco_descoberto_sai_com_o_modelo_e_o_tamanho_embaixo() {
         // A versao curta proposta na WPC-670 (07/12/2026): o disco, o modelo e o
         // tamanho, que e o que a pessoa reconhece. A fonte do nome vai para o
-        // `arca.log`.
+        // `arca.log`. O tamanho tem linha propria desde a WPC-679.
         let saida = saida_normal();
 
         assert!(
-            saida.contains(&linha(
-                "Disco de origem",
-                "nvme0n1 · KINGSTON SNV3S500G · 465,8 GB"
+            saida.contains(&format!(
+                "{}{}",
+                linha("Disco de origem", "nvme0n1 · KINGSTON SNV3S500G"),
+                linha("Tamanho do disco", "465,8 GB")
             )),
             "{saida}"
         );
@@ -1419,10 +1434,7 @@ mod testes {
             "{saida}"
         );
         assert!(
-            saida.contains(&linha(
-                "Disco de origem",
-                "nvme0n1 · KINGSTON SNV3S500G · 465,8 GB"
-            )),
+            saida.contains(&linha("Disco de origem", "nvme0n1 · KINGSTON SNV3S500G")),
             "a linha do disco diz o nome que vale: {saida}"
         );
     }
@@ -1505,9 +1517,10 @@ mod testes {
         );
 
         assert!(
-            ensaio.contains(&linha(
-                "Disco de origem",
-                "por determinar · KINGSTON SNV3S500G"
+            ensaio.contains(&format!(
+                "{}{}",
+                linha("Disco de origem", "por determinar · KINGSTON SNV3S500G"),
+                linha("Tamanho do disco", "465,8 GB")
             )),
             "{ensaio}"
         );

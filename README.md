@@ -791,6 +791,7 @@ Sem nenhuma das duas — que é exatamente o caso de um dispositivo recém-prepa
 
 ```
   Disco de origem ................. por determinar · KINGSTON SNV3S500G
+  Tamanho do disco ................ 465,8 GB
 erro: o disco de origem nao foi identificado: o dispositivo nao tem a lista de discos deste computador. Rode: arca sondar
 ```
 
@@ -1019,7 +1020,8 @@ Imagem: 2026-08-22_Apps · ~47,7 GB
   Inicializacao rapida ............ desativada
   Sistema de arquivos do C: ....... ok
   Nome disponivel ................. ok
-  Disco de origem ................. nvme0n1 · KINGSTON SNV3S500G · 465,8 GB
+  Disco de origem ................. nvme0n1 · KINGSTON SNV3S500G
+  Tamanho do disco ................ 465,8 GB
 
 Digite o nome do backup para confirmar: 2026-08-22_Apps
 
@@ -2004,7 +2006,7 @@ Agora o oráculo existe: o ARCA sabe que o disco de sistema se chama `nvme0n1` p
 arca backup 2026-08-24_Primeiro --dry-run
 ```
 
-Confira a linha `Disco de origem`: ela tem de nomear um disco (`nvme0n1 · KINGSTON SNV3S500G · 465,8 GB`). Se disser `por determinar`, o backup recusa e manda rodar `arca sondar`.
+Confira a linha `Disco de origem`: ela tem de nomear um disco (`nvme0n1 · KINGSTON SNV3S500G`, com o tamanho na linha de baixo). Se disser `por determinar`, o backup recusa e manda rodar `arca sondar`.
 
 Se o ensaio avisar que o disco tem **uma sobra de outro sistema** (`zfs_member`), rode `arca clean` antes do backup ([§6.10](#610-arca-clean)): a sobra faria o backup recusar, e a limpeza o deixa passar sem um `arca sondar` no meio.
 
