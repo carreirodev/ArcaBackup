@@ -44,8 +44,8 @@
 //!
 //! Esta funcao arma e **confere**; quem reinicia e o comando, depois de
 //! receber um [`Armado`] em maos. Um ARCA que reiniciasse antes da releitura
-//! de C-3 dispararia o reinicio sem saber se armou — e o `bcdedit` responde
-//! "êxito" sem ter feito nada quando o alvo e midia removivel.
+//! de C-3 dispararia o reinicio sem saber se armou — e o `bcdedit` ja
+//! respondeu "êxito" sem ter gravado nada, em 25/08/2026.
 //!
 //! # C-3 aparece tres vezes, e nao por zelo
 //!
@@ -417,15 +417,25 @@ fn migrar_a_entrada(ferramenta: &dyn Firmware) -> Resultado<(String, Entrada)> {
 ///
 /// Comparar antes e so escrever quando difere pareceria economia e nao e. A
 /// releitura teria de acontecer de qualquer jeito, e e **ela** que revela a
-/// rejeicao silenciosa do §3.1: com o alvo em midia removivel, o `bcdedit`
-/// responde "êxito" e mantem o valor antigo. Uma escrita que nao muda nada
-/// custa uma chamada de processo; um `if` que a pula em troca de nada custa um
-/// caminho a menos exercitado justamente no caso normal — que e o mesmo
-/// raciocinio que [`crate::desarme`] faz sobre o `deletevalue`.
+/// rejeicao silenciosa do §3.1: o `bcdedit` responde "êxito" e mantem o valor
+/// antigo. Uma escrita que nao muda nada custa uma chamada de processo; um
+/// `if` que a pula em troca de nada custa um caminho a menos exercitado
+/// justamente no caso normal — que e o mesmo raciocinio que
+/// [`crate::desarme`] faz sobre o `deletevalue`.
 ///
-/// Esta e a primeira vez que C-6 e exercitado de verdade. Ate aqui, o
-/// `Removable Media` do §3.1 era relatado por duas leituras — o `MediaType` do
-/// WMI, no pre-voo — e nunca pela escrita que ele descreve.
+/// # Desde 09/12/2026 esta releitura e o unico juiz (WPC-693)
+///
+/// Ate ali o pre-voo recusava antes, pela etiqueta: o disco que o `MediaType`
+/// do WMI chama de `Removable Media` nem chegava aqui. A etiqueta nao tinha
+/// medicao por tras. A rejeicao foi vista uma vez, em 25/08/2026, num Kingston
+/// DataTraveler Max que o Windows chama de `External hard disk media`, e o
+/// mesmo pendrive foi aceito em 09/12/2026, no mesmo `WPC` (WPC-684). **Por que
+/// o `bcdedit` deixa de gravar nao se sabe**, e por isso este comentario nao
+/// da causa nenhuma: o que se sabe e como ela aparece, e e aqui.
+///
+/// O custo e conhecido e foi aceito: num computador que nao grave, o "nao"
+/// chega depois da confirmacao digitada. Nada fica armado — esta funcao roda
+/// antes das tres gravacoes de [`armar`].
 fn apontar_para_o_arcaboot(
     ferramenta: &dyn Firmware,
     identificador: &str,
@@ -1091,23 +1101,29 @@ mod testes {
 
     #[test]
     fn a_rejeicao_silenciosa_do_bcdedit_e_pega_pela_releitura() {
-        // C-6 e §3.1: com o alvo em midia removivel o `bcdedit` responde
-        // "êxito" e **mantem o valor antigo**. Nao ha etiqueta a lê — quem
-        // revela e o `device` que nao mudou. E a primeira vez que este
-        // caminho e exercitado no projeto.
+        // C-6 e §3.1: o `bcdedit` responde "êxito" e **mantem o valor
+        // antigo**. Nao ha etiqueta a lê — quem revela e o `device` que nao
+        // mudou. A causa nao se sabe (visto em 25/08/2026; o mesmo pendrive
+        // foi aceito em 09/12/2026), e o texto da recusa nao a inventa.
         let arquivos = arquivos();
         let apontando_para_outro = PT.replace("partition=R:", "partition=Z:");
         let ferramenta = FirmwareDeMentira::novo()
             .respondendo(FIRMWARE, &apontando_para_outro)
             .respondendo(FWBOOTMGR, &fwbootmgr(None));
 
-        match armar_com(&arquivos, &ferramenta).unwrap_err() {
+        let erro = armar_com(&arquivos, &ferramenta).unwrap_err();
+        match &erro {
             Erro::AlvoDoFirmwareRecusado { esperado, tem, .. } => {
                 assert_eq!(esperado, "partition=R:");
                 assert_eq!(tem, "partition=Z:");
             }
             outro => panic!("esperava o alvo recusado, veio {outro}"),
         }
+        assert_eq!(
+            erro.to_string(),
+            "a entrada de boot deste computador nao aceitou apontar para o dispositivo. \
+             Nada foi armado. Use outro dispositivo"
+        );
 
         assert!(arquivos.conteudo_de(ESTADO).is_none(), "gravou estado");
         assert_eq!(

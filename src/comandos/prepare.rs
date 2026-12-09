@@ -5976,6 +5976,38 @@ mod testes {
     }
 
     #[test]
+    fn um_bcdedit_que_nao_grava_o_device_recusa_no_fim_do_preparo() {
+        // O lugar em que o `arca prepare` encontra a recusa da releitura: o
+        // disco ja foi apagado e o Clonezilla instalado, o `/copy` cria a
+        // entrada, e o `/set device` responde "êxito" sem gravar — o `bcdedit`
+        // de 25/08/2026. A tela diz o texto aprovado em 09/12/2026 (WPC-693),
+        // e o `arca.log` nao afirma que o dispositivo ficou pronto.
+        let mut bancada = bancada_que_termina("device-nao-grava");
+        bancada.firmware =
+            std::mem::take(&mut bancada.firmware).respondendo_exito_sem_gravar_o_device();
+
+        let erro = executar(&bancada.contexto(false), Some(1), None).unwrap_err();
+
+        assert!(
+            matches!(erro, Erro::AlvoDoFirmwareRecusado { .. }),
+            "veio {erro}"
+        );
+        assert_eq!(
+            format!("erro: {erro}"),
+            "erro: a entrada de boot deste computador nao aceitou apontar para o dispositivo. \
+             Nada foi armado. Use outro dispositivo"
+        );
+        assert!(bancada.particionador.particionou(), "nao chegou a apagar");
+        assert!(
+            !bancada.registrado().contains("preparado o disco"),
+            "{}",
+            bancada.registrado()
+        );
+        // A entrada que o `/copy` criou nao fica na ordem permanente (C-5).
+        assert_eq!(bancada.firmware.ordem_permanente(), vec![BOOTMGR]);
+    }
+
+    #[test]
     fn a_entrada_reusada_sai_reusada_no_fim_do_arca_log() {
         let reusada = EntradaCriada {
             identificador: GUID_DA_ENTRADA.to_string(),

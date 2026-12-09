@@ -1141,10 +1141,11 @@ pub fn executar(contexto: &Contexto, nome_pedido: Option<&str>) -> Resultado<()>
         })
     );
 
-    // C-6 e C-10, antes de tudo que custa leitura de arquivo: sao sobre o
-    // **dispositivo**, e valem para toda operacao que arma. Ver
-    // [`crate::prevoo::julgar_o_dispositivo`] para os dois furos que a primeira
-    // versao deste comando tinha por nao as chamar.
+    // C-10, antes de tudo que custa leitura de arquivo: e sobre o
+    // **dispositivo**, e vale para toda operacao que arma. Ver
+    // [`crate::prevoo::julgar_o_dispositivo`] para o furo que a primeira
+    // versao deste comando tinha por nao a chamar, e para a recusa pela
+    // etiqueta do Windows, que morava aqui ate 09/12/2026 (WPC-693).
     prevoo::julgar_o_dispositivo(&dispositivo, &discos).map_err(Erro::PreVooRecusou)?;
 
     // O computador nao apresentado, antes da escolha da imagem — que, sem nome
@@ -1684,21 +1685,11 @@ Sector size (logical/physical): 512/512 bytes
         );
     }
 
-    // ─────── C-6 e C-10 valem aqui tambem, e a E9 nao as tinha ───────
-
-    #[test]
-    fn o_restore_recusa_midia_removivel_antes_da_confirmacao() {
-        // C-6. O `armar` pegaria a rejeicao silenciosa na releitura do
-        // `device`, mas so **depois** de a pessoa digitar o nome da imagem que
-        // vai apagar um disco. O `MediaType` do WMI sabe antes.
-        let mut discos = crate::duplos::discos_desta_mesa();
-        discos[1].tipo_de_midia = TipoDeMidia::Removivel;
-
-        assert!(matches!(
-            prevoo::julgar_o_dispositivo(&dispositivo_conectado(), &discos),
-            Err(crate::prevoo::RecusaDoPreVoo::MidiaRemovivel)
-        ));
-    }
+    // ─────────── C-10 vale aqui tambem, e a E9 nao a tinha ───────────
+    //
+    // Ate 09/12/2026 (WPC-693) havia aqui um teste da recusa do disco que o
+    // Windows chama de `Removable Media`. O que o `arca restore` faz com ele
+    // hoje esta no modulo `antes_da_primeira_pergunta`, pelo comando inteiro.
 
     #[test]
     fn o_restore_recusa_o_dispositivo_partido() {
@@ -1724,14 +1715,14 @@ Sector size (logical/physical): 512/512 bytes
     }
 
     #[test]
-    fn esta_mesa_passa_pelas_duas() {
+    fn esta_mesa_passa() {
         assert!(
             prevoo::julgar_o_dispositivo(
                 &dispositivo_conectado(),
                 &crate::duplos::discos_desta_mesa()
             )
             .is_ok(),
-            "o dispositivo desta mesa tem de passar, senao os dois acima nao provam nada"
+            "o dispositivo desta mesa tem de passar, senao o teste acima nao prova nada"
         );
     }
 
@@ -2885,6 +2876,52 @@ mod antes_da_primeira_pergunta {
             "veio {erro}"
         );
         assert_eq!(bancada.console.lidas.get(), 1);
+    }
+
+    // ─────────── a etiqueta do Windows nao recusa (WPC-693) ───────────
+
+    impl Bancada {
+        /// A mesma bancada, com o disco do dispositivo etiquetado pelo
+        /// Windows como `Removable Media`.
+        fn com_midia_removivel(mut self) -> Bancada {
+            self.discos = DiscosDeMentira::com_dispositivo()
+                .com_discos(crate::duplos::discos_desta_mesa_com_midia_removivel());
+            self
+        }
+    }
+
+    #[test]
+    fn o_dispositivo_que_o_windows_chama_de_midia_removivel_chega_a_pergunta() {
+        // Ate 09/12/2026 o `arca restore` recusava este dispositivo antes de
+        // perguntar qualquer coisa. A etiqueta nunca teve medicao por tras, e
+        // um pendrive preparado e um dispositivo: o comando segue ate a
+        // escolha da imagem, como com o SSD desta mesa.
+        let bancada = Bancada::no_wpc().com_midia_removivel();
+
+        let erro = executar(&bancada.contexto(false), None).unwrap_err();
+
+        assert!(
+            matches!(
+                erro,
+                Erro::RestauracaoRecusada(RecusaDaRestauracao::EscolhaInvalida { .. })
+            ),
+            "veio {erro}"
+        );
+        assert_eq!(bancada.console.lidas.get(), 1);
+    }
+
+    #[test]
+    fn o_ensaio_passa_com_midia_removivel() {
+        let bancada = Bancada::no_wpc().com_midia_removivel();
+
+        executar(&bancada.contexto(true), Some("2026-08-22_Apps"))
+            .expect("o ensaio chega a receita");
+
+        assert!(
+            bancada.firmware.executados().is_empty(),
+            "o ensaio escreveu no firmware: {:?}",
+            bancada.firmware.executados()
+        );
     }
 
     // ──────────────── o computador de origem (WPC-667) ────────────────

@@ -16,8 +16,11 @@
 //! - **Fecha a pendencia de [`crate::dispositivo::Dispositivo::boot`]**: os
 //!   dois rotulos estao no mesmo disco fisico, e agora da para provar.
 //! - **Traz `External hard disk media`**, as palavras da §3.1 do PRD que o
-//!   `bcdedit` nao produz (D10). E o sinal antecipado de C-6, e e melhor do
-//!   que o `GetDriveType`, que classifica o SSD externo como disco fixo.
+//!   `bcdedit` nao produz (D10) e que o `GetDriveType` nao distingue: ele
+//!   classifica o SSD externo como disco fixo. Ate 09/12/2026 (WPC-693) elas
+//!   eram o sinal com que o pre-voo recusava `Removable Media` antes da
+//!   confirmacao. A recusa saiu, porque nunca teve medicao por tras, e a
+//!   etiqueta ficou sendo so o que o Windows diz do disco.
 //! - **Traz o tamanho e as letras por disco**, que e o que B-4 precisa.
 //!
 //! # Por que processo filho, e nao COM
@@ -307,8 +310,9 @@ pub fn ler(json: &str) -> Resultado<Vec<DiscoFisico>> {
 /// Casado por **prefixo em minusculas**, e nao por igualdade: a cadeia vem
 /// traduzida em algumas instalacoes e o WMI acrescenta sufixos. O que nao se
 /// reconhece vira [`TipoDeMidia::Desconhecido`], e nunca `DiscoFixo` por
-/// padrao — supor que um disco desconhecido e interno e o erro que faria C-6
-/// passar batido.
+/// padrao: dizer "interno" de um disco que o WMI nao classificou seria o ARCA
+/// afirmando o que nao leu. Quem decide com isto e a trava de PR-5, no
+/// `arca prepare`, que recusa os dois e da a cada um a sua frase.
 pub(super) fn tipo_de_midia(bruto: Option<&str>) -> TipoDeMidia {
     let Some(bruto) = bruto else {
         return TipoDeMidia::Desconhecido;
@@ -344,9 +348,10 @@ pub(super) fn tipo_de_midia(bruto: Option<&str>) -> TipoDeMidia {
 /// em silencio**.
 ///
 /// O silencio e a parte grave. Se o disco que sumisse fosse o do dispositivo
-/// ARCA, as duas recusas que dependem de saber em que disco cada letra mora —
-/// C-6 e C-10, em [`crate::prevoo::julgar`] — passariam sem dizer nada.
-/// Achado pela revisao da etapa E6.
+/// ARCA, a recusa que depende de saber em que disco cada letra mora — C-10,
+/// em [`crate::prevoo::julgar`] — passaria sem dizer nada. Achado pela revisao
+/// da etapa E6, quando havia ali uma segunda recusa, a da midia removivel, que
+/// saiu em 09/12/2026 (WPC-693).
 pub(super) fn objetos(json: &str) -> Vec<String> {
     let mut saida = Vec::new();
     let mut profundidade = 0usize;
@@ -522,9 +527,8 @@ mod testes {
 
     #[test]
     fn o_ssd_externo_sai_como_externo_e_e_isso_que_o_bcdedit_nao_diz() {
-        // As palavras da §3.1 do PRD saem daqui, e nao do `bcdedit` (D10). E o
-        // sinal antecipado de C-6 — melhor do que o `GetDriveType`, que
-        // classifica este mesmo disco como fixo.
+        // As palavras da §3.1 do PRD saem daqui, e nao do `bcdedit` (D10) nem
+        // do `GetDriveType`, que classifica este mesmo disco como fixo.
         let discos = ler(DESTA_MAQUINA).unwrap();
         assert_eq!(discos[1].tipo_de_midia, TipoDeMidia::DiscoExterno);
     }
@@ -566,9 +570,9 @@ mod testes {
 
     #[test]
     fn midia_que_nao_se_reconhece_nao_vira_disco_fixo() {
-        // Supor que o desconhecido e interno faria C-6 passar batido: o aviso
-        // so aparece para o que se sabe ser removivel, e o silencio leria como
-        // "e um disco normal".
+        // Dizer "interno" do que o WMI nao classificou seria afirmar o que
+        // nao se leu. O `arca prepare` recusa os dois (PR-5), e a frase do
+        // desconhecido e outra: "o Windows nao diz se e um disco externo".
         for bruto in [
             r#""MediaType":null"#,
             r#""MediaType":"Alguma coisa nova""#,
@@ -638,8 +642,8 @@ mod testes {
     #[test]
     fn o_disco_do_dispositivo_nao_some_por_causa_de_uma_aspa() {
         // Por que o silencio era grave: se o disco que sumisse fosse o do
-        // dispositivo ARCA, as duas recusas que dependem de saber em que disco
-        // cada letra mora — C-6 e C-10 — passariam sem dizer nada.
+        // dispositivo ARCA, a recusa que depende de saber em que disco cada
+        // letra mora — C-10 — passaria sem dizer nada.
         let json = concat!(
             r#"[{"Index":0,"Model":"ACME 3\" DISK","Size":1000,"#,
             r#""MediaType":"Fixed hard disk media","Letras":["C:"],"Livre":100},"#,

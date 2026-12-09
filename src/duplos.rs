@@ -152,6 +152,9 @@ pub struct FirmwareDeMentira {
     /// `bcdedit` faz — ver [`FirmwareDeMentira::copiando_o_bootmgr_para`].
     copia: Option<RefCell<EntradaCopiada>>,
 
+    /// Ver [`FirmwareDeMentira::respondendo_exito_sem_gravar_o_device`].
+    device_nao_grava: bool,
+
     pub executados: RefCell<Vec<Vec<String>>>,
 }
 
@@ -291,6 +294,24 @@ impl FirmwareDeMentira {
         self
     }
 
+    /// O `bcdedit` medido em 25/08/2026, num Kingston DataTraveler Max: ao
+    /// `/set <entrada> device` ele responde "A operação foi concluída com
+    /// êxito", código 0, e **mantém o valor antigo**.
+    ///
+    /// As outras escritas da entrada copiada continuam pegando **neste
+    /// duplo**, e isso é escolha dele, para isolar a recusa do `device`: o que
+    /// o `path` e a `description` fizeram naquela data não está registrado.
+    ///
+    /// Existe desde 09/12/2026 (WPC-693). Até ali só um embrulho local de
+    /// `entrada_de_firmware` fazia isso, e as bancadas dos comandos guardam
+    /// este duplo pelo tipo: nenhum comando inteiro chegava à recusa da
+    /// releitura numa entrada recém-criada, que é onde o `arca prepare` e o
+    /// `arca sondar` a encontram.
+    pub fn respondendo_exito_sem_gravar_o_device(mut self) -> FirmwareDeMentira {
+        self.device_nao_grava = true;
+        self
+    }
+
     /// Aplica à entrada copiada o que o `bcdedit` faria. `None` quando a
     /// escrita não é sobre ela.
     fn aplicar_a_copia(&self, argumentos: &[&str]) -> Option<String> {
@@ -319,6 +340,8 @@ impl FirmwareDeMentira {
                     return None;
                 }
                 match *campo {
+                    // A resposta de "êxito" sai logo abaixo, gravando ou não.
+                    "device" if self.device_nao_grava => {}
                     "device" => copia.device = valor.to_string(),
                     "path" => copia.path = valor.to_string(),
                     "description" => copia.descricao = valor.to_string(),
@@ -665,6 +688,22 @@ pub fn discos_desta_mesa() -> Vec<DiscoFisico> {
             letras: vec!['E', 'R'],
         },
     ]
+}
+
+/// Os discos de [`discos_desta_mesa`], com o do dispositivo etiquetado pelo
+/// Windows como `Removable Media`.
+///
+/// **Este disco não foi medido em lugar nenhum.** Os números são os do SSD
+/// desta mesa, e só a etiqueta muda: até 09/12/2026 (WPC-693) ela bastava para
+/// o pré-voo recusar o dispositivo, e os testes de cada comando que arma usam
+/// isto para cobrar que ela não recusa mais. O que um computador faz com um
+/// disco assim é do marco em hardware (WPC-690), e não destes testes.
+pub fn discos_desta_mesa_com_midia_removivel() -> Vec<DiscoFisico> {
+    let mut discos = discos_desta_mesa();
+    for do_dispositivo in discos.iter_mut().filter(|disco| disco.tem_a_letra('R')) {
+        do_dispositivo.tipo_de_midia = TipoDeMidia::Removivel;
+    }
+    discos
 }
 
 impl Discos for DiscosDeMentira {

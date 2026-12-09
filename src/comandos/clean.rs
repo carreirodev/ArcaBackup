@@ -12,10 +12,10 @@
 //!
 //! # Ele arma como os outros quatro
 //!
-//! Desarma (C-1), imprime o que ja aconteceu, recusa o dispositivo que C-6 e
-//! C-10 recusam e o computador nao apresentado, julga o alvo, pergunta, arma,
-//! avisa C-9 e reinicia. O ARCA continua sem escrever em disco (S-1): quem
-//! grava os 16 bytes e o `wipefs`, do outro lado do reinicio.
+//! Desarma (C-1), imprime o que ja aconteceu, recusa o dispositivo partido
+//! entre dois discos (C-10) e o computador nao apresentado, julga o alvo,
+//! pergunta, arma, avisa C-9 e reinicia. O ARCA continua sem escrever em disco
+//! (S-1): quem grava os 16 bytes e o `wipefs`, do outro lado do reinicio.
 //!
 //! # O disco e o do backup, nomeado so pela sondagem
 //!
@@ -471,6 +471,47 @@ mod testes {
                 .conteudo_de(r"R:\arca\estado.json")
                 .is_none()
         );
+        assert_eq!(bancada.sistema.reinicios(), 0);
+    }
+
+    // ─────────── a etiqueta do Windows nao recusa (WPC-693) ───────────
+
+    impl Bancada {
+        /// A mesma bancada, com o disco do dispositivo etiquetado pelo
+        /// Windows como `Removable Media`.
+        fn com_midia_removivel(mut self) -> Bancada {
+            self.discos.discos = crate::duplos::discos_desta_mesa_com_midia_removivel();
+            self
+        }
+    }
+
+    #[test]
+    fn a_limpeza_arma_num_dispositivo_que_o_windows_chama_de_midia_removivel() {
+        // Ate 09/12/2026 o `arca clean` recusava este dispositivo antes da
+        // confirmacao, junto com os outros comandos que armam. A etiqueta
+        // nunca teve medicao por tras, e um pendrive preparado e um
+        // dispositivo: quem julga e a releitura do `armar`.
+        let bancada = Bancada::com_a_sondagem(Some(COM_SOBRA))
+            .com_midia_removivel()
+            .digitando(&["nvme0n1"]);
+
+        executar(&bancada.contexto(false)).expect("arma e reinicia");
+
+        assert!(
+            bancada
+                .arquivos
+                .conteudo_de(r"R:\arca\estado.json")
+                .is_some_and(|estado| estado.contains("\"comando\": \"limpeza\""))
+        );
+        assert_eq!(bancada.sistema.reinicios(), 1);
+    }
+
+    #[test]
+    fn o_ensaio_da_limpeza_passa_com_midia_removivel() {
+        let bancada = Bancada::com_a_sondagem(Some(COM_SOBRA)).com_midia_removivel();
+
+        executar(&bancada.contexto(true)).expect("o ensaio passa");
+
         assert_eq!(bancada.sistema.reinicios(), 0);
     }
 

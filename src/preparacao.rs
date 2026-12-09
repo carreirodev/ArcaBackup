@@ -239,7 +239,10 @@ pub struct Preparacao {
 /// 3. **O `%SystemDrive%`**, que é a mesma defesa por outro canal de
 ///    identidade — e são dois canais porque o vão entre eles é onde este
 ///    projeto já errou (a revisão da E9).
-/// 4. **A mídia**, que é C-6 aplicado ao alvo.
+/// 4. **A mídia** (PR-5): só disco externo ou mídia removível. É a trava que
+///    impede apagar um disco interno, e não um juízo sobre onde o computador
+///    boota — até 09/12/2026 (WPC-693) esta linha dizia "C-6 aplicado ao
+///    alvo", e o C-6 deixou de olhar a etiqueta.
 /// 5. **Somente-leitura**, que impediria o resto de qualquer jeito.
 /// 6. **O tamanho**, por último entre as recusas, porque é a única que se
 ///    resolve trocando de disco.
@@ -283,7 +286,7 @@ pub fn julgar(
         });
     }
 
-    // 4. C-6 aplicado ao alvo. Desconhecido recusa junto com fixo.
+    // 4. PR-5. Desconhecido recusa junto com fixo.
     if !matches!(
         disco.tipo_de_midia,
         TipoDeMidia::DiscoExterno | TipoDeMidia::Removivel
@@ -812,9 +815,9 @@ mod testes {
 
     #[test]
     fn midia_removivel_de_verdade_passa() {
-        // Um pen drive e `Removable Media`, e PR-5 aceita os dois. O que o
-        // `bcdedit` rejeita em silencio (C-6) e outra pergunta, e ela e do
-        // armar — aqui o que se decide e se da para particionar.
+        // PR-5 aceita `Removable Media` e `External hard disk media`. Se o
+        // computador boota no disco e outra pergunta, e ela e do armar, que
+        // grava e relê (C-6) — aqui o que se decide e se da para particionar.
         let mut disco = o_ssd_da_mesa();
         disco.tipo_de_midia = TipoDeMidia::Removivel;
 

@@ -155,6 +155,24 @@ pega. Não é o GPT e não é o USB. É o C-6 que `prepare.rs:678` descrevia sem
 um caso, e a releitura de C-3 é o que separa esse silêncio de um `arca prepare`
 que diria ter preparado um dispositivo que não boota.
 
+> **Nota de 09/12/2026 (WPC-684 e WPC-693): o mesmo pendrive foi aceito, e a
+> recusa pela etiqueta saiu.** O parágrafo acima fica como foi escrito, porque
+> é o que se mediu em 25/08. Em 09/12/2026, no mesmo `WPC`, o mesmo Kingston
+> DataTraveler Max recebeu o `partition=E:` do mesmo comando e a releitura o
+> trouxe gravado, duas vezes. O `arca prepare` tinha feito o mesmo minutos
+> antes, e o boot único levou ao menu do Clonezilla dele, sem F12. Por que
+> mudou não foi determinado: o pendrive é o mesmo, o firmware da placa é de
+> 17/09/2026, posterior à medição de 25/08, e o Windows de então e o de agora
+> não foram comparados. A bancada está em *A bancada do pendrive*, na
+> `PROVENIENCIA.md` de `recursos/capturas/`.
+>
+> O *"É o C-6"* também envelheceu. O C-6 de então mandava recusar **mídia
+> removível**, e o DataTraveler Max nunca foi isso para o Windows: ele o chama
+> de `External hard disk media`. A recusa que olhava essa etiqueta nunca teve
+> medição por trás, e saiu do ARCA na WPC-693. O C-6 ficou sendo gravar para
+> onde a entrada de boot aponta e conferir relendo — a releitura que este
+> parágrafo já creditava.
+
 **O identificador que o `bcdedit /enum firmware` devolve não é identidade.** O
 `{31cc955f-a0ae-11f1-8a54-806e6f6e6963}` era `UEFI:CD/DVD Drive` sem `device`
 antes de um boot e `ARCA GPT TESTE` com `device partition=E:` depois dele. Ele

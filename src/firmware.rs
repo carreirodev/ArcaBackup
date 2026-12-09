@@ -23,9 +23,10 @@
 //!
 //! # Sobre C-6 e as palavras `Removable Media`
 //!
-//! A fundacao §3.1 diz que o `bcdedit` rejeita `Removable Media` em silencio,
-//! respondendo "êxito" e mantendo o valor antigo, e a E2 herdou disso a tarefa
-//! de "distinguir `External hard disk media` de `Removable Media`".
+//! A fundacao §3.1 dizia que o `bcdedit` rejeita `Removable Media` em
+//! silencio, respondendo "êxito" e mantendo o valor antigo, e a E2 herdou
+//! disso a tarefa de "distinguir `External hard disk media` de `Removable
+//! Media`".
 //!
 //! **Essas palavras nao saem do `bcdedit`.** Procuradas no `bcdedit.exe` e nos
 //! seus recursos nos dois idiomas: nao estao la. Sao valores de `MediaType` do
@@ -39,11 +40,13 @@
 //! [`EntradaDeFirmware::aponta_para`] verifica. E a mesma logica de C-3: o
 //! sucesso do `bcdedit` nunca e prova; o `/enum` seguinte e.
 //!
-//! O sinal antecipado, esse, vem do Windows: um volume que o `GetDriveType`
-//! classifica como [`crate::portas::TipoDeMidia::Removivel`] e um pendrive, e
-//! o `arca status` avisa antes de alguem tentar armar. Ver
-//! `src/adaptadores/windows/volumes.rs` sobre por que a classificacao para por
-//! ai.
+//! **Nao ha sinal antecipado, e ate 09/12/2026 este cabecalho dizia que
+//! havia** (WPC-693): a etiqueta do Windows, com o `arca status` avisando e o
+//! pre-voo recusando antes de alguem tentar armar. Ela nunca foi medida contra
+//! o `bcdedit`, e no unico caso visto errou — o Kingston DataTraveler Max e
+//! `External hard disk media`, foi recusado em 25/08/2026 e aceito em
+//! 09/12/2026, no mesmo computador. A releitura e o unico juiz, e a causa da
+//! rejeicao continua sem ser conhecida.
 
 use crate::erro::{Erro, Resultado};
 use crate::portas::Firmware;
@@ -169,9 +172,10 @@ pub struct EntradaDeFirmware {
 impl EntradaDeFirmware {
     /// Se esta entrada, **relida** do `bcdedit`, aponta para onde se pediu.
     ///
-    /// E assim que C-6 se verifica, e nao por etiqueta nenhuma: quando o alvo e
-    /// midia removivel, o `bcdedit` responde "êxito" e mantem o valor antigo.
-    /// So a releitura revela — que e o que C-3 ja exige de toda escrita.
+    /// E assim que C-6 se verifica, e nao por etiqueta nenhuma: o `bcdedit` ja
+    /// respondeu "êxito" mantendo o valor antigo (25/08/2026), e por que ele
+    /// faz isso nao se sabe. So a releitura revela — que e o que C-3 ja exige
+    /// de toda escrita.
     pub fn aponta_para(&self, alvo: &Alvo) -> bool {
         self.alvo.as_ref() == Some(alvo)
     }
@@ -930,9 +934,9 @@ mod testes {
 
     #[test]
     fn o_alvo_relido_e_o_que_prova_se_o_bcdedit_aceitou() {
-        // C-6 na forma em que ele e verificavel. O `bcdedit` responde "êxito" e
-        // mantem o valor antigo quando o alvo e midia removivel; so a releitura
-        // revela.
+        // C-6 na forma em que ele e verificavel. O `bcdedit` ja respondeu
+        // "êxito" mantendo o valor antigo, e a causa nao se sabe; so a
+        // releitura revela.
         let entrada = ler(PT).entrada_do_arca().unwrap().entrada.clone();
 
         assert!(entrada.aponta_para(&Alvo::ParticaoComLetra('R')));

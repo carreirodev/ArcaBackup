@@ -11,9 +11,9 @@
 //!   comando de consulta, como o `arca list` — e por isso C-1 nao se aplica:
 //!   ele fala dos comandos que **armam**, e o mesmo raciocinio ja esta
 //!   registrado em [`super::resultado`].
-//! - **V-2 arma.** Desarma primeiro (C-1), recusa o dispositivo que C-6 e C-10
-//!   recusam, pede a confirmacao digitada, arma, avisa C-9 e reinicia. E o
-//!   mecanismo da E7 inteiro, com uma receita menor.
+//! - **V-2 arma.** Desarma primeiro (C-1), recusa o dispositivo partido entre
+//!   dois discos (C-10), pede a confirmacao digitada, arma, avisa C-9 e
+//!   reinicia. E o mecanismo da E7 inteiro, com uma receita menor.
 //!
 //! # Por que `--completo` pede confirmacao se nao destroi nada
 //!
@@ -371,10 +371,11 @@ fn armada(
     print!("{}", desarme::linha_do_desarme(desarme.as_ref()));
     print!("{}", linha("Imagem", &a_imagem(pasta)));
 
-    // C-6 e C-10, antes da confirmacao digitada: sao sobre o **dispositivo**,
-    // e valem para toda operacao que arma. Ninguem digita o nome inteiro de uma
-    // imagem para ouvir um nao que o WMI ja sabia dar. Ver
-    // [`crate::prevoo::julgar_o_dispositivo`] para os dois furos.
+    // C-10, antes da confirmacao digitada: e sobre o **dispositivo**, e vale
+    // para toda operacao que arma. Ninguem digita o nome inteiro de uma imagem
+    // para ouvir um nao que o WMI ja sabia dar. Ver
+    // [`crate::prevoo::julgar_o_dispositivo`] para o furo, e para a recusa
+    // pela etiqueta do Windows, que morava aqui ate 09/12/2026 (WPC-693).
     crate::prevoo::julgar_o_dispositivo(dispositivo, &discos).map_err(Erro::PreVooRecusou)?;
 
     // O computador nao apresentado, tambem antes da confirmacao e tambem no
@@ -908,22 +909,47 @@ mod testes {
         bancada.nada_foi_armado();
     }
 
+    /// Os discos desta mesa, com o do dispositivo etiquetado pelo Windows
+    /// como `Removable Media`.
     #[test]
-    fn o_completo_recusa_midia_removivel_antes_da_confirmacao() {
-        // C-6 (WPC-53, 28/09/2026). O `armar` pegaria a rejeicao silenciosa
-        // do `bcdedit` na releitura do `device` — mas so **depois** de a pessoa
-        // digitar o nome inteiro da imagem. O `MediaType` do WMI sabe antes.
-        let mut discos = crate::duplos::discos_desta_mesa();
-        discos[1].tipo_de_midia = TipoDeMidia::Removivel;
-        let bancada = Bancada::com_discos(discos);
+    fn o_completo_arma_num_dispositivo_que_o_windows_chama_de_midia_removivel() {
+        // Ate 09/12/2026 (WPC-693) este teste cobrava a recusa antes da
+        // confirmacao (WPC-53). A etiqueta nunca teve medicao por tras, e um
+        // pendrive preparado e um dispositivo: quem julga e a releitura do
+        // `armar`, e aqui o firmware do duplo grava.
+        let bancada = Bancada::com_discos(crate::duplos::discos_desta_mesa_com_midia_removivel());
 
-        let erro = executar(&bancada.contexto(), IMAGEM, true).unwrap_err();
+        executar(&bancada.contexto(), IMAGEM, true).expect("arma e reinicia");
 
         assert!(
-            matches!(erro, Erro::PreVooRecusou(RecusaDoPreVoo::MidiaRemovivel)),
-            "veio {erro}"
+            bancada
+                .arquivos
+                .conteudo_de(r"R:\arca\estado.json")
+                .is_some_and(|estado| estado.contains("\"situacao\": \"armado\""))
         );
-        bancada.nada_foi_armado();
+        assert!(
+            bancada
+                .firmware
+                .executados()
+                .iter()
+                .any(|argumentos| argumentos.contains(&"bootsequence".to_string())),
+            "nao marcou o boot unico"
+        );
+        assert_eq!(bancada.sistema.reinicios(), 1);
+    }
+
+    #[test]
+    fn o_ensaio_do_completo_passa_com_midia_removivel() {
+        let bancada = Bancada::com_discos(crate::duplos::discos_desta_mesa_com_midia_removivel());
+
+        executar(&bancada.ensaio(), IMAGEM, true).expect("ensaia");
+
+        assert!(
+            bancada.firmware.executados().is_empty(),
+            "o ensaio escreveu no firmware: {:?}",
+            bancada.firmware.executados()
+        );
+        assert_eq!(bancada.sistema.reinicios(), 0);
     }
 
     #[test]
@@ -957,7 +983,7 @@ mod testes {
 
     #[test]
     fn com_a_confirmacao_certa_o_completo_arma_e_so_entao_reinicia() {
-        // O controle das duas recusas acima — sem ele, um `--completo` que
+        // O controle das recusas acima — sem ele, um `--completo` que
         // recusasse sempre passaria nelas — e do contador que o teste de V-1
         // lê: aqui a consulta acontece, e uma vez so.
         let bancada = Bancada::com_discos(crate::duplos::discos_desta_mesa());
@@ -990,7 +1016,7 @@ mod testes {
 
     #[test]
     fn sem_completo_os_discos_fisicos_nao_sao_consultados() {
-        // V-1 nao arma, entao C-6 e C-10 nao tem o que proteger — e a
+        // V-1 nao arma, entao C-10 nao tem o que proteger — e a
         // consulta ao WMI custa uns 2 s num comando que existe para ser a
         // verificacao barata (WPC-53, AC 4).
         let bancada = Bancada::com_discos(crate::duplos::discos_desta_mesa());

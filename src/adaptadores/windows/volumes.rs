@@ -10,9 +10,11 @@
 //! externo e disco interno **nao sai daqui**: quem a faz e o
 //! `IOCTL_STORAGE_QUERY_PROPERTY`, que precisaria do handle que S-1 proibe.
 //!
-//! Isso nao deixa C-6 descoberto. A palavra final sobre `Removable Media` e
-//! do proprio `bcdedit`, lida pelo parser da etapa E2 — que e o unico lugar
-//! onde ela vale, porque e o `bcdedit` quem rejeita.
+//! Isso nao deixa C-6 descoberto, porque ele nao depende de etiqueta: o que o
+//! computador aceita como alvo da entrada de boot se descobre gravando o
+//! `device` e relendo, pelo parser da etapa E2 ([`crate::firmware`]). Ate
+//! 09/12/2026 (WPC-693) este paragrafo dava `Removable Media` como o que o
+//! `bcdedit` rejeita, e uma rejeicao por essa etiqueta ninguem mediu.
 
 use crate::erro::Resultado;
 use crate::portas::{DiscoFisico, Discos, TipoDeMidia, Volume};

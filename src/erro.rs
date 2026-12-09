@@ -32,8 +32,8 @@ pub enum Erro {
     ReceitaRecusada(crate::receita::RecusaDaReceita),
 
     /// O pre-voo recusou a operacao **antes** de qualquer gravacao (B-3, B-4,
-    /// C-6, C-10). Como o de C-2, este erro nunca chega depois de algo ter
-    /// sido tocado.
+    /// C-10). Como o de C-2, este erro nunca chega depois de algo ter sido
+    /// tocado.
     ///
     /// Sem prefixo desde a WPC-670 (08/12/2026): o pre-voo serve a quatro
     /// comandos, e "o pre-voo recusou" nomeava uma peca interna. O motivo
@@ -277,13 +277,25 @@ pub enum Erro {
         tem: String,
     },
 
-    /// C-6 na pratica, e pela primeira vez: o `bcdedit` respondeu "êxito" e
-    /// manteve o valor antigo do `device`.
+    /// C-6: o `bcdedit` respondeu "êxito" e manteve o valor antigo do
+    /// `device`. Quem revela e a releitura de C-3, e nao uma etiqueta.
     ///
-    /// E assim que a rejeicao silenciosa do §3.1 se revela — nao por etiqueta,
-    /// que essas palavras nao saem do `bcdedit`, mas pela releitura de C-3.
+    /// # O texto nao diz a causa, porque ninguem a sabe
+    ///
+    /// Ate 09/12/2026 (WPC-693) ele dizia "o que acontece com midia removivel.
+    /// Este dispositivo so boota pelo menu do F12". As duas metades estavam
+    /// erradas. A unica vez em que isto foi visto, em 25/08/2026, o disco era
+    /// um Kingston DataTraveler Max, que o Windows chama de `External hard
+    /// disk media` — e o mesmo pendrive, no mesmo `WPC`, foi aceito em
+    /// 09/12/2026 (WPC-684). O que mudou entre as duas datas nao foi isolado.
+    /// E o boot pelo menu do F12 nao e um modo de uso que o ARCA ofereca.
+    ///
+    /// O texto novo foi aprovado palavra por palavra, e e um so nos tres
+    /// lugares em que sai: o fim do `arca prepare`, o `arca sondar` ao criar a
+    /// entrada, e todo comando que arma. O que a pessoa pode fazer e o que ele
+    /// diz: usar outro dispositivo.
     #[error(
-        "a entrada de boot nao aceitou apontar para o dispositivo, o que acontece com midia removivel. Este dispositivo so boota pelo menu do F12"
+        "a entrada de boot deste computador nao aceitou apontar para o dispositivo. Nada foi armado. Use outro dispositivo"
     )]
     AlvoDoFirmwareRecusado {
         identificador: String,
@@ -684,6 +696,25 @@ mod testes {
             erro.to_string(),
             "ha 2 dispositivos ARCA conectados (E:, F:). Desconecte os que nao vai usar e rode \
              de novo"
+        );
+    }
+
+    #[test]
+    fn a_entrada_que_nao_aceitou_o_dispositivo_diz_o_texto_aprovado() {
+        // O texto foi aprovado palavra por palavra em 09/12/2026 (WPC-693), e
+        // sai com `erro: ` na frente, que e como o `main` imprime toda falha.
+        // O anterior dava a midia removivel como causa e mandava para o menu
+        // do F12: a causa ninguem sabe, e o modo F12 ficou fora do mapa.
+        let erro = Erro::AlvoDoFirmwareRecusado {
+            identificador: "{2b7e1d44-93c0-11f1-8a12-5c879c3e0a61}".to_string(),
+            esperado: "partition=R:".to_string(),
+            tem: r"partition=\Device\HarddiskVolume1".to_string(),
+        };
+
+        assert_eq!(
+            format!("erro: {erro}"),
+            "erro: a entrada de boot deste computador nao aceitou apontar para o dispositivo. \
+             Nada foi armado. Use outro dispositivo"
         );
     }
 

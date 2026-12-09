@@ -1,6 +1,6 @@
 //! `arca backup <nome>` — o pre-voo do §5.2, terminando antes de armar.
 //!
-//! Desarma (C-1), enumera imagens e discos, julga B-3, B-4, C-6 e C-10, lê a
+//! Desarma (C-1), enumera imagens e discos, julga B-3, B-4 e C-10, lê a
 //! Inicializacao Rapida (B-5) e roda o `chkdsk` (B-6). **Termina antes da
 //! confirmacao digitada**: confirmar e armar sao a etapa E7, e um comando que
 //! armasse aqui pularia o que o plano poe entre os dois.
@@ -83,9 +83,11 @@ pub fn executar(contexto: &Contexto, nome_bruto: &str) -> Resultado<()> {
 
     let pastas = imagens::enumerar(contexto.arquivos, &raiz_do_vault)?;
 
-    // A enumeracao de discos custa uma consulta ao WMI, e e ela que traz tres
-    // coisas de uma vez: o disco de origem para B-4, o `MediaType` de C-6, e a
-    // prova de que os dois rotulos estao no mesmo dispositivo fisico (C-10).
+    // A enumeracao de discos custa uma consulta ao WMI, e e ela que traz duas
+    // coisas de uma vez: o disco de origem para B-4, e a prova de que os dois
+    // rotulos estao no mesmo dispositivo fisico (C-10). Ate 09/12/2026
+    // (WPC-693) trazia uma terceira, o `MediaType` com que o pre-voo recusava
+    // midia removivel.
     let discos = contexto.discos.discos_fisicos()?;
     let origem = disco_de_origem(&discos, &dispositivo)?;
     // Outra consulta ao WMI, e antes do desarme pelo mesmo motivo: falhar
@@ -1011,6 +1013,123 @@ mod testes {
             "nao marcou o boot unico"
         );
         assert_eq!(bancada.sistema.reinicios(), 1);
+    }
+
+    // ─────────── a etiqueta do Windows nao recusa (WPC-693) ───────────
+
+    /// A bancada completa, com o disco do dispositivo etiquetado pelo Windows
+    /// como `Removable Media`.
+    fn bancada_com_midia_removivel() -> Bancada {
+        Bancada::com(
+            DiscosDeMentira::com_dispositivo()
+                .com_discos(crate::duplos::discos_desta_mesa_com_midia_removivel()),
+            vault_com_as_imagens().com(r"R:\boot\grub\grub.cfg", GRUB_INERTE),
+        )
+        .com_firmware(firmware_que_obedece())
+    }
+
+    #[test]
+    fn o_backup_arma_num_dispositivo_que_o_windows_chama_de_midia_removivel() {
+        // Ate 09/12/2026 o pre-voo recusava este dispositivo antes da
+        // confirmacao, com a tela mandando usar um SSD ou HD externo. A
+        // etiqueta nunca teve medicao por tras, e um pendrive preparado e um
+        // dispositivo: quem julga e a releitura do `armar`, e aqui o firmware
+        // do duplo grava.
+        let bancada = bancada_com_midia_removivel().digitando(&["2026-08-22_Apps"]);
+
+        executar(&bancada.contexto(false), "2026-08-22_Apps").expect("arma e reinicia");
+
+        assert!(
+            bancada
+                .arquivos
+                .conteudo_de(r"R:\arca\estado.json")
+                .is_some_and(|estado| estado.contains("\"situacao\": \"armado\""))
+        );
+        assert!(
+            bancada
+                .firmware
+                .executados()
+                .iter()
+                .any(|argumentos| argumentos.contains(&"bootsequence".to_string())),
+            "nao marcou o boot unico"
+        );
+        assert_eq!(bancada.sistema.reinicios(), 1);
+    }
+
+    #[test]
+    fn o_ensaio_do_backup_passa_com_midia_removivel() {
+        let bancada = bancada_com_midia_removivel();
+
+        executar(&bancada.contexto(true), "2026-08-22_Apps").expect("o ensaio passa");
+
+        assert!(
+            bancada.firmware.executados().is_empty(),
+            "o ensaio escreveu no firmware: {:?}",
+            bancada.firmware.executados()
+        );
+        assert_eq!(bancada.sistema.reinicios(), 0);
+    }
+
+    #[test]
+    fn um_bcdedit_que_nao_grava_o_device_recusa_depois_da_confirmacao_sem_armar_nada() {
+        // O custo aceito em 09/12/2026 (WPC-687): sem a recusa pela etiqueta,
+        // o "nao" de um computador que nao grava o `device` chega **depois** de
+        // a pessoa digitar o nome. Aqui a entrada `ARCA` aponta para `Z:`, o
+        // `bcdedit` responde "êxito" ao `/set device`, e a releitura mostra o
+        // mesmo `Z:`. A tela diz o texto aprovado, e nada fica armado.
+        let bancada = Bancada::com(
+            DiscosDeMentira::com_dispositivo(),
+            vault_com_as_imagens().com(r"R:\boot\grub\grub.cfg", GRUB_INERTE),
+        )
+        .com_firmware(
+            FirmwareDeMentira::novo()
+                .respondendo(
+                    "firmware",
+                    &FIRMWARE_PT.replace("partition=R:", "partition=Z:"),
+                )
+                .modelando_o_fwbootmgr(&["{bootmgr}"]),
+        )
+        .digitando(&["2026-08-22_Apps"]);
+
+        let erro = executar(&bancada.contexto(false), "2026-08-22_Apps").unwrap_err();
+
+        assert!(
+            matches!(erro, Erro::AlvoDoFirmwareRecusado { .. }),
+            "veio {erro}"
+        );
+        assert_eq!(
+            format!("erro: {erro}"),
+            "erro: a entrada de boot deste computador nao aceitou apontar para o dispositivo. \
+             Nada foi armado. Use outro dispositivo"
+        );
+        assert_eq!(bancada.console.lidas.get(), 1, "a confirmacao vem antes");
+        assert!(
+            bancada
+                .arquivos
+                .conteudo_de(r"R:\arca\estado.json")
+                .is_none(),
+            "gravou estado de job"
+        );
+        assert_eq!(
+            bancada
+                .arquivos
+                .conteudo_de(r"R:\boot\grub\grub.cfg")
+                .as_deref(),
+            Some(GRUB_INERTE),
+            "armou o grub.cfg"
+        );
+        assert!(
+            !bancada
+                .firmware
+                .executados()
+                .iter()
+                .any(
+                    |argumentos| argumentos.contains(&"bootsequence".to_string())
+                        && argumentos.first().map(String::as_str) == Some("/set")
+                ),
+            "marcou o boot unico"
+        );
+        assert_eq!(bancada.sistema.reinicios(), 0);
     }
 
     #[test]

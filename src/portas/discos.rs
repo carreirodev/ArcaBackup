@@ -7,14 +7,26 @@
 
 use crate::erro::Resultado;
 
-/// Como o Windows classifica a midia. A distincao importa porque o `bcdedit`
-/// **rejeita `Removable Media` em silencio** — responde "êxito" e mantem o
-/// valor antigo (C-6). Um pendrive nunca serve de dispositivo ARCA.
+/// Como o Windows classifica a midia.
+///
+/// Quem decide com isto e o `arca prepare` (PR-5): disco externo e midia
+/// removivel podem ser apagados para virar dispositivo; disco fixo e
+/// desconhecido, nao. E a trava que impede o comando de apagar o disco interno.
+///
+/// **A etiqueta nao diz se o computador boota no disco.** Ate 09/12/2026
+/// (WPC-693) este comentario afirmava que o `bcdedit` rejeita `Removable
+/// Media` em silencio e que um pendrive nunca serve de dispositivo. Nenhuma das
+/// duas afirmacoes tinha medicao por tras: a unica recusa vista, em 25/08/2026,
+/// foi de um Kingston DataTraveler Max, que o Windows chama de `External hard
+/// disk media`, e o mesmo pendrive foi aceito em 09/12/2026 (WPC-684). Um
+/// disco `Removable Media` ninguem mediu. Um pendrive preparado e um
+/// dispositivo (`GLOSSARY.md`), e o que o computador aceita se descobre
+/// gravando e relendo (C-6), em [`crate::armar`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TipoDeMidia {
-    /// `External hard disk media` — o que o `bcdedit` aceita.
+    /// `External hard disk media`.
     DiscoExterno,
-    /// `Removable Media` — recusado por C-6.
+    /// `Removable Media`.
     Removivel,
     DiscoFixo,
     Desconhecido,
@@ -116,9 +128,12 @@ pub struct DiscoFisico {
     /// `GetDriveType` em [`Volume::tipo_de_midia`]: o `MediaType` do WMI
     /// responde literalmente `External hard disk media` para o SSD externo e
     /// `Fixed hard disk media` para o interno. Sao as palavras da §3.1 do PRD,
-    /// que o `bcdedit` nao produz (D10) — elas saem daqui. E o sinal
-    /// antecipado de C-6, muito melhor do que o `DiscoFixo` que o
-    /// `GetDriveType` devolve para os dois.
+    /// que o `bcdedit` nao produz (D10) — elas saem daqui.
+    ///
+    /// **Nenhuma decisao lê este campo desde 09/12/2026 (WPC-693).** Ele era o
+    /// sinal com que o pre-voo recusava `Removable Media` antes da
+    /// confirmacao, e essa recusa saiu: ver [`TipoDeMidia`]. O `arca prepare`
+    /// decide pela mesma etiqueta, lida pela porta do particionador.
     pub tipo_de_midia: TipoDeMidia,
 
     /// O tamanho na regua que casa com a GPT da imagem (R-7). Ver [`Medida`]

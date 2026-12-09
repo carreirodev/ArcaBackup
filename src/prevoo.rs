@@ -30,7 +30,7 @@ use crate::firmware::Leitura;
 use crate::formato::{gigabytes, linha, tamanho};
 use crate::imagens::Pasta;
 use crate::nome::Nome;
-use crate::portas::{DiscoFisico, SaidaDeFerramenta, TipoDeMidia};
+use crate::portas::{DiscoFisico, SaidaDeFerramenta};
 use std::fmt;
 
 /// O comando que B-5 manda oferecer, com o que ele custa junto.
@@ -109,9 +109,6 @@ pub enum RecusaDoPreVoo {
     /// que a E4 deixou para esta etapa).
     DispositivoPartido { vault: char, boot: char },
 
-    /// O `ARCABOOT` esta em midia que o `bcdedit` recusa em silencio (C-6).
-    MidiaRemovivel,
-
     /// O dispositivo nao conhece este computador (WPC-665, ADR-0030). O nome
     /// e o do Windows, porque aqui ele ainda nao tem outro.
     ComputadorNaoApresentado { nome_no_windows: String },
@@ -134,8 +131,6 @@ pub enum RecusaDoPreVoo {
 //   disco em uso x0,45. As parcelas vao para o `arca.log`.
 // - C-10: com os dois rotulos em discos diferentes, a receita e o estado iriam
 //   para um e as imagens estariam no outro.
-// - C-6: o `bcdedit` recusa em silencio uma entrada que aponta para midia
-//   removivel — responde "exito" e mantem o valor antigo.
 // - WPC-665: o `arca sondar` apresenta o computador e cria a entrada de boot
 //   sem apagar nada do dispositivo; armar nao cria entrada (C-4).
 impl fmt::Display for RecusaDoPreVoo {
@@ -178,10 +173,6 @@ impl fmt::Display for RecusaDoPreVoo {
             RecusaDoPreVoo::DispositivoPartido { vault, boot } => write!(
                 f,
                 "o ARCAVAULT ({vault}:) e o ARCABOOT ({boot}:) estao em discos diferentes. Deixe conectado so o dispositivo ARCA"
-            ),
-            RecusaDoPreVoo::MidiaRemovivel => write!(
-                f,
-                "o Windows ve o dispositivo como midia removivel, e o computador nao consegue bootar nele sozinho. Use um SSD ou HD externo"
             ),
             RecusaDoPreVoo::ComputadorNaoApresentado { nome_no_windows } => write!(
                 f,
@@ -256,7 +247,7 @@ pub struct PreVoo<'a> {
     pub arma_em_seguida: bool,
 }
 
-/// As recusas de B-3, B-4, C-6 e C-10, na ordem em que valem a pena.
+/// As recusas de B-3, B-4 e C-10, na ordem em que valem a pena.
 ///
 /// A ordem e do mais barato de corrigir para o mais caro. Um nome ja usado se
 /// resolve digitando outro; um dispositivo partido exige desconectar hardware.
@@ -291,48 +282,51 @@ pub fn julgar(
     julgar_o_dispositivo(dispositivo, discos)
 }
 
-/// As duas recusas que valem para **toda** operacao que arma: C-6 e C-10.
+/// A recusa que vale para **toda** operacao que arma: o dispositivo partido
+/// entre dois discos (C-10).
 ///
-/// # Por que elas saíram do `julgar`, na etapa E9
+/// # Por que ela saiu do `julgar`, na etapa E9
 ///
 /// B-3 e B-4 falam do **backup** — de um nome que vai ser gravado e de espaco
-/// para gravar. Estas duas falam do **dispositivo**, e o `arca restore` arma
-/// no mesmo `grub.cfg` e no mesmo firmware.
+/// para gravar. Esta fala do **dispositivo**, e o `arca restore` arma no mesmo
+/// `grub.cfg` e no mesmo firmware.
 ///
-/// A primeira versao do `arca restore` não as chamava, e os dois furos eram
-/// reais:
-///
-/// - **C-6**: o `armar` relê o `device` depois de escrever e pega a rejeicao
-///   silenciosa (§3.1) — mas **depois** da confirmacao digitada. Aqui a
-///   confirmacao é o nome de uma imagem que vai apagar um disco, e ninguem a
-///   digita para ouvir um nao que o `MediaType` do WMI já sabia dar antes.
-/// - **C-10**: `dispositivo::encontrar` recusa rotulo **repetido**, e nao
-///   rotulo orfao. Com o dispositivo partido, o `estado.json` iria para o
-///   `ARCABOOT` de um dispositivo e o desfecho para o `ARCAVAULT` do outro —
-///   e a colheita procuraria o desfecho de um job no lugar errado.
+/// A primeira versao do `arca restore` não a chamava, e o furo era real:
+/// `dispositivo::encontrar` recusa rotulo **repetido**, e nao rotulo orfao. Com
+/// o dispositivo partido, o `estado.json` iria para o `ARCABOOT` de um
+/// dispositivo e o desfecho para o `ARCAVAULT` do outro — e a colheita
+/// procuraria o desfecho de um job no lugar errado.
 ///
 /// A E11 (`arca verify --completo`) e a E12 (`arca sondar`) nasceram depois e
-/// repetiram o furo, e ficaram assim ate 28/09/2026 (WPC-53). Hoje os quatro
-/// comandos que armam passam por aqui.
+/// repetiram o furo, e ficaram assim ate 28/09/2026 (WPC-53). Hoje todo
+/// comando que arma passa por aqui.
 ///
 /// Duas versoes da mesma regra divergem na primeira mudanca. Esta e uma so.
+///
+/// # A etiqueta do Windows saiu daqui em 09/12/2026 (WPC-693)
+///
+/// Ate essa data esta funcao recusava duas coisas, e a etiqueta vinha antes de
+/// C-10: o disco do `ARCABOOT` que o `MediaType` do WMI chama de `Removable
+/// Media` era recusado antes da confirmacao, com a tela mandando usar um SSD
+/// ou HD externo. O argumento era poupar a pessoa de digitar o nome de uma
+/// imagem para ouvir um nao que a etiqueta ja sabia dar.
+///
+/// **A etiqueta nunca soube.** A recusa nao tinha medicao por tras, e no unico
+/// caso medido ela errou: o Kingston DataTraveler Max e `External hard disk
+/// media`, foi recusado pelo `bcdedit` em 25/08/2026 e aceito em 09/12/2026,
+/// quando o boot unico levou o `WPC` ao menu do Clonezilla dele, sem F12
+/// (WPC-684). Um disco `Removable Media` ninguem mediu. Um pendrive preparado
+/// pelo `arca prepare` e um dispositivo (`GLOSSARY.md`), e quem julga e a
+/// releitura de [`crate::armar`]: gravar para onde a entrada de boot aponta e
+/// conferir relendo (C-6).
+///
+/// O custo foi aceito na decisao (WPC-687): num dispositivo em que o `bcdedit`
+/// nao grave, o "nao" chega **depois** da confirmacao digitada, em vez de
+/// antes. Nada fica armado nos dois casos.
 pub fn julgar_o_dispositivo(
     dispositivo: &Dispositivo,
     discos: &[DiscoFisico],
 ) -> Result<(), RecusaDoPreVoo> {
-    // C-6: o sinal antecipado agora e o `MediaType` do WMI, e nao o
-    // `GetDriveType` — que classifica este mesmo SSD externo como disco fixo e
-    // nao distingue nada (§3.1, D10).
-    let do_dispositivo = dispositivo
-        .boot
-        .as_ref()
-        .and_then(|boot| boot.letra)
-        .and_then(|letra| discos.iter().find(|disco| disco.tem_a_letra(letra)));
-
-    if do_dispositivo.is_some_and(|disco| disco.tipo_de_midia == TipoDeMidia::Removivel) {
-        return Err(RecusaDoPreVoo::MidiaRemovivel);
-    }
-
     // A pendencia que a E4 deixou nomeada para a E6: C-10 recusa rotulo
     // **repetido**, e nao rotulo orfao. Com dois dispositivos meio prontos na
     // mesa — um so com o `ARCAVAULT`, o outro so com o `ARCABOOT` — cada
@@ -617,7 +611,7 @@ mod testes {
     use crate::computador::NomeDoComputador;
     use crate::duplos::{PLACA_DO_NOTE, PLACA_DO_WPC, volume};
     use crate::imagens::Especie;
-    use crate::portas::Volume;
+    use crate::portas::{TipoDeMidia, Volume};
     use crate::receita::Disco;
 
     const MAIOR_IMAGEM: u64 = 38_823_813_652;
@@ -1013,21 +1007,29 @@ mod testes {
         );
     }
 
-    // ────────────────────────── C-6 ──────────────────────────
+    // ─────────────── a etiqueta do Windows nao recusa (WPC-693) ───────────────
 
     #[test]
-    fn midia_removivel_e_recusa_e_o_sinal_vem_do_wmi() {
-        // O `GetDriveType` classifica o SSD externo desta mesa como disco
-        // **fixo** e nao distingue nada. O `MediaType` do WMI responde
-        // `Removable Media` para um pendrive — e sao as palavras da §3.1 que o
-        // `bcdedit` nao produz (D10).
+    fn midia_removivel_passa_pelo_pre_voo() {
+        // Ate 09/12/2026 (WPC-693) este teste se chamava
+        // `midia_removivel_e_recusa_e_o_sinal_vem_do_wmi` e cobrava o
+        // contrario: o disco que o `MediaType` do WMI chama de `Removable
+        // Media` era recusado aqui, antes da confirmacao. Essa recusa nunca
+        // teve medicao por tras, e no unico caso medido a etiqueta errou: o
+        // Kingston DataTraveler Max e `External hard disk media`, foi
+        // recusado pelo `bcdedit` em 25/08/2026 e aceito em 09/12/2026. Quem
+        // julga e a releitura de [`crate::armar`] (C-6).
+        //
+        // **Um disco `Removable Media` nunca foi medido.** O que este teste
+        // prova e que o ARCA o deixa passar, e nao que o computador boota
+        // nele.
         let com_pendrive = vec![
             disco(0, "INTERNO", &['C'], TipoDeMidia::DiscoFixo),
             disco(1, "PENDRIVE", &['E', 'R'], TipoDeMidia::Removivel),
         ];
 
         let estimativa = estimar(&pastas(), &sem_donos(), &com_pendrive[0], LIVRE);
-        assert!(matches!(
+        assert_eq!(
             julgar(
                 &nome("2026-08-22_Apps"),
                 &pastas(),
@@ -1036,8 +1038,31 @@ mod testes {
                 &com_pendrive,
                 &sem_donos()
             ),
-            Err(RecusaDoPreVoo::MidiaRemovivel)
-        ));
+            Ok(())
+        );
+        assert_eq!(julgar_o_dispositivo(&dispositivo(), &com_pendrive), Ok(()));
+    }
+
+    #[test]
+    fn o_arcaboot_num_pendrive_alheio_continua_recusado_como_dispositivo_partido() {
+        // O `ARCAVAULT` num disco, e o unico volume de boot da mesa num
+        // pendrive que o Windows chama de `Removable Media`. Ate 09/12/2026 a
+        // etiqueta recusava este caso primeiro, e por outro motivo; sem ela,
+        // quem tem de pegar e C-10, e pega: os dois rotulos estao em discos
+        // diferentes.
+        let com_pendrive_alheio = vec![
+            disco(0, "INTERNO", &['C'], TipoDeMidia::DiscoFixo),
+            disco(1, "O DISPOSITIVO", &['E'], TipoDeMidia::DiscoExterno),
+            disco(2, "PENDRIVE", &['R'], TipoDeMidia::Removivel),
+        ];
+
+        assert_eq!(
+            julgar_o_dispositivo(&dispositivo(), &com_pendrive_alheio),
+            Err(RecusaDoPreVoo::DispositivoPartido {
+                vault: 'E',
+                boot: 'R'
+            })
+        );
     }
 
     // ────────────────── B-5, B-6 e a saida do §5.2 ──────────────────
@@ -1562,7 +1587,6 @@ mod testes {
                 vault: 'E',
                 boot: 'R',
             },
-            RecusaDoPreVoo::MidiaRemovivel,
         ];
 
         for recusa in todas {

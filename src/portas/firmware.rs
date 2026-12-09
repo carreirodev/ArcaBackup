@@ -15,8 +15,9 @@ pub trait Firmware {
 
     /// Executa uma escrita no `bcdedit` e devolve o que ele imprimiu.
     ///
-    /// O retorno **nunca** basta como prova (C-3): o `bcdedit` responde
-    /// "êxito" e mantem o valor antigo quando o alvo e `Removable Media`.
+    /// O retorno **nunca** basta como prova (C-3): o `bcdedit` ja respondeu
+    /// "êxito" mantendo o valor antigo (25/08/2026, com um Kingston
+    /// DataTraveler Max; a causa nao foi determinada).
     /// Quem chama confere depois com [`Firmware::enumerar`].
     fn executar(&self, argumentos: &[&str]) -> Resultado<String>;
 }

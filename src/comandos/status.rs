@@ -19,7 +19,7 @@ use crate::estado::{self, Estado};
 use crate::firmware::{self, Alvo, Leitura};
 use crate::formato::{linha, tamanho};
 use crate::imagens::{self, Pasta};
-use crate::portas::{Arquivos, TipoDeMidia, Volume};
+use crate::portas::{Arquivos, Volume};
 
 use super::list;
 
@@ -271,7 +271,13 @@ pub fn montar(diagnostico: &Diagnostico) -> String {
     saida
 }
 
-/// As duas particoes, e o aviso de C-6 quando couber.
+/// As duas particoes, e mais nada.
+///
+/// Ate 09/12/2026 (WPC-693) o bloco fechava com uma terceira linha quando o
+/// Windows chamava o `ARCABOOT` de midia removivel: "este dispositivo so boota
+/// pelo menu do F12". Ela dava como certa uma recusa do `bcdedit` que ninguem
+/// mediu num disco assim, e saiu sem deixar outra no lugar. O que o computador
+/// aceita so se sabe gravando e relendo, e isso e do [`crate::armar`].
 fn secao_do_dispositivo(dispositivo: &Dispositivo) -> String {
     let mut saida = String::from("Dispositivo ARCA\n");
 
@@ -297,17 +303,6 @@ fn secao_do_dispositivo(dispositivo: &Dispositivo) -> String {
             None => "ausente · sem ele nao da para armar".to_string(),
         },
     ));
-
-    // C-6: o Windows chama o `ARCABOOT` de midia removivel, e o `bcdedit`
-    // recusa esse alvo em silencio — responde "exito" e mantem o valor
-    // antigo. O que a pessoa precisa saber e so a consequencia.
-    if dispositivo
-        .boot
-        .as_ref()
-        .is_some_and(|boot| boot.tipo_de_midia == TipoDeMidia::Removivel)
-    {
-        saida.push_str("  Midia removivel: este dispositivo so boota pelo menu do F12.\n");
-    }
 
     saida
 }
@@ -1653,24 +1648,33 @@ mod testes {
     }
 
     #[test]
-    fn midia_removivel_leva_o_aviso_de_c6() {
-        // O `bcdedit` recusa esse alvo respondendo "êxito". O aviso vem do
-        // Windows, que ja sabe que aquilo e um pendrive, e chega antes de
-        // alguem tentar armar. Desde a WPC-670 ele e uma linha, sem o ID.
-        let dispositivo = Dispositivo {
+    fn midia_removivel_nao_muda_nada_no_status() {
+        // Ate 09/12/2026 (WPC-693) este teste se chamava
+        // `midia_removivel_leva_o_aviso_de_c6`, e a tela ganhava a linha
+        // "Midia removivel: este dispositivo so boota pelo menu do F12." A
+        // linha afirmava o que ninguem mediu, e mandava para um modo de uso
+        // que ficou fora do mapa. Ela saiu, e nenhuma entrou no lugar: o bloco
+        // e o do dispositivo desta mesa, comparado com o literal.
+        let removivel = Dispositivo {
             boot: Some(Volume {
-                tipo_de_midia: TipoDeMidia::Removivel,
+                sistema_de_arquivos: "FAT32".to_string(),
+                tipo_de_midia: crate::portas::TipoDeMidia::Removivel,
                 ..volume(dispositivo::ARCABOOT, 'R', 1_700_000_000, 1_070_000_000)
             }),
             ..dispositivo_conectado()
         };
 
-        let saida = montar_com(&dispositivo, PT);
-        assert!(
-            saida.contains("  Midia removivel: este dispositivo so boota pelo menu do F12.\n"),
-            "{saida}"
+        assert_eq!(
+            secao_do_dispositivo(&removivel),
+            "Dispositivo ARCA\n  \
+             ARCAVAULT ....................... E: · NTFS · 236,6 GB\n  \
+             ARCABOOT ........................ R: · FAT32 · 1,6 GB\n"
         );
-        assert!(!saida.contains("(C-6)"), "{saida}");
+
+        let saida = montar_com(&removivel, PT);
+        assert_eq!(saida, montar_com(&dispositivo_conectado(), PT));
+        assert!(!saida.contains("removivel"), "{saida}");
+        assert!(!saida.contains("F12"), "{saida}");
     }
 
     #[test]
@@ -1722,7 +1726,6 @@ mod testes {
     #[test]
     fn o_dispositivo_normal_nao_leva_aviso_nenhum() {
         let saida = montar_com(&dispositivo_conectado(), PT);
-        assert!(!saida.contains("Midia removivel"), "{saida}");
         assert!(!pede_para_remover_o_ssd(&saida), "{saida}");
     }
 

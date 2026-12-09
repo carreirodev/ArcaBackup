@@ -17,9 +17,9 @@
 //!
 //! # Ele arma como os outros tres, e nao faz mais nada
 //!
-//! Desarma (C-1), imprime o que ja aconteceu, recusa o dispositivo que C-6 e
-//! C-10 recusam, pergunta, arma, avisa C-9 e reinicia. O que muda e a
-//! receita: sem `ocs-sr`, sem `ocs-chkimg`, sem `savedisk` e sem
+//! Desarma (C-1), imprime o que ja aconteceu, recusa o dispositivo partido
+//! entre dois discos (C-10), pergunta, arma, avisa C-9 e reinicia. O que muda
+//! e a receita: sem `ocs-sr`, sem `ocs-chkimg`, sem `savedisk` e sem
 //! `restoredisk` — so `lsblk`, e nada e escrito fora do `ARCAVAULT`.
 //!
 //! # Por que ele nao lê imagem nenhuma antes de armar
@@ -43,8 +43,8 @@
 //! e a sondagem vai para a pasta dele, sem tocar na dos outros. Ver
 //! [`crate::computador`] e o ADR-0030.
 //!
-//! A placa sem numero unico e recusada **antes** da pergunta, junto de C-6 e
-//! C-10: sem numero, a sondagem nao teria pasta que fosse so deste computador.
+//! A placa sem numero unico e recusada **antes** da pergunta, junto de C-10:
+//! sem numero, a sondagem nao teria pasta que fosse so deste computador.
 //!
 //! # E cria a entrada de firmware que falta (WPC-664)
 //!
@@ -83,7 +83,7 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
 
     // A pergunta pelo computador tambem vem antes do desarme, e pelo mesmo
     // motivo: e outra consulta ao WMI (WPC-663). A placa sem numero so e
-    // recusada adiante, junto de C-6 e C-10, depois do cabecalho que conta o
+    // recusada adiante, junto de C-10, depois do cabecalho que conta o
     // desarme.
     let do_windows = contexto.sistema.computador()?;
     let placa = NumeroDaPlaca::novo(&do_windows.numero_da_placa);
@@ -124,9 +124,10 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
         })
     );
 
-    // C-6 e C-10, antes da pergunta: sao sobre o **dispositivo**, e valem para
-    // toda operacao que arma. A E12 nasceu sem elas, como a E9 tinha nascido
-    // — ver [`crate::prevoo::julgar_o_dispositivo`] para os dois furos.
+    // C-10, antes da pergunta: e sobre o **dispositivo**, e vale para toda
+    // operacao que arma. A E12 nasceu sem ela, como a E9 tinha nascido — ver
+    // [`crate::prevoo::julgar_o_dispositivo`] para o furo, e para a recusa
+    // pela etiqueta do Windows, que morava aqui ate 09/12/2026 (WPC-693).
     prevoo::julgar_o_dispositivo(&dispositivo, &discos).map_err(Erro::PreVooRecusou)?;
 
     // A placa sem numero unico, tambem antes da pergunta e tambem no ensaio:
@@ -823,22 +824,47 @@ mod testes {
         bancada.nada_foi_armado();
     }
 
+    /// Os discos desta mesa, com o do dispositivo etiquetado pelo Windows
+    /// como `Removable Media`.
     #[test]
-    fn o_sondar_recusa_midia_removivel_antes_da_pergunta() {
-        // C-6 (WPC-53, 28/09/2026). O `armar` pegaria a rejeicao silenciosa
-        // do `bcdedit` na releitura do `device` — mas so **depois** do sim.
-        // O `MediaType` do WMI sabe antes, e a pergunta nao chega a ser feita.
-        let mut discos = crate::duplos::discos_desta_mesa();
-        discos[1].tipo_de_midia = TipoDeMidia::Removivel;
-        let bancada = Bancada::com_discos(discos);
+    fn o_sondar_arma_num_dispositivo_que_o_windows_chama_de_midia_removivel() {
+        // Ate 09/12/2026 (WPC-693) este teste cobrava a recusa antes da
+        // pergunta (WPC-53). A etiqueta nunca teve medicao por tras, e um
+        // pendrive preparado e um dispositivo: quem julga e a releitura do
+        // `armar`, e aqui o firmware do duplo grava.
+        let bancada = Bancada::com_discos(crate::duplos::discos_desta_mesa_com_midia_removivel());
 
-        let erro = executar(&bancada.contexto()).unwrap_err();
+        executar(&bancada.contexto()).expect("arma e reinicia");
 
         assert!(
-            matches!(erro, Erro::PreVooRecusou(RecusaDoPreVoo::MidiaRemovivel)),
-            "veio {erro}"
+            bancada
+                .arquivos
+                .conteudo_de(r"R:\arca\estado.json")
+                .is_some_and(|estado| estado.contains("\"situacao\": \"armado\""))
         );
-        bancada.nada_foi_armado();
+        assert!(
+            bancada
+                .firmware
+                .executados()
+                .iter()
+                .any(|argumentos| argumentos.contains(&"bootsequence".to_string())),
+            "nao marcou o boot unico"
+        );
+        assert_eq!(bancada.sistema.reinicios(), 1);
+    }
+
+    #[test]
+    fn o_ensaio_do_sondar_passa_com_midia_removivel() {
+        let bancada = Bancada::com_discos(crate::duplos::discos_desta_mesa_com_midia_removivel());
+
+        executar(&bancada.ensaio()).expect("ensaia");
+
+        assert!(
+            bancada.firmware.executados().is_empty(),
+            "o ensaio escreveu no firmware: {:?}",
+            bancada.firmware.executados()
+        );
+        assert_eq!(bancada.sistema.reinicios(), 0);
     }
 
     #[test]
@@ -872,7 +898,7 @@ mod testes {
 
     #[test]
     fn com_o_sim_o_sondar_arma_e_so_entao_reinicia() {
-        // O controle das duas recusas acima: sem ele, um `sondar` que
+        // O controle das recusas acima: sem ele, um `sondar` que
         // recusasse sempre passaria nelas. O dispositivo desta mesa tem os
         // dois rotulos no mesmo disco externo, e passa.
         let bancada = Bancada::com_discos(crate::duplos::discos_desta_mesa());
@@ -1226,6 +1252,52 @@ mod testes {
                 .arquivos
                 .conteudo_de(r"R:\arca\estado.json")
                 .is_none()
+        );
+        assert_eq!(nome_gravado(&bancada, PLACA_DO_WPC), None);
+        assert_eq!(bancada.firmware.ordem_permanente(), vec!["{bootmgr}"]);
+        assert_eq!(bancada.sistema.reinicios(), 0);
+    }
+
+    #[test]
+    fn um_bcdedit_que_nao_grava_o_device_da_entrada_nova_nao_arma_nada() {
+        // O lugar em que o `arca sondar` encontra a recusa da releitura: o
+        // computador nao tem entrada, o `/copy` a cria, e o `/set device`
+        // responde "êxito" sem gravar — o `bcdedit` de 25/08/2026. A tela diz
+        // o texto aprovado em 09/12/2026 (WPC-693), e nada fica armado.
+        let mut bancada = Bancada::com_discos(crate::duplos::discos_desta_mesa());
+        bancada.firmware = FirmwareDeMentira::novo()
+            .respondendo("firmware", &firmware_sem_a_entrada())
+            .modelando_o_fwbootmgr(&["{bootmgr}"])
+            .copiando_o_bootmgr_para(GUID_NOVO)
+            .respondendo_exito_sem_gravar_o_device();
+
+        let erro = executar(&bancada.contexto()).unwrap_err();
+
+        assert!(
+            matches!(erro, Erro::AlvoDoFirmwareRecusado { .. }),
+            "veio {erro}"
+        );
+        assert_eq!(
+            format!("erro: {erro}"),
+            "erro: a entrada de boot deste computador nao aceitou apontar para o dispositivo. \
+             Nada foi armado. Use outro dispositivo"
+        );
+        assert!(
+            bancada
+                .arquivos
+                .conteudo_de(r"R:\arca\estado.json")
+                .is_none()
+        );
+        assert_eq!(
+            bancada
+                .arquivos
+                .conteudo_de(r"R:\boot\grub\grub.cfg")
+                .as_deref(),
+            Some(GRUB_INERTE)
+        );
+        assert_eq!(
+            bancada.posicao_de(&["/set", "{fwbootmgr}", "bootsequence"]),
+            None
         );
         assert_eq!(nome_gravado(&bancada, PLACA_DO_WPC), None);
         assert_eq!(bancada.firmware.ordem_permanente(), vec!["{bootmgr}"]);

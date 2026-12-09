@@ -148,7 +148,8 @@ pub fn criar_a_entrada(
 
     // O `device`, a descrição e o `path` — **o `device` primeiro**, ver acima.
     // As três com releitura de C-3: o sucesso do `bcdedit` nunca é prova, e
-    // com mídia removível ele responde "êxito" mantendo o valor antigo (C-6).
+    // ele já respondeu "êxito" mantendo o valor antigo (C-6; visto em
+    // 25/08/2026, e a causa não foi determinada).
     let _ = ferramenta.executar(&[
         "/set",
         &identificador,
@@ -611,7 +612,12 @@ mod testes {
             matches!(erro, Erro::AlvoDoFirmwareRecusado { .. }),
             "{erro:?}"
         );
-        assert!(erro.to_string().contains("F12"), "{erro}");
+        // Até 09/12/2026 este teste exigia "F12" no texto (WPC-693).
+        assert_eq!(
+            erro.to_string(),
+            "a entrada de boot deste computador nao aceitou apontar para o dispositivo. \
+             Nada foi armado. Use outro dispositivo"
+        );
     }
 
     #[test]
@@ -855,30 +861,18 @@ mod testes {
         );
     }
 
-    /// O `bcdedit` do C-6: responde "êxito" ao `/set device` e não escreve.
-    /// Todo o resto passa para o duplo.
-    struct DeviceQueNaoPega(FirmwareDeMentira);
-
-    impl Firmware for DeviceQueNaoPega {
-        fn enumerar(&self, alvo: &str) -> Resultado<String> {
-            self.0.enumerar(alvo)
-        }
-
-        fn executar(&self, argumentos: &[&str]) -> Resultado<String> {
-            if let ["/set", _, "device", _] = argumentos {
-                return Ok("A operação foi concluída com êxito.".to_string());
-            }
-            self.0.executar(argumentos)
-        }
-    }
-
     #[test]
     fn a_entrada_nova_sai_da_ordem_mesmo_quando_a_releitura_recusa() {
         // Pego na revisao da WPC-664: o `/copy` poe a entrada na ordem, e a
         // retirada ficava depois das tres releituras. Uma recusa ali deixava
         // a entrada na ordem permanente — e no `sondar`, que nao reusa, nada
         // mais a tiraria.
-        let ferramenta = DeviceQueNaoPega(firmware_sem_entrada());
+        //
+        // O `bcdedit` aqui e o de 25/08/2026: responde "êxito" ao `/set
+        // device` e não escreve. Até 09/12/2026 (WPC-693) quem fazia isso era
+        // um embrulho local deste módulo; passou para o duplo, que as bancadas
+        // dos comandos também usam.
+        let ferramenta = firmware_sem_entrada().respondendo_exito_sem_gravar_o_device();
         let antes = firmware::ler(&ordem_desta_mesa());
 
         let erro = criar_a_entrada(&ferramenta, 'R', &antes).unwrap_err();
@@ -887,6 +881,6 @@ mod testes {
             matches!(erro, Erro::AlvoDoFirmwareRecusado { .. }),
             "{erro:?}"
         );
-        assert_eq!(ferramenta.0.ordem_permanente(), vec![BOOTMGR.to_string()]);
+        assert_eq!(ferramenta.ordem_permanente(), vec![BOOTMGR.to_string()]);
     }
 }

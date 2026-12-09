@@ -849,14 +849,15 @@ Ao contrário dos outros comandos que armam, a sondagem não pede um nome digita
 
 #### O que ela recusa antes da pergunta
 
-As duas recusas que valem para todo comando que arma, porque falam do **dispositivo** e não da operação, e uma que é deste comando:
+A recusa que vale para todo comando que arma, porque fala do **dispositivo** e não da operação, e uma que é deste comando:
 
-- **C-6** — o Windows classifica o disco do `ARCABOOT` como **mídia removível** (o `MediaType` do WMI). O `bcdedit` recusa esse alvo em silêncio: responde "êxito" e mantém o valor antigo. Um dispositivo assim boota por F12, nunca por entrada de firmware.
 - **C-10** — o `ARCAVAULT` e o `ARCABOOT` estão em **discos físicos diferentes**: dois dispositivos meio prontos na mesa, cada rótulo aparecendo uma vez. O `estado.json` iria para um e o desfecho da sondagem para o outro, e o `arca resultado` procuraria o desfecho no lugar errado.
 
 - **A placa-mãe sem número único.** O Windows responde o `UUID` vazio, fora da forma, ou um enchimento que o fabricante grava igual em muitas placas (só zeros, só `F`, ou `03000200-0400-0500-0006-000700080009`). Sem o número, as sondagens e as imagens deste computador se confundiriam com as de outro, e a recusa é definitiva.
 
-As três acontecem depois do cabeçalho (e da linha `Receita anterior ... desarmada`, quando havia um job armado), que já contam o que aconteceu, e **antes** da pergunta. Nada é armado. E valem também no `--dry-run`, que não desarma mas recusa igual. Saber isso custa uma consulta a mais ao WMI, a mesma que o `arca backup` e o `arca restore` já fazem.
+As duas acontecem depois do cabeçalho (e da linha `Receita anterior ... desarmada`, quando havia um job armado), que já contam o que aconteceu, e **antes** da pergunta. Nada é armado. E valem também no `--dry-run`, que não desarma mas recusa igual. Saber isso custa uma consulta a mais ao WMI, a mesma que o `arca backup` e o `arca restore` já fazem.
+
+O que o Windows diz do disco do dispositivo, disco externo ou mídia removível, não recusa nada. Se o computador não aceitar o dispositivo, quem diz é a releitura depois de gravar a entrada de boot, com `a entrada de boot deste computador nao aceitou apontar para o dispositivo` (ver o diagnóstico de erros).
 
 #### O que aparece na tela
 
@@ -968,14 +969,13 @@ O nome é julgado **antes de tocar no dispositivo**: um nome recusado não preci
 5. **Julga o pré-voo**:
    - **B-3** — o nome já existe? Recusa mesmo se a pasta for resíduo. As imagens de todos os computadores ficam lado a lado na raiz do `ARCAVAULT`, e quando a pasta é de outro computador a recusa diz de qual: *"ja ha uma imagem chamada `2026-08-22_Apps` no dispositivo, e ela e do `WPC`"*.
    - **B-4** — cabe? O mínimo é o maior entre *maior imagem deste computador × 1,3* e *em uso × 0,45*. A imagem de outro computador não entra na conta: ela diz quanto ocupou o disco de lá (WPC-672). Entre 1× e 1,5× disso: avisa e pede confirmação.
-   - **C-6** — o dispositivo é mídia removível que o `bcdedit` recusaria como alvo?
    - **C-10** — o `ARCAVAULT` e o volume de boot estão em discos físicos diferentes, como dois dispositivos meio prontos? (Mais de um dispositivo inteiro já foi recusado no passo 2.)
    - **O computador está apresentado?** O dispositivo tem de conhecê-lo, e o firmware dele tem de ter a entrada `ARCA`. Faltando uma das duas, recusa e manda rodar `arca sondar` ([ADR-0030](docs/adr/0030-um-dispositivo-serve-a-varios-computadores.md)). A placa-mãe sem número único também é recusada aqui: ela nunca pode ser apresentada.
 6. **Lê a Inicialização Rápida** (B-5) — direto do registro, em `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Power` → `HiberbootEnabled`. Nunca do `powercfg /a`, que responde traduzido. Valor ausente é **"não se sabe"**, nunca "desativada".
 7. **Roda `chkdsk /scan`** no volume do **sistema** (B-6) — julgado pelo **código de saída**, nunca pelo texto, que vem traduzido. Leva ~16 s nesta máquina.
 8. **Descobre o disco de origem** no oráculo (§4.5). Se a linha dele traz uma sobra de outro sistema no disco inteiro, como um `zfs_member`, recusa aqui. Sendo `zfs_member`, a recusa manda rodar `arca clean` ([§6.10](#610-arca-clean)); sendo outra sobra, manda tirá-la fora do ARCA e rodar `arca sondar` (ver o diagnóstico de erros). O `--dry-run` avisa a mesma coisa no pré-voo, com o mesmo conselho.
 9. **Pede a confirmação por extenso** — o nome da imagem, comparação exata, uma tentativa só.
-10. **Arma**: grava a receita, reaponta a entrada de firmware, marca o boot único — e **relê cada uma** para provar que aconteceu.
+10. **Arma**: grava a receita, reaponta a entrada de firmware, marca o boot único — e **relê cada uma** para provar que aconteceu. A entrada é a primeira: se a releitura mostra que ela não ficou apontando para o dispositivo, o comando recusa aqui, sem ter gravado receita nem marcado boot único (C-6).
 11. **Avisa para remover o SSD** e reinicia.
 
 #### Não há "digite o nome do disco"
@@ -1454,7 +1454,7 @@ Sem `--completo`, o comando **não desarma** — desarmar é obrigação dos com
 
 Os dois caminhos recusam **antes** de conferir ou armar qualquer coisa: imagem inexistente, pasta que é resíduo, ou `MD5SUMS` que não serve.
 
-O `--completo` recusa ainda, depois do desarme e **antes** da confirmação digitada, as duas coisas que todo comando que arma recusa sobre o **dispositivo**: o disco do `ARCABOOT` que o Windows classifica como mídia removível (**C-6**), e o `ARCAVAULT` e o `ARCABOOT` em discos físicos diferentes (**C-10**) — também no `--dry-run`, que não desarma mas recusa igual. Ninguém digita o nome inteiro de uma imagem para ouvir um não que o WMI já sabia dar. Recusa também, no mesmo momento, o computador que não foi apresentado ao dispositivo, e manda rodar `arca sondar`: a imagem pode ser de qualquer computador, mas o boot único é o deste. Sem `--completo` o comando não arma, e não faz nenhuma dessas consultas: confere a imagem em qualquer computador.
+O `--completo` recusa ainda, depois do desarme e **antes** da confirmação digitada, o que todo comando que arma recusa sobre o **dispositivo**: o `ARCAVAULT` e o `ARCABOOT` em discos físicos diferentes (**C-10**) — também no `--dry-run`, que não desarma mas recusa igual. Ninguém digita o nome inteiro de uma imagem para ouvir um não que o WMI já sabia dar. Recusa também, no mesmo momento, o computador que não foi apresentado ao dispositivo, e manda rodar `arca sondar`: a imagem pode ser de qualquer computador, mas o boot único é o deste. Sem `--completo` o comando não arma, e não faz nenhuma dessas consultas: confere a imagem em qualquer computador.
 
 ---
 
@@ -1483,7 +1483,7 @@ Um script antigo que passe a flag recebe erro de uso, e não um argumento ignora
 | # | Defesa | O que impede |
 |---|---|---|
 | 1 | Desarma incondicionalmente e **diz que desarmou**, quando havia um job armado, antes de qualquer recusa | Um job sumir em silêncio |
-| 2 | Recusa mídia removível como alvo de entrada de boot, mais de um dispositivo conectado e o dispositivo partido entre dois discos (C-6, C-10) | Armar num dispositivo errado, ou num partido entre dois |
+| 2 | Recusa mais de um dispositivo conectado e o dispositivo partido entre dois discos (C-10) | Armar num dispositivo errado, ou num partido entre dois |
 | 2a | Recusa o computador que não foi apresentado ao dispositivo, antes de mostrar a lista, e manda rodar `arca sondar` | Armar num computador cujos discos ninguém sondou, ou cujo firmware não tem a entrada `ARCA` |
 | 3 | Resíduo nunca ganha número na lista | Digitar um número que não se pode restaurar |
 | 3a | **R-9: só a imagem deste computador ganha número, e a de outro é recusada pelo nome**, nomeando o computador de onde ela saiu | Restaurar no `NOTE-TRABALHO` a imagem do `WPC` porque os dois têm o mesmo SSD — o que passaria por R-7 |
@@ -1799,7 +1799,7 @@ O `wipefs` apagou 16 bytes no deslocamento `0x3b9e604000`, a tabela de partiçã
 
 #### O que ela recusa antes da pergunta
 
-As duas de sempre, de todo comando que arma (**C-6** e **C-10**), o computador que não foi apresentado ao dispositivo (mesma recusa do `backup`, que manda rodar `arca sondar`) e **três que são desta operação** (LP-2). Todas acontecem depois do cabeçalho e do desarme, **antes** da confirmação, e valem também no `--dry-run`. Nada é armado.
+A de sempre, de todo comando que arma (**C-10**), o computador que não foi apresentado ao dispositivo (mesma recusa do `backup`, que manda rodar `arca sondar`) e **três que são desta operação** (LP-2). Todas acontecem depois do cabeçalho e do desarme, **antes** da confirmação, e valem também no `--dry-run`. Nada é armado.
 
 ```
 erro: nao ha lista de discos deste computador no dispositivo. Rode: arca sondar
@@ -2396,7 +2396,7 @@ O dispositivo não conhece o computador em que está conectado. Rode `arca sonda
 
 ### `este computador (...) perdeu a entrada de boot do ARCA`
 
-O computador já foi apresentado, e o firmware dele perdeu a entrada de boot, como depois de uma atualização da placa-mãe. Rode `arca sondar` de novo: ele cria a entrada e mantém o nome.
+O computador já foi apresentado, e o firmware dele perdeu a entrada de boot, como depois de uma atualização da placa-mãe. Aconteceu também uma vez, em 09/12/2026, sem atualização nenhuma: um dispositivo novo foi preparado neste computador, e o primeiro boot depois disso foi sem ele. Rode `arca sondar` de novo: ele cria a entrada e mantém o nome.
 
 ### `o disco de origem nao foi identificado`
 
@@ -2475,9 +2475,17 @@ O comando desarma e encerra o job de qualquer forma — ausência de desfecho é
 
 O `bcdedit` respondeu "êxito" sem ter feito nada — é o modo de falha medido desde o começo deste projeto, e é por isso que **toda escrita no firmware é conferida com uma releitura**. Rode `arca status` e confira o firmware antes de reiniciar.
 
-### `a entrada de boot do ARCA nao ficou apontando para o Clonezilla` e `a entrada de boot nao aceitou apontar para o dispositivo`
+### `a entrada de boot do ARCA nao ficou apontando para o Clonezilla` e `a entrada de boot deste computador nao aceitou apontar para o dispositivo`
 
-A rejeição silenciosa: o `bcdedit` aceita o comando, responde "êxito" e mantém o valor antigo quando o alvo é mídia removível. Um dispositivo assim **boota por F12, nunca por entrada de firmware**: a segunda mensagem diz isso, `Este dispositivo so boota pelo menu do F12`.
+A rejeição silenciosa: o `bcdedit` aceitou o comando, respondeu "êxito" e não gravou, e a releitura mostrou o valor antigo. A primeira mensagem é do caminho do carregador, e manda rodar o comando de novo. A segunda é de para onde a entrada aponta, e sai assim no fim do `arca prepare`, no `arca sondar` ao criar a entrada e em todo comando que arma:
+
+```
+erro: a entrada de boot deste computador nao aceitou apontar para o dispositivo. Nada foi armado. Use outro dispositivo
+```
+
+**A causa é desconhecida.** Foi visto em 25/08/2026, com um Kingston DataTraveler Max, que o Windows chama de disco externo (`External hard disk media`), e o mesmo pendrive foi aceito em 09/12/2026, no mesmo computador. O que mudou entre as duas datas não foi isolado. A saída é a que a tela diz: outro dispositivo.
+
+Nos comandos que armam, esta recusa chega depois da confirmação digitada, porque só gravando e relendo se sabe. Até 09/12/2026 o ARCA recusava antes, pelo que o Windows dizia do disco (mídia removível), e essa etiqueta nunca tinha sido medida contra o `bcdedit`.
 
 ### `bcdedit recusou (codigo 1): … Foi especificado um dispositivo inexistente.`
 
@@ -2657,7 +2665,7 @@ Cada uma custou uma execução real para existir. Elas têm identificadores no c
 | **C-3** | **Nunca confiar no retorno do `bcdedit`** — sempre conferir com `/enum` e parsear **por valor** |
 | **C-4** | Manter **uma** entrada de firmware chamada `ARCA`; não havendo, migrar a legada em vez de criar outra. Criam entrada o `arca prepare` e o `arca sondar`, pelo mesmo código. `backup`, `restore` e `verify` recusam sem ela e mandam rodar o `sondar`; `resultado` e `status` não criam |
 | **C-5** | Boot **único** — armar e desarmar nunca alteram a ordem permanente, e releem para provar que não a alteraram |
-| **C-6** | Recusar mídia removível como alvo de entrada de boot, e orientar F12 |
+| **C-6** | Gravar para onde a entrada de boot aponta e conferir relendo. Se o computador não gravou, recusar sem armar nada. |
 | **C-7** | Repassar os argumentos **brutos** ao relançar com elevação |
 | **C-8** | Escapar aspas com **barra invertida**, não crase — quem reparte a linha é o parser do Windows |
 | **C-9** | Avisar **o que acontece ao terminar**, depois de armado e antes de reiniciar — é a última coisa que alguém lê antes de a tela apagar. No backup, que desliga, manda remover o SSD antes de religar. Na restauração, na verificação, na sondagem e na limpeza, que reiniciam de volta ao Windows, diz isso e o que fazer se o Clonezilla voltar no lugar dele (a receita desliga; aí se remove o SSD) |
@@ -2737,7 +2745,7 @@ Cada uma custou uma execução real para existir. Elas têm identificadores no c
 |---|---|---|
 | Pipe na receita | O Clonezilla ignora tudo e abre o menu — indistinguível de "o boot não funcionou" | C-2 |
 | `bcdedit` respondendo "êxito" sem escrever | Uma tela que afirma o que não aconteceu | C-3 |
-| Mídia removível como alvo de entrada de boot | Rejeição **silenciosa** | C-6 |
+| O computador não gravar para onde a entrada de boot aponta (visto em 25/08/2026, causa desconhecida) | Rejeição **silenciosa**: a entrada continua apontando para onde apontava | C-6 |
 | Relógio do Clonezilla 3 h adiantado | Uma trava por data reprova um backup perfeito | C-11, S-6 |
 | Job fantasma vindo de dentro de uma imagem antiga | Colher o desfecho errado | C-11 |
 | `set default="0"` do pacote | Um dispositivo que *parece* inerte e arma sozinho | O `prepare` desarma o que instala |
@@ -2791,7 +2799,7 @@ src/
     colheita.rs     # o job de outro computador, e a ordem que o dono deve
     estado.rs       # o estado.json, escrito e lido à mão
     desfecho.rs     # julga o arca-fim.txt pelo selo
-    prevoo.rs       # B-3, B-4, C-6, C-10, computador apresentado, B-5, B-6
+    prevoo.rs       # B-3, B-4, C-10, computador apresentado, B-5, B-6
     preparacao.rs   # as sete defesas, o plano de partições e a oferta do menu
     blkdev.rs       # o parser do oráculo (§4.5)
     gpt.rs          # o parser do sgdisk de dentro da imagem (R-7)
