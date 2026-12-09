@@ -138,17 +138,19 @@ pub struct Colheita<'a> {
 /// dispositivo a cada religada depois de um backup. Ate a WPC-670 eram uma
 /// linha dizendo o que estava na frente — com o GUID da entrada — e um
 /// conselho abaixo dizendo o que isso muda. Desde 08/12/2026 o valor e o
-/// conselho: quem acabou de colher precisa saber se pode religar com o SSD
-/// plugado, e nao qual entrada saiu da frente. O mecanismo esta no
+/// conselho: quem acabou de colher precisa saber se pode religar com o
+/// dispositivo plugado, e nao qual entrada saiu da frente. O mecanismo esta no
 /// [ADR-0013](../../docs/adr/0013-colher-devolve-o-bootmgr-ao-topo-da-ordem.md).
+///
+/// Ate a WPC-694 (09/12/2026) o valor era "corrigida: liga no Windows, com ou
+/// sem o SSD". "o dispositivo" tem oito letras a mais e o valor so cabe em 44
+/// caracteres; o "corrigida:" saiu, porque a linha so aparece quando houve
+/// conserto e a palavra nao dizia nada que a presenca dela nao dissesse.
 pub(crate) fn linha_da_ordem(ordem: &OrdemDevolvida) -> String {
     if !ordem.houve_conserto() {
         return String::new();
     }
-    linha(
-        "Ordem de boot",
-        "corrigida: liga no Windows, com ou sem o SSD",
-    )
+    linha("Ordem de boot", "liga no Windows, com ou sem o dispositivo")
 }
 
 /// `colhido_acima` e o job de outro computador que a colheita de antes do
@@ -587,7 +589,9 @@ pub fn montar(colheita: &Colheita) -> String {
     }
 
     saida.push('\n');
-    saida.push_str(&linha("Desarmando SSD", "ok"));
+    // "Desarmando SSD" ate a WPC-694 (09/12/2026): o dispositivo pode ser um
+    // pendrive.
+    saida.push_str(&linha("Desarmando dispositivo", "ok"));
     saida.push_str(&linha_da_ordem(colheita.ordem));
 
     saida.push('\n');
@@ -870,16 +874,16 @@ fn conselho(colheita: &Colheita) -> String {
 
 /// O que dizer depois de uma restauracao que o Clonezilla deu por concluida.
 ///
-/// Quatro linhas, e nenhuma delas e "deu tudo certo".
+/// Tres linhas, uma frase em cada, e nenhuma delas e "deu tudo certo".
 ///
 /// **A tela mandava religar, e quem a lê ja religou.** Ate 27/08/2026 o texto
 /// fechava com "o juiz que falta e o Windows subir: religue e confira" — um
 /// pedido impossivel de atender, porque atende-lo e a condicao para ver a
-/// tela. [`crate::comandos::restore::montar_o_armado`] manda remover o SSD,
-/// religar, e **so entao** reconectar para colher; o `arca.log` destruido do
-/// paragrafo abaixo e a prova disso dentro do proprio texto. Quem lê esta
-/// tela esta dentro do Windows que voltou da imagem, e o que falta a ele nao
-/// e religar: e abrir o que restaurou.
+/// tela. [`crate::comandos::restore::montar_o_armado`] manda remover o
+/// dispositivo, religar, e **so entao** reconectar para colher; o `arca.log`
+/// destruido do paragrafo abaixo e a prova disso dentro do proprio texto.
+/// Quem lê esta tela esta dentro do Windows que voltou da imagem, e o que
+/// falta a ele nao e religar: e abrir o que restaurou.
 ///
 /// **P-6 dói mais deste lado**, e por isso a linha do exito e morna. No backup
 /// ha dois sinais independentes sobre o codigo de saida: a conferencia nativa
@@ -902,14 +906,15 @@ fn conselho(colheita: &Colheita) -> String {
 ///
 /// **A janela do [ADR-0009] fechou aqui, e ela era destrutiva.** O desarmar ja
 /// aconteceu — a linha acima diz isso —, e a partir de agora um reinicio com o
-/// SSD conectado para no menu do Clonezilla em vez de restaurar de novo. Esta
-/// e a unica das tres razoes que sobreviveu **como frase** na tela, e o motivo
-/// e a hora: o SSD esta conectado neste instante, e ate a WPC-671 o
-/// `arca restore` tinha avisado em caixa alta que religar com ele plugado
-/// RESTAURARIA DE NOVO. Desde a WPC-675 a trava 1 de S-7 ja impedia isso, e
-/// desde a WPC-671 o aviso diz que o reinicio do fim pode voltar ao Clonezilla
-/// sem restaurar; a frase continua porque o medo e o mesmo, e fecha-lo e o
-/// unico dos tres porques que muda o que a pessoa faz nos proximos minutos.
+/// dispositivo conectado para no menu do Clonezilla em vez de restaurar de
+/// novo. Esta e a unica das tres razoes que sobreviveu **como frase** na tela,
+/// e o motivo e a hora: o dispositivo esta conectado neste instante, e ate a
+/// WPC-671 o `arca restore` tinha avisado em caixa alta que religar com ele
+/// plugado RESTAURARIA DE NOVO. Desde a WPC-675 a trava 1 de S-7 ja impedia
+/// isso, e desde a WPC-671 o aviso diz que o reinicio do fim pode voltar ao
+/// Clonezilla sem restaurar; a frase continua porque o medo e o mesmo, e
+/// fecha-lo e o unico dos tres porques que muda o que a pessoa faz nos
+/// proximos minutos.
 ///
 /// **E so isso.** O resto — a comparacao com os dois sinais do backup, o
 /// caminho do `%LOCALAPPDATA%`, o `estado.json` que sobreviveu, o numero do
@@ -922,11 +927,17 @@ fn conselho(colheita: &Colheita) -> String {
 /// nada para quem restaurou com sucesso, e que o `arca.log` do `C:` veio de
 /// dentro da imagem, que e a consequencia de §4.1 contada acima.
 ///
+/// A WPC-694, em 09/12/2026, trocou "o SSD" por "o dispositivo", porque um
+/// pendrive preparado tambem e um. As duas linhas quebradas no meio da frase
+/// ja nao cabiam com a palavra mais longa, e viraram tres, uma frase em cada,
+/// com as mesmas palavras.
+///
 /// [ADR-0009]: ../../docs/adr/0009-a-ordem-permanente-muda-no-ciclo-de-boot.md
 fn conselho_da_restauracao() -> String {
     concat!(
-        "\n  Restauracao concluida: este Windows e o que voltou da imagem. Confira seus\n",
-        "  programas e arquivos. Religar com o SSD conectado nao restaura de novo.\n",
+        "\n  Restauracao concluida: este Windows e o que voltou da imagem.\n",
+        "  Confira seus programas e arquivos.\n",
+        "  Religar com o dispositivo conectado nao restaura de novo.\n",
     )
     .to_string()
 }
@@ -1042,8 +1053,8 @@ fn do_job_colhido_acima(
 /// A tela do `arca resultado` depois de a colheita ter encerrado o job de
 /// outro computador.
 ///
-/// Sem cabecalho, sem `Desfecho` e sem `Desarmando SSD`: a linha de cima
-/// ja disse de quem era o job e como terminou, e repetir seria dizer duas
+/// Sem cabecalho, sem `Desfecho` e sem `Desarmando dispositivo`: a linha de
+/// cima ja disse de quem era o job e como terminou, e repetir seria dizer duas
 /// vezes. Sem `Nao ha job a colher`, que contradizia a linha de cima.
 pub fn montar_colhido_acima(colheita: &Colheita) -> String {
     let mut saida = linha_da_ordem(colheita.ordem);
@@ -1211,7 +1222,7 @@ mod testes {
         // informacao de qual das duas aconteceu. Sao duas linhas. Desde a
         // WPC-670 a da ordem nao nomeia a entrada que estava na frente — e um
         // GUID —, e diz o que responde a pergunta que fez C-13 existir: e
-        // agora, ligando com o SSD na mesa?
+        // agora, ligando com o dispositivo na mesa?
         let saida = colher_com_ordem(
             Encontrado::Arquivo(Julgamento::Concluida),
             Some(Veredito::Aprovada),
@@ -1221,16 +1232,23 @@ mod testes {
             },
         );
 
-        assert!(saida.contains("Ordem de boot"), "{saida}");
+        // WPC-694: as duas linhas como o usuario as aprovou em 09/12/2026. O
+        // "corrigida:" saiu, e "o SSD" virou "o dispositivo".
         assert!(
-            saida.contains("liga no Windows, com ou sem o SSD"),
+            saida.contains(
+                "  Ordem de boot ................... liga no Windows, com ou sem o dispositivo\n"
+            ),
             "{saida}"
         );
         assert!(!saida.contains("{f4057bd0-"), "{saida}");
+        assert!(!saida.contains("SSD"), "{saida}");
 
         // E a linha do desarmar continua sendo a do desarmar. As duas acoes
         // aconteceram, e nenhuma pode ser lida como a outra.
-        assert!(saida.contains("Desarmando SSD"), "{saida}");
+        assert!(
+            saida.contains("  Desarmando dispositivo .......... ok\n"),
+            "{saida}"
+        );
     }
 
     #[test]
@@ -1276,12 +1294,12 @@ mod testes {
             // um `montar_ja_colhido` que tinha a linha e **nao** tinha o
             // conselho. Quem rodou o comando de verdade viu; o teste nao.
             assert!(
-                saida.contains("liga no Windows, com ou sem o SSD"),
+                saida.contains("liga no Windows, com ou sem o dispositivo"),
                 "a saida conserta e nao diz o que isso significa: {saida}"
             );
             // E nenhum dos dois passa a dizer que desarmou: continuam sendo
             // os caminhos que **nao** desarmam.
-            assert!(!saida.contains("Desarmando SSD"), "{saida}");
+            assert!(!saida.contains("Desarmando"), "{saida}");
         }
     }
 
@@ -1293,11 +1311,11 @@ mod testes {
         );
 
         // 1. o desfecho do job, 2. o veredito da imagem,
-        // 3. o `Desarmando SSD`, 4. a listagem.
+        // 3. o `Desarmando dispositivo`, 4. a listagem.
         assert!(saida.starts_with("Backup 2026-08-22_Apps · 22/08 · 36,2 GB\n"));
         assert!(saida.contains("Desfecho: concluida\n"));
         assert!(saida.contains("Verificacao: APROVADA\n"));
-        assert!(saida.contains("Desarmando SSD"));
+        assert!(saida.contains("  Desarmando dispositivo .......... ok\n"));
         assert!(saida.contains("Imagens em ARCAVAULT:"));
         assert!(saida.contains("164 GB livres"));
 
@@ -1569,16 +1587,16 @@ mod testes {
     fn uma_verificacao_nao_ganha_o_conselho_da_restauracao() {
         // As linhas do §6.3 falam de coisas que so acontecem numa restauracao:
         // o `arca.log` que veio de dentro da imagem, o Windows que acabou de
-        // voltar, o SSD que ainda esta conectado. Numa verificacao nenhuma
-        // delas e verdade, e um conselho que sai onde nao vale e ruido que
-        // ensina quem lê a pular o texto.
+        // voltar, o dispositivo que ainda esta conectado. Numa verificacao
+        // nenhuma delas e verdade, e um conselho que sai onde nao vale e ruido
+        // que ensina quem lê a pular o texto.
         let saida = colher_verificacao(
             Encontrado::Arquivo(Julgamento::Concluida),
             Some(Veredito::Aprovada),
         );
 
         assert!(!saida.contains("Restauracao concluida"), "{saida}");
-        assert!(!saida.contains("Religar com o SSD"), "{saida}");
+        assert!(!saida.contains("Religar com o"), "{saida}");
     }
 
     #[test]
@@ -1602,17 +1620,23 @@ mod testes {
         // **Quem le esta tela ja religou**, e a versao anterior mandava
         // religar. Ver [`super::conselho_da_restauracao`]: o Windows subir e
         // pre-requisito para o comando rodar, e nao tarefa pendente.
+        //
+        // WPC-694: as mesmas palavras de antes, uma frase por linha, e "o
+        // dispositivo" no lugar de "o SSD" — o texto aprovado em 09/12/2026.
         assert!(
-            saida.contains("este Windows e o que voltou da imagem"),
+            saida.contains(concat!(
+                "\n  Restauracao concluida: este Windows e o que voltou da imagem.\n",
+                "  Confira seus programas e arquivos.\n",
+                // A janela do ADR-0009, que o desarmar acima fechou — o medo
+                // que o `arca restore` deixou antes de reiniciar.
+                "  Religar com o dispositivo conectado nao restaura de novo.\n",
+            )),
             "{saida}"
         );
-        assert!(saida.contains("Confira seus\n  programas"), "{saida}");
-        // A janela do ADR-0009, que o desarmar acima fechou — o medo que o
-        // `arca restore` deixou antes de reiniciar.
-        assert!(
-            saida.contains("Religar com o SSD conectado nao restaura de novo"),
-            "{saida}"
-        );
+        assert!(!saida.contains("SSD"), "{saida}");
+        for linha in saida.lines() {
+            assert!(linha.chars().count() <= 80, "linha longa: {linha:?}");
+        }
         // WPC-670: onde ficou o log e de onde veio o `arca.log` sairam.
         assert!(!saida.contains("arca-restore.log"), "{saida}");
         assert!(!saida.contains("arca.log"), "{saida}");
@@ -1627,8 +1651,8 @@ mod testes {
         // mecanismo da janela do ADR-0009.
         //
         // Quem acabou de restaurar quer saber **o que conferir**, **onde o log
-        // ficou** e **se pode religar com o SSD plugado**. Por que nao ha
-        // segundo juiz do resultado e registro de projeto: mora no `///` de
+        // ficou** e **se pode religar com o dispositivo plugado**. Por que nao
+        // ha segundo juiz do resultado e registro de projeto: mora no `///` de
         // [`super::conselho_da_restauracao`] e nos ADRs.
         let saida = colher_restauracao(
             Encontrado::Arquivo(Julgamento::Concluida),
@@ -2503,10 +2527,7 @@ mod testes {
             saida,
             format!(
                 "{}\n{listagem}",
-                linha(
-                    "Ordem de boot",
-                    "corrigida: liga no Windows, com ou sem o SSD"
-                )
+                linha("Ordem de boot", "liga no Windows, com ou sem o dispositivo")
             )
         );
     }

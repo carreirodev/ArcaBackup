@@ -7,11 +7,11 @@
 //! [ADR-0009](../docs/adr/0009-a-ordem-permanente-muda-no-ciclo-de-boot.md). O
 //! ARCA nao a poe: C-5 proibe, e tanto o armar quanto o desarme releem para
 //! conferir. Mas depois de um backup ela esta la, **em primeiro**, e a partir
-//! dai ligar a maquina com o SSD conectado boota nele.
+//! dai ligar a maquina com o dispositivo conectado boota nele.
 //!
 //! O dispositivo esta inerte, entao isso para no menu do Clonezilla e espera
 //! alguem. Nao ha risco; ha friccao, e ela e paga em **todo** boot ate alguem
-//! desconectar o SSD. Nao era assim antes de o ARCA existir.
+//! desconectar o dispositivo. Nao era assim antes de o ARCA existir.
 //!
 //! O ADR-0009 decidiu **avisar em vez de consertar**, e registrou no mesmo dia
 //! que a decisao tinha pedido de revisao. O
@@ -397,10 +397,10 @@ mod testes {
             matches!(erro, Erro::OrdemNaoDevolvida { .. }),
             "um bcdedit que nao escreveu passou por conserto feito: {erro:?}"
         );
-        // WPC-670: a tela diz o que fazer — tirar o SSD —, e a ordem que
-        // sobrou vai para o `arca.log`, que registra a forma de depuracao do
-        // erro, para quem for consertar a mao.
-        assert!(erro.to_string().contains("Remova o SSD"), "{erro}");
+        // WPC-670: a tela diz o que fazer — tirar o dispositivo —, e a ordem
+        // que sobrou vai para o `arca.log`, que registra a forma de depuracao
+        // do erro, para quem for consertar a mao.
+        assert!(erro.to_string().contains("Remova o dispositivo"), "{erro}");
         assert!(!erro.to_string().contains(ARCA), "{erro}");
         assert!(format!("{erro:?}").contains(ARCA), "{erro:?}");
     }

@@ -1617,12 +1617,15 @@ pub fn montar_a_entrada(entrada: &EntradaCriada) -> String {
 /// o Windows" uma promessa que este repositório não pode mostrar tendo
 /// acontecido. Ver o
 /// [ADR-0021](../../docs/adr/0021-uma-entrada-sem-alvo-na-ordem-nao-e-seguranca.md).
-/// Por isso, quando há uma, a tela manda remover o SSD antes de religar; e
-/// quando não há, ela não promete nada, porque não há o que fazer.
+/// Por isso, quando há uma, a tela manda remover o dispositivo antes de
+/// religar; e quando não há, ela não promete nada, porque não há o que fazer.
+/// A linha dizia "o SSD" até a WPC-694 (09/12/2026), quando o pendrive
+/// preparado passou a ser um dispositivo também.
 pub fn montar_o_fim(ha_entrada_sem_alvo_na_ordem: bool) -> String {
     let mut saida = String::from("\nDispositivo pronto.\n");
     if ha_entrada_sem_alvo_na_ordem {
-        saida.push_str("Ao religar, remova o SSD para ter certeza de que o Windows sobe.\n");
+        saida
+            .push_str("Ao religar, remova o dispositivo para ter certeza de que o Windows sobe.\n");
     }
     saida.push_str(
         "\nProximo passo:  arca sondar\n  \
@@ -5375,23 +5378,26 @@ mod testes {
     }
 
     #[test]
-    fn o_fim_manda_remover_o_ssd_quando_a_ordem_tem_uma_entrada_sem_alvo() {
+    fn o_fim_manda_remover_o_dispositivo_quando_a_ordem_tem_uma_entrada_sem_alvo() {
         // **P-28.** A promessa é sobre onde a máquina vai bootar, e quem
         // decide isso é o que **ficou** na ordem permanente — não o que saiu
         // dela. As entradas que o firmware acrescenta no POST não declaram
         // alvo, e uma delas à frente do `{bootmgr}` deixa o ARCA sem poder
-        // dizer o que sobe: a tela manda remover o SSD, numa linha.
+        // dizer o que sobe: a tela manda remover o dispositivo, numa linha.
         let saida = montar_o_fim(true);
 
         assert!(
-            saida.contains("Ao religar, remova o SSD para ter certeza de que o Windows sobe.\n"),
+            saida.contains(
+                "Ao religar, remova o dispositivo para ter certeza de que o Windows sobe.\n"
+            ),
             "{saida}"
         );
         assert!(saida.contains("Proximo passo:  arca sondar"), "{saida}");
         assert!(!saida.contains("P-28"), "{saida}");
+        assert!(!saida.contains("SSD"), "{saida}");
 
         // Sem a entrada opaca, não há o que fazer, e a linha não aparece.
-        assert!(!montar_o_fim(false).contains("remova o SSD"));
+        assert!(!montar_o_fim(false).contains("remova o dispositivo"));
     }
 
     #[test]

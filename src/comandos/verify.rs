@@ -91,7 +91,7 @@ impl fmt::Display for RecusaDaVerificacao {
 
 pub fn executar(contexto: &Contexto, nome_bruto: &str, completo: bool) -> Resultado<()> {
     // B-2 primeiro, e antes de tocar no dispositivo: um nome recusado nao
-    // precisa de SSD conectado para ser recusado. E o mesmo comeco do
+    // precisa de dispositivo conectado para ser recusado. E o mesmo comeco do
     // `arca backup`.
     let nome = Nome::novo(nome_bruto).map_err(Erro::NomeRecusado)?;
 

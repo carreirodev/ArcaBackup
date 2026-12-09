@@ -2,8 +2,8 @@
 //!
 //! Existem porque o que precisa de teste no ARCA — o parser do `bcdedit`, o
 //! validador da receita, a regra de espaco, a leitura do desfecho — nao pode
-//! depender de um SSD conectado nem de um reinicio. Cada duplo substitui uma
-//! porta de [`crate::portas`] e nada mais.
+//! depender de um dispositivo conectado nem de um reinicio. Cada duplo
+//! substitui uma porta de [`crate::portas`] e nada mais.
 
 use crate::erro::{Erro, Resultado, erro_de_arquivo};
 use crate::portas::{

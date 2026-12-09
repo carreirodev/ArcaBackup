@@ -74,7 +74,7 @@ pub struct Ensaio<'a> {
 
 pub fn executar(contexto: &Contexto, nome_bruto: &str) -> Resultado<()> {
     // B-2 primeiro, e antes de tocar no dispositivo: um nome recusado nao
-    // precisa de SSD conectado para ser recusado.
+    // precisa de dispositivo conectado para ser recusado.
     let nome = Nome::novo(nome_bruto).map_err(Erro::NomeRecusado)?;
 
     let dispositivo = dispositivo::encontrar(contexto.discos)?;
@@ -321,7 +321,7 @@ fn confirmar(contexto: &Contexto, nome: &Nome) -> Resultado<()> {
 /// pessoa acabou de lê quando a tela apaga. O §5.1 explica por que ele nao e
 /// zelo — depois de uma restauracao seguida de `poweroff`, o boot seguinte foi
 /// para o dispositivo removivel sem `bootsequence` pendente. Causa nao
-/// determinada, nao reproduzido; remover o SSD elimina o cenario.
+/// determinada, nao reproduzido; remover o dispositivo elimina o cenario.
 pub fn montar_o_armado(armado: &armar::Armado) -> String {
     // As linhas moram em [`crate::armar::montar_as_linhas`] desde a E9,
     // quando um segundo comando passou a armar. Elas sao a releitura de C-3
@@ -757,8 +757,9 @@ mod testes {
 
     #[test]
     fn a_tela_de_armado_termina_no_aviso_de_c9() {
-        // C-9: remover o SSD antes de religar e a ultima coisa que a pessoa
-        // lê antes de a tela apagar. Desde a WPC-670 nada vem depois dele.
+        // C-9: remover o dispositivo antes de religar e a ultima coisa que a
+        // pessoa lê antes de a tela apagar. Desde a WPC-670 nada vem depois
+        // dele.
         let armado = armar::Armado {
             caminho_do_estado: std::path::PathBuf::from(r"R:\arca\estado.json"),
             caminho_do_grub: std::path::PathBuf::from(r"R:\boot\grub\grub.cfg"),
@@ -776,7 +777,12 @@ mod testes {
             saida.ends_with(armar::montar_o_fim(Operacao::Backup)),
             "{saida}"
         );
-        assert!(saida.contains("remova o SSD antes de religar"), "{saida}");
+        assert!(
+            saida.ends_with(
+                "AO TERMINAR, o computador desliga: remova o dispositivo antes de religar.\n"
+            ),
+            "{saida}"
+        );
         assert!(saida.contains("NAO DESLIGUE"), "{saida}");
         assert!(
             !saida.contains("a3f1c9e07b2d4856"),
@@ -1743,8 +1749,8 @@ mod testes {
 
     #[test]
     fn o_nome_e_recusado_antes_de_o_dispositivo_ser_procurado() {
-        // B-2 nao precisa de SSD conectado. Recusar o nome primeiro poupa
-        // quem digitou errado de ouvir "conecte o dispositivo".
+        // B-2 nao precisa de dispositivo conectado. Recusar o nome primeiro
+        // poupa quem digitou errado de ouvir "conecte o dispositivo".
         let bancada = Bancada::nova(DiscosDeMentira::default());
         let erro = executar(&bancada.contexto(true), "meu backup").unwrap_err();
 

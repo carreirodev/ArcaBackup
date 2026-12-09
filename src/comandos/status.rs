@@ -486,27 +486,35 @@ pub fn lugar_do_dispositivo(leitura: &Leitura, dispositivo: &Dispositivo) -> Lug
 /// que o firmware resolve no POST (P-28), e o ciclo de boot que poe o
 /// dispositivo em primeiro (ADR-0009) — mora nos comentarios de
 /// [`secao_da_ordem_de_boot`].
+///
+/// Dizia "o SSD" ate a WPC-694 (09/12/2026), quando o pendrive preparado
+/// passou a ser um dispositivo tambem.
 const AVISO_DA_ENTRADA_SEM_ALVO: &str =
-    "  Ao religar, remova o SSD para ter certeza de que o Windows sobe.\n";
+    "  Ao religar, remova o dispositivo para ter certeza de que o Windows sobe.\n";
 
 /// O aviso de quando o dispositivo esta em primeiro na ordem permanente.
+///
+/// Ate a WPC-694 (09/12/2026) dizia "Remova o SSD antes de religar: com ele
+/// conectado, o computador boota nele." Com "o dispositivo" no lugar de "o
+/// SSD" a linha passava de 80 colunas, e o "com ele conectado" virou "senao",
+/// na redacao que o usuario aprovou na WPC-692.
 const AVISO_DO_DISPOSITIVO_EM_PRIMEIRO: &str =
-    "  Remova o SSD antes de religar: com ele conectado, o computador boota nele.\n";
+    "  Remova o dispositivo antes de religar: senao o computador boota nele.\n";
 
 /// Por onde a maquina boota quando ninguem pede nada, e o que isso muda no
 /// proximo reinicio.
 ///
 /// **Le, e nunca escreve.** C-5 proibe o ARCA de mexer na ordem permanente, e
 /// a proibicao nao tem clausula para o caso de ele achar que esta arrumando. O
-/// que o ARCA pode fazer e dizer o que leu — e pedir para tirar o SSD.
+/// que o ARCA pode fazer e dizer o que leu — e pedir para tirar o dispositivo.
 ///
 /// A linha existe desde o
 /// [ADR-0009](../../docs/adr/0009-a-ordem-permanente-muda-no-ciclo-de-boot.md),
 /// e o que a motivou foi uma medicao: **o ciclo de boot pelo dispositivo poe a
 /// entrada de volta na ordem**, e depois de um backup ela costuma estar em
 /// primeiro. Inerte, o dispositivo para no menu do Clonezilla e espera
-/// alguem; armado, a receita roda. Remover o SSD antes de religar resolve os
-/// dois, e e o que o aviso de C-9 ja pedia.
+/// alguem; armado, a receita roda. Remover o dispositivo antes de religar
+/// resolve os dois, e e o que o aviso de C-9 ja pedia.
 ///
 /// # A pergunta e sobre o dispositivo, e nao sobre a entrada do ARCA
 ///
@@ -897,9 +905,9 @@ mod testes {
         );
     }
 
-    /// Se a tela pede para tirar o SSD antes de religar, por qualquer dos dois
-    /// motivos.
-    fn pede_para_remover_o_ssd(saida: &str) -> bool {
+    /// Se a tela pede para tirar o dispositivo antes de religar, por qualquer
+    /// dos dois motivos.
+    fn pede_para_remover_o_dispositivo(saida: &str) -> bool {
         saida.contains(AVISO_DA_ENTRADA_SEM_ALVO)
             || saida.contains(AVISO_DO_DISPOSITIVO_EM_PRIMEIRO)
     }
@@ -914,13 +922,13 @@ mod testes {
             "{saida}"
         );
         assert!(
-            !pede_para_remover_o_ssd(&saida),
+            !pede_para_remover_o_dispositivo(&saida),
             "avisou de um perigo que nao ha:\n{saida}"
         );
     }
 
     #[test]
-    fn o_dispositivo_em_primeiro_na_ordem_pede_para_remover_o_ssd() {
+    fn o_dispositivo_em_primeiro_na_ordem_pede_para_remover_o_dispositivo() {
         // **O caso que motivou a linha, e ele nao e construido: e a captura do
         // firmware desta maquina depois do primeiro backup** (ADR-0009). Um
         // caso montado a mao aqui provaria que sei montar `displayorder`.
@@ -934,7 +942,15 @@ mod testes {
             "{saida}"
         );
         assert!(saida.contains(AVISO_DO_DISPOSITIVO_EM_PRIMEIRO), "{saida}");
-        assert!(saida.contains("Remova o SSD"), "{saida}");
+        // WPC-694: o texto aprovado em 09/12/2026, e nao "o SSD": o
+        // dispositivo pode ser um pendrive.
+        assert!(
+            saida.contains(
+                "  Remova o dispositivo antes de religar: senao o computador boota nele.\n"
+            ),
+            "{saida}"
+        );
+        assert!(!saida.contains("SSD"), "{saida}");
         assert!(!saida.contains("C-5"), "{saida}");
     }
 
@@ -975,7 +991,7 @@ mod testes {
             "{saida}"
         );
         assert!(
-            !pede_para_remover_o_ssd(&saida),
+            !pede_para_remover_o_dispositivo(&saida),
             "avisou de um perigo que nao ha:\n{saida}"
         );
     }
@@ -1065,7 +1081,7 @@ mod testes {
             "{saida}"
         );
         assert!(
-            !pede_para_remover_o_ssd(&saida),
+            !pede_para_remover_o_dispositivo(&saida),
             "o aviso de P-28 saiu com as tres atras do dispositivo:\n{saida}"
         );
     }
@@ -1086,6 +1102,13 @@ mod testes {
             "{saida}"
         );
         assert!(saida.contains(AVISO_DA_ENTRADA_SEM_ALVO), "{saida}");
+        assert!(
+            saida.contains(
+                "  Ao religar, remova o dispositivo para ter certeza de que o Windows sobe.\n"
+            ),
+            "{saida}"
+        );
+        assert!(!saida.contains("SSD"), "{saida}");
         assert!(!saida.contains("em primeiro"), "{saida}");
         assert!(!saida.contains("P-28"), "{saida}");
     }
@@ -1175,7 +1198,7 @@ mod testes {
 
         let saida = montar_com(&sem_boot, &com_a_sem_alvo_na_frente());
         assert!(
-            !pede_para_remover_o_ssd(&saida),
+            !pede_para_remover_o_dispositivo(&saida),
             "avisou de um perigo que precisa do dispositivo na mesa:\n{saida}"
         );
     }
@@ -1726,7 +1749,7 @@ mod testes {
     #[test]
     fn o_dispositivo_normal_nao_leva_aviso_nenhum() {
         let saida = montar_com(&dispositivo_conectado(), PT);
-        assert!(!pede_para_remover_o_ssd(&saida), "{saida}");
+        assert!(!pede_para_remover_o_dispositivo(&saida), "{saida}");
     }
 
     #[test]

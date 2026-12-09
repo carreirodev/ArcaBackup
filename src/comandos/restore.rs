@@ -2589,7 +2589,7 @@ Sector size (logical/physical): 512/512 bytes
     }
 
     #[test]
-    fn nenhum_aviso_manda_tirar_o_ssd_antes_de_um_reinicio_que_o_computador_faz() {
+    fn nenhum_aviso_manda_tirar_o_dispositivo_antes_de_um_reinicio_que_o_computador_faz() {
         // O aviso de antes da WPC-671 dizia "remova o SSD antes de religar" e
         // "RESTAURA DE NOVO". O primeiro nao tem como ser seguido, e o segundo
         // deixou de ser verdade com a trava 1 de S-7.

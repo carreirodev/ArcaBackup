@@ -6,7 +6,7 @@
 
 **Automatizador de Clonezilla para backup e restauração de imagem de disco.**
 
-O ARCA transforma um SSD externo qualquer num **dispositivo** autocontido — Clonezilla e imagens juntos, no mesmo disco — e dispara operações nele com um comando e uma confirmação digitada. O procedimento manual equivalente são ~20 telas em modo texto, em inglês técnico, das quais errar em duas destrói o disco.
+O ARCA transforma um disco externo qualquer (SSD, HD ou pendrive) num **dispositivo** autocontido — Clonezilla e imagens juntos, no mesmo disco — e dispara operações nele com um comando e uma confirmação digitada. O procedimento manual equivalente são ~20 telas em modo texto, em inglês técnico, das quais errar em duas destrói o disco.
 
 > **O ARCA nunca lê nem escreve disco.** Quem lê e escreve disco é o Clonezilla, do outro lado de um reinício. O ARCA prepara o ambiente, monta a **receita**, arma o **boot único**, e na volta **colhe** o que o Clonezilla deixou escrito em arquivo.
 
@@ -252,7 +252,7 @@ Alguns testes de integração falam com o hardware desta mesa (o dispositivo con
 pulado: nenhum dispositivo ARCA conectado
 ```
 
-Isso é deliberado: o teste não mente dizendo que passou sobre algo que não olhou, e também não quebra o build de quem não tem o SSD na mesa.
+Isso é deliberado: o teste não mente dizendo que passou sobre algo que não olhou, e também não quebra o build de quem não tem o dispositivo na mesa.
 
 Para rodar um arquivo só, ou um teste só:
 
@@ -344,7 +344,7 @@ Os três são respondidos pelo próprio `clap`, saem com código `0`, e **não p
 Um **dispositivo** é um disco externo com duas partições rotuladas. É o rótulo — nunca a letra, nunca `sda`, nunca o número de série — que torna a receita reproduzível e os dispositivos intercambiáveis: o `ARCAVAULT` se chama assim em todo dispositivo, e é só ele que a receita cita. O `ARCABOOT` pode levar um nome (C-16, ver [Dar nome a um dispositivo](#dar-nome-a-um-dispositivo)).
 
 ```
-[dispositivo]  — um SSD externo, tabela GPT, duas partições
+[dispositivo]  — um disco externo, tabela GPT, duas partições
 │
 ├── ARCABOOT  — FAT32, 1600 MiB, no fim do disco (dados básicos)
 │   ├── EFI/boot/bootx64.efi        ← para onde a entrada de firmware aponta
@@ -912,7 +912,7 @@ Sondagem
 
 *(captura real de 24/08/2026 — `recursos/capturas/arca-sondar-marco-2026-08-24.txt`. É de antes da WPC-663: hoje a pasta é a do computador, `ARCA-LOGS\sondagem-<NÚMERO DA PLACA>\`)*
 
-> Desde 08/12/2026 (WPC-670) o mesmo resultado, com os mesmos discos, sai assim. A lista de imagens, que vem entre o `Desarmando SSD` e o `Proximo passo`, está abreviada:
+> Desde 08/12/2026 (WPC-670) o mesmo resultado, com os mesmos discos, sai assim. A lista de imagens, que vem entre o `Desarmando dispositivo` e o `Proximo passo`, está abreviada:
 
 ```
 > arca resultado
@@ -921,7 +921,7 @@ Sondagem
   Desfecho: concluida
   Discos vistos: sda (Maxtor Z1 SSD 480GB), nvme0n1 (KINGSTON SNV3S500G)
 
-  Desarmando SSD .................. ok
+  Desarmando dispositivo .......... ok
 
 Imagens em ARCAVAULT:
   ...
@@ -958,7 +958,7 @@ O nome vira uma pasta no `ARCAVAULT` **e** uma palavra dentro de uma string de s
 | Pasta de serviço | `ARCA-LOGS`, `ARCA-DOCS` | A imagem seria gravada dentro dela e sumiria da listagem |
 | Tamanho | mais de **40** caracteres | A receita repete o nome nove vezes, e a linha inteira tem de caber no que o kernel aceita (§9). Era 48 até 08/12/2026, quando as travas de S-7 aumentaram a receita |
 
-O nome é julgado **antes de tocar no dispositivo**: um nome recusado não precisa de SSD conectado para ser recusado.
+O nome é julgado **antes de tocar no dispositivo**: um nome recusado não precisa de dispositivo conectado para ser recusado.
 
 #### O pré-voo, na ordem em que acontece
 
@@ -976,7 +976,7 @@ O nome é julgado **antes de tocar no dispositivo**: um nome recusado não preci
 8. **Descobre o disco de origem** no oráculo (§4.5). Se a linha dele traz uma sobra de outro sistema no disco inteiro, como um `zfs_member`, recusa aqui. Sendo `zfs_member`, a recusa manda rodar `arca clean` ([§6.10](#610-arca-clean)); sendo outra sobra, manda tirá-la fora do ARCA e rodar `arca sondar` (ver o diagnóstico de erros). O `--dry-run` avisa a mesma coisa no pré-voo, com o mesmo conselho.
 9. **Pede a confirmação por extenso** — o nome da imagem, comparação exata, uma tentativa só.
 10. **Arma**: grava a receita, reaponta a entrada de firmware, marca o boot único — e **relê cada uma** para provar que aconteceu. A entrada é a primeira: se a releitura mostra que ela não ficou apontando para o dispositivo, o comando recusa aqui, sem ter gravado receita nem marcado boot único (C-6).
-11. **Avisa para remover o SSD** e reinicia.
+11. **Avisa para remover o dispositivo** e reinicia.
 
 #### Não há "digite o nome do disco"
 
@@ -1017,7 +1017,7 @@ AO TERMINAR: remova o SSD antes de religar.
 Reiniciando...
 ```
 
-> A tela acima é a que o código imprimiu em 22/08/2026, e fica como foi. Desde 08/12/2026 (WPC-670, que fundiu o que a WPC-671 já tinha mudado) o mesmo comando, com os mesmos dados, imprime isto: o pré-voo vira quatro linhas, a confirmação não repete que nada foi armado, e as cinco linhas da releitura viram três, sem o selo, o caminho do `grub.cfg` nem o identificador da entrada. O backup continua desligando o computador ([ADR-0032](docs/adr/0032-a-receita-volta-ao-windows-menos-no-backup.md)), e é por isso que o aviso manda remover o SSD:
+> A tela acima é a que o código imprimiu em 22/08/2026, e fica como foi. Desde 08/12/2026 (WPC-670, que fundiu o que a WPC-671 já tinha mudado) o mesmo comando, com os mesmos dados, imprime isto: o pré-voo vira quatro linhas, a confirmação não repete que nada foi armado, e as cinco linhas da releitura viram três, sem o selo, o caminho do `grub.cfg` nem o identificador da entrada. O backup continua desligando o computador ([ADR-0032](docs/adr/0032-a-receita-volta-ao-windows-menos-no-backup.md)), e é por isso que o aviso manda remover o dispositivo:
 
 ```
 > arca backup 2026-08-22_Apps
@@ -1040,7 +1040,7 @@ Digite o nome do backup para confirmar: 2026-08-22_Apps
 O computador vai reiniciar agora.
 O menu do Clonezilla espera 30 segundos e depois carrega: NAO DESLIGUE.
 
-AO TERMINAR, o computador desliga sozinho: remova o SSD antes de religar.
+AO TERMINAR, o computador desliga: remova o dispositivo antes de religar.
 ```
 
 **As linhas depois da confirmação são a releitura** (cinco, na tela de 22/08/2026; três na de hoje): cada uma é algo que o ARCA mandou fazer e **conferiu perguntando de novo**, porque o sucesso do `bcdedit` nunca é prova — ele responde "êxito" e mantém o valor antigo em alguns casos.
@@ -1091,7 +1091,7 @@ Lê o desfecho do job pendente, julga-o pelo **selo**, desarma o dispositivo, de
 arca resultado
 ```
 
-Sem argumentos. É o comando que se roda **depois que a máquina voltou**, com o dispositivo conectado: religada por você, depois de um backup, ou reiniciada sozinha de volta ao Windows, depois de uma restauração, de uma verificação ou de uma sondagem. Depois do backup, o dispositivo é reconectado, porque o SSD saiu.
+Sem argumentos. É o comando que se roda **depois que a máquina voltou**, com o dispositivo conectado: religada por você, depois de um backup, ou reiniciada sozinha de volta ao Windows, depois de uma restauração, de uma verificação ou de uma sondagem. Depois do backup, o dispositivo é reconectado, porque foi removido antes de religar.
 
 #### O que ele faz, na ordem
 
@@ -1137,7 +1137,7 @@ Backup 2026-08-22_Apps · 22/08 · 39,7 GB
   Desfecho: concluida
   Verificacao: APROVADA
 
-  Desarmando SSD .................. ok
+  Desarmando dispositivo .......... ok
 
 Imagens em ARCAVAULT:
   2026-08-21_WindowsCompleto   21/08 · 36,2 GB · aprovada
@@ -1147,7 +1147,7 @@ Imagens em ARCAVAULT:
 125 GB livres
 ```
 
-A linha `Ordem de boot ... corrigida: liga no Windows, com ou sem o SSD` aparece logo abaixo de `Desarmando SSD` só quando a ordem precisou de conserto. Quando o Windows já era o primeiro, não há linha: dizer "já era o primeiro" sempre treinaria quem lê a pular a linha.
+A linha `Ordem de boot ... liga no Windows, com ou sem o dispositivo` aparece logo abaixo de `Desarmando dispositivo` só quando a ordem precisou de conserto. Quando o Windows já era o primeiro, não há linha: dizer "já era o primeiro" sempre treinaria quem lê a pular a linha.
 
 #### Desfecho e veredito são duas linhas, e nenhuma esconde a outra
 
@@ -1197,10 +1197,10 @@ A colheita é a do `arca resultado`: julga o desfecho pelo selo, desarma o `grub
 
 ```
 > arca status
-O ultimo job deste computador foi colhido noutro computador.
-  Ordem de boot ................... devolvida · o Windows voltou ao topo, na frente de ARCA · {f4057bd0-…}
+  Ordem de boot ................... liga no Windows, com ou sem o dispositivo
 
-  Daqui em diante a maquina liga no Windows, com o SSD conectado ou sem ele.
+Dispositivo ARCA
+...
 ```
 
 O job do próprio computador continua sendo colhido só pelo `arca resultado`, como sempre.
@@ -1616,7 +1616,8 @@ O computador vai reiniciar agora.
 O menu do Clonezilla espera 30 segundos e depois carrega: NAO DESLIGUE.
 
 AO TERMINAR, o computador reinicia sozinho. No Windows, rode: arca resultado
-Se o Clonezilla voltar, ele desliga sem refazer nada: remova o SSD e religue.
+Se o Clonezilla voltar, ele desliga sem refazer nada.
+Nesse caso, remova o dispositivo e religue.
 
 Neste computador ele volta ao Clonezilla ao terminar: NAO restaura de novo.
 ```
@@ -1729,7 +1730,7 @@ A tela de 24/08/2026 mostrava a linha `Armado em`; desde a WPC-670 ela não apar
 
 Nem toda entrada da ordem permanente diz para onde aponta. As que o firmware acrescenta sozinho no POST — `UEFI:CD/DVD Drive`, `UEFI:Removable Device`, `UEFI:Network Device` — trazem só identificador e descrição, sem `device` nem `path`.
 
-O ARCA lia essa ausência como *"não leva ao dispositivo"*. **Desde 24/08/2026 ele lê como "não sei":** o julgamento tem **três** estados — leva, não leva, e não se sabe — e *não se sabe* não autoriza afirmação de segurança em nenhuma tela. Na tela, o "não sei" aparece como `Ordem de boot ... incerta`, seguido de `Ao religar, remova o SSD para ter certeza de que o Windows sobe.`
+O ARCA lia essa ausência como *"não leva ao dispositivo"*. **Desde 24/08/2026 ele lê como "não sei":** o julgamento tem **três** estados — leva, não leva, e não se sabe — e *não se sabe* não autoriza afirmação de segurança em nenhuma tela. Na tela, o "não sei" aparece como `Ordem de boot ... incerta`, seguido de `Ao religar, remova o dispositivo para ter certeza de que o Windows sobe.`
 
 ---
 
@@ -1855,7 +1856,7 @@ Limpeza
   Desfecho: concluida
   Sobra: saiu
 
-  Desarmando SSD .................. ok
+  Desarmando dispositivo .......... ok
 
   Proximo passo:  arca backup <nome>
 ```
@@ -2028,11 +2029,11 @@ Leia o pré-voo. Se algo estiver amarelo — Inicialização Rápida ligada, `ch
 
 A máquina reinicia. **Não há mais nenhuma tela**: o Clonezilla monta o `ARCAVAULT`, faz o `savedisk`, roda o `ocs-chkimg` sobre a imagem que acabou de criar, escreve o desfecho e **desliga** — o backup é a operação que desliga, porque quem o arma vai embora ([ADR-0032](docs/adr/0032-a-receita-volta-ao-windows-menos-no-backup.md)).
 
-> ⚠️ **Ao desligar, remova o SSD antes de religar.** O ciclo de boot pelo dispositivo põe a entrada dele na frente da ordem permanente — enquanto ele estiver conectado, todo reinício boota nele.
+> ⚠️ **Ao desligar, remova o dispositivo antes de religar.** O ciclo de boot pelo dispositivo põe a entrada dele na frente da ordem permanente — enquanto ele estiver conectado, todo reinício boota nele.
 
 ### Passo 7 — Colher
 
-Religue a máquina (sem o SSD), reconecte o dispositivo e rode:
+Religue a máquina sem o dispositivo, reconecte-o e rode:
 
 ```powershell
 arca resultado
@@ -2056,7 +2057,7 @@ arca restore
 
 Escolhe o número, confere o disco de destino que a tela mostra, digita o nome por extenso. A máquina reinicia, restaura e **reinicia de novo sozinha, de volta ao Windows**.
 
-> **Se em vez do Windows aparecer o Clonezilla de novo**, o firmware bootou no dispositivo no reinício do fim. Isso **não restaura de novo**: a receita vê que este job já rodou, não faz nada e desliga (trava 1 de S-7). Aí sim, remova o SSD, religue, e só então reconecte. O `grub.cfg` continua armado até o `arca resultado`, que é quem o desarma.
+> **Se em vez do Windows aparecer o Clonezilla de novo**, o firmware bootou no dispositivo no reinício do fim. Isso **não restaura de novo**: a receita vê que este job já rodou, não faz nada e desliga (trava 1 de S-7). Aí sim, remova o dispositivo, religue, e só então reconecte. O `grub.cfg` continua armado até o `arca resultado`, que é quem o desarma.
 
 Quando o Windows voltar, rode:
 
@@ -2465,7 +2466,7 @@ erro: a operacao nao deu certo
 **São três causas, e o ARCA não escolhe uma — nem as lista na tela, que diz só o que fazer.** O que investigar:
 
 - O computador voltou direto para o Windows, no tempo de um reinício normal? O firmware ignorou o boot único, mesmo com a entrada conferida. Aconteceu em 06/12/2026 com dois dispositivos, e o `arca status` não mostrava nada de errado. Faça um boot pelo dispositivo uma vez, à mão, pelo menu de boot do firmware (F8, F11 ou F12, conforme a placa): espere o menu do Clonezilla, desligue e arme de novo. Mexer na ordem de boot não reproduziu o problema, e por isso o ARCA não tem o que conferir antes de reiniciar (WPC-661).
-- O SSD estava conectado no momento do reinício?
+- O dispositivo estava conectado no momento do reinício?
 - A entrada de firmware ainda aponta para o `ARCABOOT` deste dispositivo? (`arca status`)
 - O `grub.cfg` do dispositivo ainda tem a receita? Se o Clonezilla abriu o menu e alguém desligou a máquina, o dispositivo continua armado.
 
@@ -2617,7 +2618,7 @@ Nenhuma dessas recusas tem opção de forçar.
 
 ### A máquina passou a bootar no Clonezilla sozinha
 
-O ciclo de boot pelo dispositivo põe a entrada dele na frente da ordem permanente. É o que o aviso de C-9 previne no backup, que desliga — remover o SSD antes de religar. Na sondagem, na verificação e na restauração a máquina reinicia sozinha, e o que se vê é o Clonezilla de volta, que desliga sem fazer nada (trava 1 de S-7). Para consertar:
+O ciclo de boot pelo dispositivo põe a entrada dele na frente da ordem permanente. É o que o aviso de C-9 previne no backup, que desliga — remover o dispositivo antes de religar. Na sondagem, na verificação e na restauração a máquina reinicia sozinha, e o que se vê é o Clonezilla de volta, que desliga sem fazer nada (trava 1 de S-7). Para consertar:
 
 ```powershell
 arca resultado      # ele devolve o {bootmgr} ao topo da ordem
@@ -2668,7 +2669,7 @@ Cada uma custou uma execução real para existir. Elas têm identificadores no c
 | **C-6** | Gravar para onde a entrada de boot aponta e conferir relendo. Se o computador não gravou, recusar sem armar nada. |
 | **C-7** | Repassar os argumentos **brutos** ao relançar com elevação |
 | **C-8** | Escapar aspas com **barra invertida**, não crase — quem reparte a linha é o parser do Windows |
-| **C-9** | Avisar **o que acontece ao terminar**, depois de armado e antes de reiniciar — é a última coisa que alguém lê antes de a tela apagar. No backup, que desliga, manda remover o SSD antes de religar. Na restauração, na verificação, na sondagem e na limpeza, que reiniciam de volta ao Windows, diz isso e o que fazer se o Clonezilla voltar no lugar dele (a receita desliga; aí se remove o SSD) |
+| **C-9** | Avisar **o que acontece ao terminar**, depois de armado e antes de reiniciar — é a última coisa que alguém lê antes de a tela apagar. No backup, que desliga, manda remover o dispositivo antes de religar. Na restauração, na verificação, na sondagem e na limpeza, que reiniciam de volta ao Windows, diz isso e o que fazer se o Clonezilla voltar no lugar dele (a receita desliga; aí se remove o dispositivo) |
 | **C-10** | Recusar mais de um dispositivo conectado — dois `ARCAVAULT`, ou dois volumes de boot (`ARCABOOT` ou `ARCA-<texto>`, iguais ou não) — e o dispositivo partido entre dois discos |
 | **C-11** | Gerar um **selo** ao armar, gravá-lo no `estado.json` e embuti-lo na receita |
 | **C-12** | **Ausência de desfecho é falha, nunca silêncio** — e reporta as três causas possíveis |

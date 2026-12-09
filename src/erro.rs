@@ -164,9 +164,11 @@ pub enum Erro {
     ///
     /// `bcdedit /copy` a põe lá sozinho, e deixá-la é acrescentar um caminho
     /// permanente para bootar no dispositivo — o perigo que C-5 nomeia. Por
-    /// isso a tela pede para tirar o SSD antes de religar.
+    /// isso a tela pede para tirar o dispositivo antes de religar. Dizia "o
+    /// SSD" ate a WPC-694 (09/12/2026), como os outros dois erros que mandam
+    /// tirar o dispositivo.
     #[error(
-        "a entrada de boot do ARCA nao saiu da ordem de boot. Remova o SSD antes de religar e rode o comando de novo"
+        "a entrada de boot do ARCA nao saiu da ordem de boot. Remova o dispositivo antes de religar e rode o comando de novo"
     )]
     EntradaContinuaNaOrdem {
         identificador: String,
@@ -414,7 +416,7 @@ pub enum Erro {
     /// mostra que ela continua la. O sucesso do `bcdedit` nunca foi prova; a
     /// releitura e, e ela reprovou.
     #[error(
-        "o boot unico continua armado. Remova o SSD antes de reiniciar e confira com: arca status"
+        "o boot unico continua armado. Remova o dispositivo antes de reiniciar e confira com: arca status"
     )]
     BootUnicoPersistente { entradas: String },
 
@@ -444,7 +446,9 @@ pub enum Erro {
     /// A consequencia de deixar passar e concreta: quem lesse a tela acharia
     /// que a maquina volta ao Windows, e ela continuaria bootando no
     /// dispositivo a cada reinicio.
-    #[error("o Windows nao voltou para o topo da ordem de boot. Remova o SSD antes de religar")]
+    #[error(
+        "o Windows nao voltou para o topo da ordem de boot. Remova o dispositivo antes de religar"
+    )]
     OrdemNaoDevolvida { ordem: String },
 
     /// O UAC foi recusado ou fechado. Nao e falha do ARCA, e uma decisao do
@@ -715,6 +719,39 @@ mod testes {
             format!("erro: {erro}"),
             "erro: a entrada de boot deste computador nao aceitou apontar para o dispositivo. \
              Nada foi armado. Use outro dispositivo"
+        );
+    }
+
+    #[test]
+    fn os_erros_que_mandam_tirar_o_dispositivo_dizem_o_texto_aprovado() {
+        // Os tres textos foram aprovados palavra por palavra em 09/12/2026
+        // (WPC-694). Diziam "Remova o SSD", e com um pendrive na mao a palavra
+        // estava errada.
+        let entrada = Erro::EntradaContinuaNaOrdem {
+            identificador: "{f4057bd0-65a4-11f1-b0f1-aa4ed9bd2b34}".to_string(),
+            ordem: "{f4057bd0-65a4-11f1-b0f1-aa4ed9bd2b34}, {bootmgr}".to_string(),
+        };
+        let boot_unico = Erro::BootUnicoPersistente {
+            entradas: "{f4057bd0-65a4-11f1-b0f1-aa4ed9bd2b34}".to_string(),
+        };
+        let ordem = Erro::OrdemNaoDevolvida {
+            ordem: "{f4057bd0-65a4-11f1-b0f1-aa4ed9bd2b34}, {bootmgr}".to_string(),
+        };
+
+        assert_eq!(
+            entrada.to_string(),
+            "a entrada de boot do ARCA nao saiu da ordem de boot. Remova o dispositivo antes \
+             de religar e rode o comando de novo"
+        );
+        assert_eq!(
+            boot_unico.to_string(),
+            "o boot unico continua armado. Remova o dispositivo antes de reiniciar e confira \
+             com: arca status"
+        );
+        assert_eq!(
+            ordem.to_string(),
+            "o Windows nao voltou para o topo da ordem de boot. Remova o dispositivo antes de \
+             religar"
         );
     }
 

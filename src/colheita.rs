@@ -843,7 +843,7 @@ mod testes {
         let saida = montar(&antes);
         assert!(saida.contains("Ordem de boot"), "{saida}");
         assert!(
-            saida.contains("corrigida: liga no Windows, com ou sem o SSD"),
+            saida.contains("liga no Windows, com ou sem o dispositivo"),
             "{saida}"
         );
         assert_eq!(

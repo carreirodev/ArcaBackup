@@ -288,15 +288,15 @@ pub fn montar_o_que_vem_pela_frente() -> &'static str {
 ///
 /// Ate a WPC-671 toda receita desligava, e o aviso era um so: remover o SSD
 /// antes de religar. Desde 08/12/2026 a sondagem, a verificacao e a
-/// restauracao reiniciam, e ninguem tem como tirar o SSD antes de um reinicio
-/// que o computador faz sozinho. O que se escolhe aqui e
+/// restauracao reiniciam, e ninguem tem como tirar o dispositivo antes de um
+/// reinicio que o computador faz sozinho. O que se escolhe aqui e
 /// [`Operacao::reinicia_ao_terminar`], a mesma pergunta que a receita faz: a
 /// tela e a receita nao tem como discordar.
 ///
 /// O texto de quem reinicia diz o que fazer se o firmware bootar o
 /// dispositivo em vez do Windows — o que aconteceu uma vez, em 22/08/2026,
 /// sem causa achada (§5.2). A trava 1 de S-7 recusa, e a recusa desliga: e
-/// dali que a pessoa sai removendo o SSD, como antes.
+/// dali que a pessoa sai removendo o dispositivo, como antes.
 ///
 /// WPC-670, 08/12/2026: a tela diz só o que aconteceu e o que fazer; o porquê
 /// mora aqui. "Desliga sem refazer nada" é a trava 1 de S-7 dita do lado de
@@ -306,15 +306,24 @@ pub fn montar_o_que_vem_pela_frente() -> &'static str {
 /// no POST para onde o reinício vai (P-28, ADR-0021), e a tela não promete o
 /// que o ARCA não tem como mostrar — a segunda linha é o caminho quando não vai.
 ///
+/// WPC-694, 09/12/2026: "o SSD" virou "o dispositivo", porque um pendrive
+/// preparado tambem e um, e com ele na mao a palavra estava errada. A palavra
+/// tem oito letras a mais, e duas linhas deixaram de caber em 80 colunas: a do
+/// backup perdeu o "sozinho", que o "AO TERMINAR" ja dizia, e a segunda linha
+/// de quem reinicia, o caminho de quando o reinicio nao vai ao Windows, virou
+/// duas. As redacoes foram aprovadas pelo usuario palavra por palavra, na
+/// WPC-692.
+///
 /// [`Operacao::reinicia_ao_terminar`]: crate::receita::Operacao::reinicia_ao_terminar
 pub fn montar_o_fim(operacao: Operacao) -> &'static str {
     if operacao.reinicia_ao_terminar() {
         concat!(
             "\nAO TERMINAR, o computador reinicia sozinho. No Windows, rode: arca resultado\n",
-            "Se o Clonezilla voltar, ele desliga sem refazer nada: remova o SSD e religue.\n",
+            "Se o Clonezilla voltar, ele desliga sem refazer nada.\n",
+            "Nesse caso, remova o dispositivo e religue.\n",
         )
     } else {
-        "\nAO TERMINAR, o computador desliga sozinho: remova o SSD antes de religar.\n"
+        "\nAO TERMINAR, o computador desliga: remova o dispositivo antes de religar.\n"
     }
 }
 
@@ -613,14 +622,22 @@ mod testes {
 
     #[test]
     fn o_aviso_do_fim_diz_o_que_a_receita_faz_ao_terminar() {
-        // C-9, na forma da WPC-671: a tela nao pode mandar tirar o SSD antes
-        // de religar um computador que vai reiniciar sozinho, nem prometer o
-        // Windows depois de um backup que desliga. A pergunta e a mesma que a
-        // receita faz.
+        // C-9, na forma da WPC-671: a tela nao pode mandar tirar o dispositivo
+        // antes de religar um computador que vai reiniciar sozinho, nem
+        // prometer o Windows depois de um backup que desliga. A pergunta e a
+        // mesma que a receita faz.
+        //
+        // WPC-694: os textos sao os aprovados palavra por palavra em
+        // 09/12/2026, e nenhum diz "SSD" — o dispositivo pode ser um pendrive.
         let backup = montar_o_fim(Operacao::Backup);
-        assert!(backup.contains("desliga sozinho"), "{backup}");
-        assert!(backup.contains("remova o SSD antes de religar"), "{backup}");
+        assert!(
+            backup.contains(
+                "AO TERMINAR, o computador desliga: remova o dispositivo antes de religar.\n"
+            ),
+            "{backup}"
+        );
         assert!(!backup.contains("Windows"), "{backup}");
+        assert!(!backup.contains("SSD"), "{backup}");
 
         for operacao in Operacao::TODAS
             .into_iter()
@@ -634,10 +651,17 @@ mod testes {
             assert!(!aviso.contains("volta ao Windows"), "{aviso}");
             assert!(aviso.contains("arca resultado"), "{aviso}");
             // O caminho de quando o firmware escolhe o HD: a trava 1 de S-7
-            // recusa e desliga, e dali a pessoa sai removendo o SSD.
-            assert!(aviso.contains("desliga sem refazer nada"), "{aviso}");
-            assert!(aviso.contains("remova o SSD"), "{aviso}");
+            // recusa e desliga, e dali a pessoa sai removendo o dispositivo.
+            assert!(
+                aviso.contains("Se o Clonezilla voltar, ele desliga sem refazer nada.\n"),
+                "{aviso}"
+            );
+            assert!(
+                aviso.contains("Nesse caso, remova o dispositivo e religue.\n"),
+                "{aviso}"
+            );
             assert!(!aviso.contains("antes de religar"), "{aviso}");
+            assert!(!aviso.contains("SSD"), "{aviso}");
         }
     }
 
@@ -646,7 +670,7 @@ mod testes {
         // Desde a WPC-671 o fim depende da operacao, e o aviso da espera e
         // comum aos quatro comandos: dizer "desliga" ali mentiria para tres.
         let aviso = montar_o_que_vem_pela_frente();
-        assert!(!aviso.contains("desliga sozinho"), "{aviso}");
+        assert!(!aviso.contains("o computador desliga"), "{aviso}");
         assert!(!aviso.contains("AO TERMINAR"), "{aviso}");
     }
 
