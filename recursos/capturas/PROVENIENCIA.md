@@ -1649,3 +1649,95 @@ estava desconectado nesse reinício não foi conferido, e a causa fica em aberto
 **Uma linha do passo 1 engana quem lê depressa:** "Windows 10 Pro". É o
 `ProductName` do registro, que continua dizendo Windows 10 no Windows 11; o
 build `26320` é que identifica o sistema.
+
+## Os boots sem dispositivo, lidos do log do Windows (WPC-691, 09/12/2026)
+
+A bancada do pendrive começou sem a entrada `ARCA` na NVRAM, e a suspeita que
+ficou foi a que o
+[ADR-0012](../../docs/adr/0012-a-restauracao-devolve-a-ordem-permanente-de-dentro-da-imagem.md)
+já tinha deixado nomeada em 24/08: a de que o firmware apaga, ao ligar, a
+entrada de um disco que não está conectado. Um pendrive passa quase todos os
+boots fora do computador, e o mapa WPC-681 abriu um ticket para medir isso com
+dois religares. **A medição não rodou, porque o `WPC` já a tinha feito sem
+ninguém pedir**: o log System do Windows guarda cada boot e cada volume
+montado, e o `arca.log` diz se a entrada estava lá no comando seguinte. O
+usuário decidiu, no mesmo dia, fechar o ticket com essa leitura.
+
+**Não é saída de ferramenta nenhuma, byte a byte.** Quem escreveu o arquivo foi
+um roteiro descartável de PowerShell 7, sem privilégio, que só lê. Ele junta
+numa linha do tempo quatro eventos do log System (`Kernel-General 12`, o
+Windows iniciou; `Kernel-Power 109`, como ele tinha parado; `Ntfs 98`, um
+volume NTFS foi montado; `TPM-WMI 1808`, que traz a versão do firmware) e as
+linhas do `%LOCALAPPDATA%\ARCA\arca.log` que dizem de preparar, de armar ou da
+entrada. As quebras são CRLF porque o PowerShell as escreve assim. O roteiro
+fica em `.tasks/bancada-pendrive/`, que o git ignora.
+
+**Dois identificadores já saem mascarados do roteiro**, e por isso não há
+original com eles: o da entrada de firmware vira `{…}`, e o número único da
+placa-mãe, que dá nome à pasta da sondagem, vira `<PLACA>`. Os selos ficam: são
+sorteados a cada job, e não dizem nada do hardware.
+
+| Arquivo | O que é | Bytes | SHA256 |
+|---|---|---|---|
+| `boots-sem-dispositivo-2026-12-09.txt` | 15:13. Cada boot do `WPC` desde 03/12, o volume NTFS externo montado nele ou depois dele, e as linhas do `arca.log` | 9734 | `d42a99ca…6edc9f7b` |
+
+### Como um log de volumes diz se o dispositivo estava conectado
+
+O `ARCAVAULT` é NTFS, e o Windows registra um `Ntfs 98` cada vez que monta um
+volume NTFS. Com o dispositivo conectado no boot, o evento sai entre 9 e 37
+segundos depois do início do sistema: é o que se vê nos boots que voltam de uma
+sondagem ou de um backup, em que o dispositivo estava lá por força. Um boot sem
+volume NTFS externo nos primeiros 90 segundos é lido como boot sem dispositivo.
+O `ARCABOOT` é FAT32 e não deixa esse evento, então quem responde pelo
+dispositivo inteiro é o `ARCAVAULT`.
+
+Dois dos boots têm prova que não depende dessa leitura. Em 08/12, às 16:49 e às
+17:03, uma verificação foi armada no `WPC` e o dispositivo foi levado a outro
+computador sem rodar, que era o marco da WPC-676 ("A recusa por outro
+computador", acima). Nas duas vezes o `WPC` reiniciou com o boot único marcado
+e o Windows voltou em 25 segundos, sem passar pelo Clonezilla.
+
+### O que ela mostra
+
+**A entrada `ARCA` atravessou seis boots sem dispositivo.** Em cada um, a linha
+seguinte do `arca.log` que fala da entrada a encontrou no firmware:
+
+| Boot sem dispositivo | A entrada apontava para | Quem a encontrou depois |
+|---|---|---|
+| 06/12 12:03:51 | KGSSE100, preparado às 11:53 | `arca status` das 12:24:37: "entrada do ARCA: ARCA (Propria)" |
+| 08/12 14:40:09 | SanDisk, preparado em 07/12 às 17:12 | o armar das 16:13:36: "(ja era do ARCA)" |
+| 08/12 16:49:40 | o mesmo | o armar das 17:03:41 |
+| 08/12 17:04:19, 08/12 18:42:43 e 09/12 03:47:07 | o mesmo | `arca prepare` das 07:17:56: "reusada" |
+
+O armar não cria entrada (C-4), e a única linha "criada" do `arca.log` inteiro
+é a das 14:11 de 09/12. Nenhuma das seis é uma entrada refeita no caminho.
+
+**O firmware é o mesmo em todos**: 1805, do primeiro boot do log ao último. A
+placa não foi atualizada no meio.
+
+**A única perda é a de 09/12 às 13:18.** O `arca prepare` das 07:17 disse
+"reusada"; o `WPC` foi desligado às 09:39 e ligado às 13:18, sem dispositivo; a
+leitura das 14:01 não tem `ARCA`
+(`bcdedit-enum-firmware-2026-12-09-pendrive-antes-do-prepare.txt`, na seção de
+cima), e o `arca prepare` das 14:11 disse "criada".
+
+**O que separa essa perda das seis sobrevivências é um boot.** Nas seis, o
+dispositivo para o qual a entrada apontava já tinha passado por pelo menos um
+boot conectado ao `WPC` depois de preparado. Na perda, não: o KGSSE100 foi
+preparado às 07:17 com o Windows ligado, a entrada foi reapontada para as
+partições novas, e o primeiro boot depois disso já foi sem ele. É um padrão com
+um caso só do lado da perda, e não uma causa medida.
+
+### O que ela não mostra
+
+- **O pendrive.** Os seis boots são de SSD em caixa USB. A entrada do pendrive
+  tem a mesma forma, uma cópia do `{bootmgr}` apontada para o `ARCABOOT`, mas
+  ele mesmo não passou por um boot fora do computador. Quem mede isso é o marco
+  no `CARR` (WPC-690), cujo ciclo religa sem o dispositivo depois do backup.
+- **A causa da perda de 09/12.** Ninguém tentou repeti-la. O que foi feito ao
+  ligar o `WPC` às 13:18, antes de o Windows subir, não está em log nenhum.
+- **Antes de 03/12.** O log System começa em 03/12 às 20:22, e os quatro backups
+  de 28/11 ficam fora dele. Entre 03/12 e 06/12 há boots sem dispositivo, mas o
+  `arca.log` não tem linha nesses dias que diga da entrada.
+- **A NVRAM.** Nenhuma linha daqui é leitura do firmware: a presença da entrada
+  é o que o `arca` disse dela ao rodar.

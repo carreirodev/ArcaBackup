@@ -1,0 +1,102 @@
+Os boots deste computador e a entrada de boot do ARCA (WPC-691)
+Escrito em: 2026-12-09 15:13:24 · computador: WPC
+Firmware agora: American Megatrends Inc. · 1805
+Firmware em cada boot, pelo evento TPM-WMI 1808: 1805 (de 03/12 20:37 a 09/12 14:24, 29 leituras)
+O log System começa em: 2026-12-03 20:22:00 · boots nele: 37
+Linhas do arca.log aproveitadas: 28
+
+Como ler:
+  BOOT    o Windows iniciou (Kernel-General 12). Diz como ele tinha parado (Kernel-Power 109) e que volume
+          NTFS fora o C: foi montado até 90 s depois (Ntfs 98). O ARCAVAULT é NTFS; o ARCABOOT é
+          FAT32 e não deixa esse evento. "NENHUM" quer dizer: nenhum dispositivo ARCA conectado no boot.
+  VOLUME  um volume NTFS externo montado mais tarde: alguém plugou um disco com o Windows ligado.
+  ARCA    uma linha do arca.log. "(ja era do ARCA)", "reusada" e "entrada do ARCA: ARCA" provam que a entrada
+          estava no firmware naquele momento; "criada" diz que ela não estava.
+
+2026-12-03 20:22:00  BOOT    sem registro de como o Windows parou antes · NENHUM volume NTFS externo no boot
+2026-12-03 20:26:18  BOOT    depois de um reinício (20:25:58) · NENHUM volume NTFS externo no boot
+2026-12-03 20:32:05  BOOT    depois de um reinício (20:31:45) · NENHUM volume NTFS externo no boot
+2026-12-04 14:53:31  BOOT    depois de um desligamento (03/12 21:21:33) · NENHUM volume NTFS externo no boot
+2026-12-04 15:47:47  BOOT    depois de um reinício (15:47:29) · NENHUM volume NTFS externo no boot
+2026-12-04 16:27:47  BOOT    depois de um reinício (16:27:29) · NENHUM volume NTFS externo no boot
+2026-12-04 16:28:55  BOOT    depois de um reinício (16:28:31) · NENHUM volume NTFS externo no boot
+2026-12-05 05:40:58  BOOT    depois de um desligamento (04/12 22:26:39) · NENHUM volume NTFS externo no boot
+2026-12-05 18:06:01  BOOT    depois de um desligamento (05/12 08:31:58) · NENHUM volume NTFS externo no boot
+2026-12-05 18:08:14  VOLUME  D: montado com o Windows ligado
+2026-12-05 18:13:00  VOLUME  D: montado com o Windows ligado
+2026-12-05 19:03:41  VOLUME  D: montado com o Windows ligado
+2026-12-05 21:11:40  VOLUME  E: montado com o Windows ligado
+2026-12-06 10:31:47  BOOT    depois de um desligamento (05/12 21:41:47) · volume NTFS externo no boot: D: (+12 s), E: (+12 s)
+2026-12-06 11:29:02  ARCA    prepare do disco 2 · `SANDISK SANDISK SSD` · 931,5 GB · apagando 2 particao(oes)
+2026-12-06 11:37:52  ARCA    armada sondagem · selo 2f8bd7e20a1ac658 · desfecho em sondagem
+2026-12-06 11:38:30  BOOT    depois de um reinício (11:38:04) · volume NTFS externo no boot: D: (+11 s)
+2026-12-06 11:49:34  VOLUME  F: montado com o Windows ligado
+2026-12-06 11:53:02  ARCA    prepare do disco 2 · `KGSSE100 256` · 238,5 GB · apagando 2 particao(oes)
+2026-12-06 11:54:23  ARCA    armada sondagem · selo 954ddec74ad6420a · desfecho em sondagem
+2026-12-06 11:55:02  BOOT    depois de um reinício (11:54:36) · volume NTFS externo no boot: D: (+11 s)
+2026-12-06 12:03:51  BOOT    depois de um reinício (12:02:49) · NENHUM volume NTFS externo no boot
+2026-12-06 12:23:35  VOLUME  D: montado com o Windows ligado
+2026-12-06 12:24:37  ARCA    status · 2 entrada(s) no firmware · entrada do ARCA: ARCA (Propria) · boot unico: nao armado · job: verificacao `04-2026-11-28__AllAppsWSL_LessAIAdobe` · selo 9a89ae124d478ede · ja colhido
+2026-12-06 12:27:38  ARCA    armada sondagem · selo d6c7b5c0a1b1a813 · desfecho em sondagem
+2026-12-06 12:28:40  BOOT    depois de um reinício (12:27:51) · volume NTFS externo no boot: D: (+11 s)
+2026-12-06 12:29:27  ARCA    armada sondagem · selo 64e4810946c7bf8b · desfecho em sondagem
+2026-12-06 12:32:27  BOOT    depois de um reinício (12:29:37) · volume NTFS externo no boot: D: (+11 s)
+2026-12-06 12:40:11  ARCA    prepare do disco 1 · `JMicron Generic` · 447,1 GB · apagando 2 particao(oes)
+2026-12-06 12:41:11  ARCA    armada sondagem · selo 1c791aab6cdc6030 · desfecho em sondagem
+2026-12-06 12:43:43  BOOT    depois de um reinício (12:41:20) · volume NTFS externo no boot: D: (+9 s)
+2026-12-06 12:51:53  ARCA    armado `2026-12-06_Marco` · selo 9902dc6b05a387d5 · disco nvme0n1 · entrada {…} (ja era do ARCA) · desfecho em backup-2026-12-06_Marco
+2026-12-06 15:58:47  BOOT    depois de um reinício (12:52:01) · volume NTFS externo no boot: D: (+9 s)
+2026-12-06 16:07:39  VOLUME  D: montado com o Windows ligado
+2026-12-06 16:09:32  VOLUME  D: montado com o Windows ligado
+2026-12-06 16:16:27  BOOT    depois de um reinício (16:15:50) · volume NTFS externo no boot: D: (+9 s)
+2026-12-06 16:18:51  BOOT    depois de um reinício (16:17:09) · volume NTFS externo no boot: D: (+9 s)
+2026-12-06 16:20:15  ARCA    armada sondagem · selo a455d287878df5a5 · desfecho em sondagem
+2026-12-06 16:24:16  BOOT    depois de um reinício (16:20:28) · volume NTFS externo no boot: D: (+9 s)
+2026-12-06 16:49:25  ARCA    armada sondagem · selo c7b48d4296c9670e · desfecho em sondagem
+2026-12-06 16:52:41  BOOT    depois de um reinício (16:49:35) · volume NTFS externo no boot: D: (+9 s)
+2026-12-06 20:42:45  ARCA    armada sondagem · selo f752c6dce11a727d · desfecho em sondagem
+2026-12-06 20:46:28  BOOT    depois de um reinício (20:42:55) · volume NTFS externo no boot: D: (+9 s)
+2026-12-06 20:50:01  ARCA    armado `05_2026-12-06__TOTAL` · selo 671c33092411c26a · disco nvme0n1 · entrada {…} (ja era do ARCA) · desfecho em backup-05_2026-12-06__TOTAL
+2026-12-06 21:09:18  BOOT    depois de um reinício (20:50:09) · volume NTFS externo no boot: D: (+9 s)
+2026-12-07 14:35:38  BOOT    depois de um desligamento (06/12 21:12:10) · NENHUM volume NTFS externo no boot
+2026-12-07 14:58:14  VOLUME  D: montado com o Windows ligado
+2026-12-07 15:45:04  ARCA    prepare do disco 1 · `SANDISK SANDISK SSD` · 931,5 GB · apagando 2 particao(oes)
+2026-12-07 15:47:59  ARCA    prepare do disco 1 · `SANDISK SANDISK SSD` · 931,5 GB · apagando 1 particao(oes)
+2026-12-07 15:56:34  ARCA    armada sondagem de `WPC` · selo 7b82008c395bcddf · desfecho em sondagem-<PLACA>
+2026-12-07 15:59:02  BOOT    depois de um reinício (15:56:43) · volume NTFS externo no boot: D: (+9 s)
+2026-12-07 16:04:19  ARCA    armado `05_2026-12-06__TOTAL` · selo 6043f093e920fba7 · disco nvme0n1 · entrada {…} (ja era do ARCA) · desfecho em backup-05_2026-12-06__TOTAL
+2026-12-07 16:24:51  BOOT    depois de um reinício (16:04:28) · volume NTFS externo no boot: D: (+9 s)
+2026-12-07 17:12:19  ARCA    prepare do disco 1 · `SANDISK SANDISK SSD` · 931,5 GB · apagando 2 particao(oes)
+2026-12-07 17:14:30  ARCA    armada sondagem de `WPC` · selo 02f810a63f12612b · desfecho em sondagem-<PLACA>
+2026-12-07 17:26:10  BOOT    depois de um reinício (17:14:45) · volume NTFS externo no boot: D: (+9 s)
+2026-12-07 17:35:21  ARCA    armado `MARCO_WPC` · selo b405d668254a1ed2 · disco nvme0n1 · entrada {…} (ja era do ARCA) · desfecho em backup-MARCO_WPC
+2026-12-07 17:56:47  BOOT    depois de um reinício (17:35:27) · volume NTFS externo no boot: D: (+9 s)
+2026-12-07 19:36:53  VOLUME  D: montado com o Windows ligado
+2026-12-07 20:04:32  VOLUME  E: montado com o Windows ligado
+2026-12-07 20:05:44  VOLUME  E: montado com o Windows ligado
+2026-12-07 20:07:01  BOOT    depois de um reinício (20:06:28) · volume NTFS externo no boot: E: (+29 s)
+2026-12-08 14:40:09  BOOT    depois de um desligamento (07/12 21:41:04) · NENHUM volume NTFS externo no boot
+2026-12-08 16:06:12  VOLUME  E: montado com o Windows ligado
+2026-12-08 16:13:36  ARCA    armado `TRAVAS_WPC` · selo 375fc84c02da6ecb · disco nvme0n1 · entrada {…} (ja era do ARCA) · desfecho em backup-TRAVAS_WPC
+2026-12-08 16:41:16  BOOT    depois de um reinício (16:13:46) · volume NTFS externo no boot: E: (+37 s)
+2026-12-08 16:49:06  ARCA    armada verificacao de `TRAVAS_WPC` · selo fcb48aac6277b786 · desfecho em verificacao-TRAVAS_WPC
+2026-12-08 16:49:40  BOOT    depois de um reinício (16:49:15) · NENHUM volume NTFS externo no boot
+2026-12-08 16:59:16  VOLUME  E: montado com o Windows ligado
+2026-12-08 17:03:15  VOLUME  E: montado com o Windows ligado
+2026-12-08 17:03:41  ARCA    armada verificacao de `TRAVAS_WPC` · selo 130447fcc77bc5f7 · desfecho em verificacao-TRAVAS_WPC
+2026-12-08 17:04:19  BOOT    depois de um reinício (17:03:54) · NENHUM volume NTFS externo no boot
+2026-12-08 17:14:22  VOLUME  E: montado com o Windows ligado
+2026-12-08 18:42:43  BOOT    depois de um desligamento (08/12 18:42:08) · NENHUM volume NTFS externo no boot
+2026-12-09 03:47:07  BOOT    depois de um desligamento (08/12 21:40:33) · NENHUM volume NTFS externo no boot
+2026-12-09 03:49:24  VOLUME  E: montado com o Windows ligado
+2026-12-09 07:09:00  VOLUME  E: montado com o Windows ligado
+2026-12-09 07:17:41  ARCA    prepare do disco 2 · `KGSSE100 256` · 238,5 GB · apagando 1 particao(oes)
+2026-12-09 07:17:56  ARCA    preparado o disco 2 · ARCAVAULT em D: · ARCABOOT em E: · Clonezilla 3.3.5-3 · entrada {…} reusada
+2026-12-09 08:22:48  VOLUME  D: montado com o Windows ligado
+2026-12-09 09:14:48  VOLUME  D: montado com o Windows ligado
+2026-12-09 13:18:37  BOOT    depois de um desligamento (09/12 09:39:29) · NENHUM volume NTFS externo no boot
+2026-12-09 13:34:16  VOLUME  D: montado com o Windows ligado
+2026-12-09 14:11:03  ARCA    prepare do disco 1 · `Kingston DataTraveler Max` · 238,5 GB · apagando 1 particao(oes)
+2026-12-09 14:11:17  ARCA    preparado o disco 1 · ARCAVAULT em D: · ARCABOOT em E: · Clonezilla 3.3.5-3 · entrada {…} criada
+2026-12-09 14:19:15  BOOT    depois de um reinício (14:17:19) · volume NTFS externo no boot: D: (+9 s)
+
