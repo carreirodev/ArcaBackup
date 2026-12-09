@@ -1,0 +1,70 @@
+
+Gerenciador de Inicialização de Firmware
+----------------------------------------
+identificador           {fwbootmgr}
+displayorder            {bootmgr}
+                        {59fd5611-f39c-11f1-b8aa-806e6f6e6963}
+                        {59fd5612-f39c-11f1-b8aa-806e6f6e6963}
+                        {59fd5613-f39c-11f1-b8aa-806e6f6e6963}
+bootsequence            {0d3122c7-eb18-11f1-9025-ba9876543210}
+timeout                 1
+
+Gerenciador de Inicialização do Windows
+---------------------------------------
+identificador           {0d3122c6-eb18-11f1-9025-ba9876543210}
+device                  partition=E:
+path                    \EFI\boot\bootx64.efi
+description             ARCA
+locale                  pt-BR
+inherit                 {globalsettings}
+flightsigning           Yes
+default                 {current}
+resumeobject            {0d3122c0-eb18-11f1-9025-ba9876543210}
+displayorder            {current}
+toolsdisplayorder       {memdiag}
+timeout                 30
+
+Gerenciador de Inicialização do Windows
+---------------------------------------
+identificador           {0d3122c7-eb18-11f1-9025-ba9876543210}
+device                  partition=E:
+path                    \EFI\boot\bootx64.efi
+description             ARCA PENDRIVE TESTE
+locale                  pt-BR
+inherit                 {globalsettings}
+flightsigning           Yes
+default                 {current}
+resumeobject            {0d3122c0-eb18-11f1-9025-ba9876543210}
+displayorder            {current}
+toolsdisplayorder       {memdiag}
+timeout                 30
+
+Gerenciador de Inicialização do Windows
+---------------------------------------
+identificador           {bootmgr}
+device                  partition=\Device\HarddiskVolume1
+path                    \EFI\Microsoft\Boot\bootmgfw.efi
+description             Windows Boot Manager
+locale                  pt-BR
+inherit                 {globalsettings}
+flightsigning           Yes
+default                 {current}
+resumeobject            {0d3122c0-eb18-11f1-9025-ba9876543210}
+displayorder            {current}
+toolsdisplayorder       {memdiag}
+timeout                 30
+
+Aplicativo de Firmware (101fffff)
+---------------------------------
+identificador           {59fd5611-f39c-11f1-b8aa-806e6f6e6963}
+description             UEFI:CD/DVD Drive
+
+Aplicativo de Firmware (101fffff)
+---------------------------------
+identificador           {59fd5612-f39c-11f1-b8aa-806e6f6e6963}
+description             UEFI:Removable Device
+
+Aplicativo de Firmware (101fffff)
+---------------------------------
+identificador           {59fd5613-f39c-11f1-b8aa-806e6f6e6963}
+description             UEFI:Network Device

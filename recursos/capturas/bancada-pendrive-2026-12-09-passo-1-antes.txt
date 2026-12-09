@@ -1,0 +1,30 @@
+
+Bancada do pendrive · passo 1 de 5 · o estado antes de tudo (só leitura)
+Quando: 2026-12-09 14:01:16
+
+O computador:
+  Windows: Windows 10 Pro · versão 26H2 · build 26320.10137
+  Placa-mãe: ASUSTeK COMPUTER INC. TUF GAMING X870-PLUS WIFI
+  Firmware: American Megatrends Inc. · 1805 · 2026-09-17
+
+A NVRAM, como o bcdedit a lê:
+  - Gerenciador de Inicialização do Windows · "Windows Boot Manager" · device partition=\Device\HarddiskVolume1 · path \EFI\Microsoft\Boot\bootmgfw.efi   [{bootmgr}]
+  - Aplicativo de Firmware (101fffff) · "UEFI:CD/DVD Drive" · device NENHUM · path nenhum   [{59fd5611-f39c-11f1-b8aa-806e6f6e6963}]
+  - Aplicativo de Firmware (101fffff) · "UEFI:Removable Device" · device NENHUM · path nenhum   [{59fd5612-f39c-11f1-b8aa-806e6f6e6963}]
+  - Aplicativo de Firmware (101fffff) · "UEFI:Network Device" · device NENHUM · path nenhum   [{59fd5613-f39c-11f1-b8aa-806e6f6e6963}]
+  Ordem permanente: Windows Boot Manager  >  UEFI:CD/DVD Drive  >  UEFI:Removable Device  >  UEFI:Network Device
+  Boot único marcado: não
+
+Os discos conectados:
+  Number FriendlyName              BusType PartitionStyle     GB IsSystem IsBoot
+  ------ ------------              ------- --------------     -- -------- ------
+       0 KINGSTON SNV3S500G        NVMe    GPT            465,80     True   True
+       1 Kingston DataTraveler Max USB     GPT            238,50    False  False
+  Index Model                                      MediaType                InterfaceType
+  ----- -----                                      ---------                -------------
+      0 KINGSTON SNV3S500G                         Fixed hard disk media    SCSI
+      1 Kingston DataTraveler Max SCSI Disk Device External hard disk media SCSI
+
+Passo 1 feito. O disco USB da bancada: Kingston DataTraveler Max, 238.5 GB.
+Próximo: o passo 2, o arca prepare nesse disco.
+

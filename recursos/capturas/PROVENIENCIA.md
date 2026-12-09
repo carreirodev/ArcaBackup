@@ -1554,3 +1554,95 @@ lido do `arca-placa.txt` como o `dmidecode` o deixou.
 Os `grub.cfg` armados não vieram: o `arca resultado` os desarma ao colher, e a
 receita de cada um está inteira nas transcrições do WPC-676 e nos testes de
 `src/receita.rs`.
+
+## A bancada do pendrive (WPC-684, 09/12/2026)
+
+Em 25/08/2026 o `bcdedit` recusou em silêncio o Kingston DataTraveler Max, e
+desde então o ARCA só existe em SSD externo. O mapa WPC-681 quis saber se há
+caminho para o pendrive, e a primeira bancada dele repetiu a medição antes de
+procurar outro caminho. **A recusa não se repetiu.** Estas oito são o que essa
+bancada deixou.
+
+O computador é o `WPC` (placa ASUS TUF GAMING X870-PLUS WIFI, firmware AMI
+1805, datado de 17/09/2026) e o pendrive é um Kingston DataTraveler Max de
+256 060 514 304 bytes, o mesmo modelo e o mesmo tamanho do de 25/08. Se é a
+mesma unidade não foi conferido: número de série não entra em captura.
+
+**Não são a saída do `bcdedit` byte a byte.** Quem escreveu os arquivos foram
+três roteiros de PowerShell 7 rodados pelo usuário numa sessão elevada: eles
+leem a saída do `bcdedit` linha a linha e a gravam com `Set-Content` em UTF-8
+sem BOM. As quebras são CRLF porque o PowerShell as escreve assim, e não porque
+o `bcdedit` as mandou. O texto de cada linha é o que o `bcdedit` respondeu.
+
+**As oito são anonimizadas como as de 06/12 (WPC-674).** Os doze dígitos finais
+dos identificadores que o Windows cria foram trocados por `ba9876543210`; os
+que o firmware cria terminam em `806e6f6e6963` em qualquer computador, e
+ficaram. O tamanho não muda. Os originais ficam só neste computador, em
+`.tasks/bancada-pendrive/capturas/`, que o git ignora.
+
+| Arquivo | O que é | Bytes | Trocados | SHA256 | SHA256 do original |
+|---|---|---|---|---|---|
+| `bancada-pendrive-2026-12-09-passo-1-antes.txt` | 14:01. O computador, a NVRAM resumida e os discos, antes de tudo | 1908 | 0 | `275f6f87…25b5543a` | o mesmo |
+| `bcdedit-enum-firmware-2026-12-09-pendrive-antes-do-prepare.txt` | 14:01. `bcdedit /enum firmware` antes do `arca prepare` | 1505 | 12 | `f7337a15…9d06bfbb` | `34b7939b…ad44b372` |
+| `bcdedit-enum-firmware-2026-12-09-pendrive-depois-do-prepare.txt` | 14:15. Depois do `arca prepare` das 14:11, que criou a entrada `ARCA` | 2069 | 36 | `a3d9027f…2530a92c` | `bebcdd76…368f627f` |
+| `bancada-pendrive-2026-12-09-passo-3-formas.txt` | 14:15. O que o Windows diz do pendrive, cada `bcdedit` rodado com a resposta e o código, e a releitura depois de cada gravação | 7170 | 132 | `a3129270…5bc320f4` | `b0eb2e23…69ac6771` |
+| `bcdedit-enum-firmware-2026-12-09-pendrive-armada.txt` | 14:16. Com a entrada de teste apontada para o pendrive e o `bootsequence` nela | 2712 | 72 | `7c9e46b3…60ff08a9` | `69e9c0f0…6671c764` |
+| `bcdedit-enum-firmware-2026-12-09-pendrive-depois-do-religar.txt` | 14:22. Depois do boot único e de religar, antes de apagar a entrada de teste | 2231 | 60 | `3101c016…ce841d71` | `e9b01682…7584c1b9` |
+| `bancada-pendrive-2026-12-09-passo-5-depois.txt` | 14:21. A comparação com o passo 1 e a limpeza | 4349 | 84 | `b2c87976…afbd59ed` | `805fe6d6…063c10b8` |
+| `bcdedit-enum-firmware-2026-12-09-pendrive-final.txt` | 14:22. Depois de apagada a entrada de teste | 1652 | 36 | `864378d4…9f2d5e43` | `a8d9535e…cb4179c1` |
+
+### O que elas mostram
+
+**O `partition=` gravou no DataTraveler Max.** Na entrada de teste, cópia do
+`{bootmgr}` como manda o ADR-0017, o controle no `C:` foi relido como
+`partition=C:` e o pendrive como `partition=E:`, duas vezes. O `arca prepare`
+tinha feito o mesmo minutos antes, pelo código: o `arca.log` das 14:11 diz
+"entrada criada", e a captura das 14:15 mostra a `ARCA` com `partition=E:`. É o
+contrário de 25/08, com o mesmo comando e o mesmo modelo de pendrive.
+
+**Por que mudou não está determinado.** O firmware da placa é de 17/09/2026,
+posterior à medição de 25/08; o Windows de então e o de agora não foram
+comparados. Nenhum dos dois foi isolado. A hipótese que o mapa tinha para a
+recusa, o protocolo USB, sai enfraquecida: o serviço do controlador hoje é o
+`UASPStor`, e gravou. O protocolo de 25/08 não foi medido.
+
+**O Windows continua sem chamar esse pendrive de removível**: `External hard
+disk media` no disco e `Fixed` nos dois volumes, igual a 25/08.
+
+**O boot único levou ao pendrive.** Reiniciado com o `bootsequence` na entrada
+de teste, o `WPC` parou no menu do GRUB 2.14-5 do Clonezilla live 3.3.5-3, sem
+F12. O usuário fotografou a tela; a foto não está aqui. Religado, o Windows
+subiu sozinho, e o `bootsequence` tinha sido consumido.
+
+**O firmware criou a entrada dele, e desta vez com `device`.** Depois do boot
+há uma `UEFI OS` com `partition=E:` e `\EFI\BOOT\BOOTX64.EFI` em maiúsculas, a
+escrita que o marco de 22/08 já atribuía ao firmware. Ela entrou na ordem
+permanente depois do `{bootmgr}`, no lugar das três entradas sem alvo
+(`UEFI:CD/DVD Drive`, `UEFI:Removable Device`, `UEFI:Network Device`), que
+sumiram. Ninguém mexeu nessa ordem: é o
+[ADR-0009](../../docs/adr/0009-a-ordem-permanente-muda-no-ciclo-de-boot.md) de
+novo. E o identificador `{59fd5611-…}` era `UEFI:CD/DVD Drive` às 14:01 e é a
+`UEFI OS` às 14:22, que é o achado de 25/08 repetido: ele nomeia a vaga, e não
+a entrada.
+
+**As duas entradas criadas pelo `bcdedit` atravessaram esse boot.** A `ARCA` e
+a de teste estavam lá depois de religar, com o mesmo `device` e o mesmo `path`.
+
+**A entrada `ARCA` do SSD não estava na NVRAM no começo.** Às 07:17 do mesmo
+dia o `arca.log` registra um `prepare` do KGSSE100 com "entrada reusada"; o
+Windows foi reiniciado às 13:18; às 14:01 não há `ARCA` nem `UEFI OS`. Se o SSD
+estava desconectado nesse reinício não foi conferido, e a causa fica em aberto.
+
+### O que elas não mostram
+
+- **O ciclo no pendrive.** A prova é o menu subir. Backup, verificação e
+  restauração gravando no `ARCAVAULT` de um pendrive não rodaram.
+- **Um boot sem o pendrive conectado**, e o que sobra das entradas depois dele.
+- **O `hd_partition=` e o provedor WMI do BCD.** O roteiro só passava a eles se
+  o `partition=` não gravasse.
+- **Outro computador e outro pendrive.** O `CARR` não foi testado, nem um
+  pendrive que o Windows chame de `Removable media`.
+
+**Uma linha do passo 1 engana quem lê depressa:** "Windows 10 Pro". É o
+`ProductName` do registro, que continua dizendo Windows 10 no Windows 11; o
+build `26320` é que identifica o sistema.

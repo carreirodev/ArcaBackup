@@ -1,0 +1,107 @@
+
+Bancada do pendrive · passo 3 de 5 · as formas de dizer o alvo
+Quando: 2026-12-09 14:15:44
+
+O que o Windows diz do pendrive:
+  Disco 1: Kingston DataTraveler Max SCSI Disk Device
+  Tamanho: 256060514304 bytes · esquema GPT · setor lógico 512
+  BusType (Get-Disk): USB
+  MediaType (WMI): External hard disk media
+  InterfaceType (WMI): SCSI · enumerador: SCSI · serviço do controlador USB: UASPStor
+  DriveLetter FileSystemLabel FileSystem DriveType         Size
+  ----------- --------------- ---------- ---------         ----
+            D ARCAVAULT       NTFS       Fixed     254381387776
+            E ARCABOOT        FAT32      Fixed       1673527296
+  DeviceID DriveType Description
+  -------- --------- -----------
+  D:               3 Disco Fixo Local
+  E:               3 Disco Fixo Local
+  PartitionNumber DriveLetter Type        Offset         Size
+  --------------- ----------- ----        ------         ----
+                1           D Basic      1048576 254381391872
+                2           E Basic 254382440448   1677721600
+
+A NVRAM antes do teste (depois do arca prepare):
+  - Gerenciador de Inicialização do Windows · "ARCA" · device partition=E: · path \EFI\boot\bootx64.efi   [{0d3122c6-eb18-11f1-9025-ba9876543210}]
+  - Gerenciador de Inicialização do Windows · "Windows Boot Manager" · device partition=\Device\HarddiskVolume1 · path \EFI\Microsoft\Boot\bootmgfw.efi   [{bootmgr}]
+  - Aplicativo de Firmware (101fffff) · "UEFI:CD/DVD Drive" · device NENHUM · path nenhum   [{59fd5611-f39c-11f1-b8aa-806e6f6e6963}]
+  - Aplicativo de Firmware (101fffff) · "UEFI:Removable Device" · device NENHUM · path nenhum   [{59fd5612-f39c-11f1-b8aa-806e6f6e6963}]
+  - Aplicativo de Firmware (101fffff) · "UEFI:Network Device" · device NENHUM · path nenhum   [{59fd5613-f39c-11f1-b8aa-806e6f6e6963}]
+  Ordem permanente: Windows Boot Manager  >  UEFI:CD/DVD Drive  >  UEFI:Removable Device  >  UEFI:Network Device
+  Boot único marcado: não
+
+O que este passo vai fazer:
+  1. Criar uma entrada de teste chamada 'ARCA PENDRIVE TESTE', cópia da {bootmgr}, e tirá-la da ordem de boot.
+  2. Tentar apontá-la para o pendrive (E:) de até três formas, relendo depois de cada uma:
+       a) bcdedit ... device partition=E:      (a forma de hoje, a que falhou em 25/08)
+       b) bcdedit ... device hd_partition=E:   (nunca testada)
+       c) o provedor WMI do BCD, pelos GUIDs        (nunca testada)
+     Antes de cada forma, a mesma forma é tentada no C:, como controle.
+  3. Se alguma gravar: marcar o boot único nessa entrada, para o próximo reinício ir ao pendrive.
+     Se nenhuma gravar: apagar a entrada de teste e deixar a NVRAM como está agora.
+
+A {bootmgr} do Windows, a entrada ARCA e a ordem de boot permanente NÃO são alteradas.
+Se você fechar a janela ou apertar Ctrl+C no meio, rode o passo 5 (3-depois.ps1): ele apaga o que tiver sobrado.
+
+
+Criando a entrada de teste:
+    > bcdedit /copy {bootmgr} /d ARCA PENDRIVE TESTE
+      A entrada foi copiada com sucesso para {0d3122c7-eb18-11f1-9025-ba9876543210}.
+      (codigo 0)
+    > bcdedit /set {fwbootmgr} displayorder {0d3122c7-eb18-11f1-9025-ba9876543210} /remove
+      A operação foi concluída com êxito.
+      (codigo 0)
+  Entrada criada, fora da ordem. O device que ela herdou da {bootmgr}: partition=\Device\HarddiskVolume1
+
+Forma a) partition=
+    > bcdedit /set {0d3122c7-eb18-11f1-9025-ba9876543210} device partition=C:
+      A operação foi concluída com êxito.
+      (codigo 0)
+  [controle] partition= · alvo C: · havia [partition=\Device\HarddiskVolume1] · resposta: código 0 · A operação foi concluída com êxito. · relido [partition=C:] · GRAVOU
+    > bcdedit /set {0d3122c7-eb18-11f1-9025-ba9876543210} device partition=E:
+      A operação foi concluída com êxito.
+      (codigo 0)
+  [pendrive] partition= · alvo E: · havia [partition=C:] · resposta: código 0 · A operação foi concluída com êxito. · relido [partition=E:] · GRAVOU
+
+Gravou pela forma 'partition='. Preparando o boot único:
+    > bcdedit /set {0d3122c7-eb18-11f1-9025-ba9876543210} device partition=C:
+      A operação foi concluída com êxito.
+      (codigo 0)
+    > bcdedit /set {0d3122c7-eb18-11f1-9025-ba9876543210} device partition=E:
+      A operação foi concluída com êxito.
+      (codigo 0)
+  [para armar] partition= · alvo E: · havia [partition=C:] · resposta: código 0 · A operação foi concluída com êxito. · relido [partition=E:] · GRAVOU
+    > bcdedit /set {0d3122c7-eb18-11f1-9025-ba9876543210} path \EFI\boot\bootx64.efi
+      A operação foi concluída com êxito.
+      (codigo 0)
+    > bcdedit /set {fwbootmgr} bootsequence {0d3122c7-eb18-11f1-9025-ba9876543210}
+      A operação foi concluída com êxito.
+      (codigo 0)
+
+A NVRAM agora, com o boot único marcado:
+  - Gerenciador de Inicialização do Windows · "ARCA" · device partition=E: · path \EFI\boot\bootx64.efi   [{0d3122c6-eb18-11f1-9025-ba9876543210}]
+  - Gerenciador de Inicialização do Windows · "ARCA PENDRIVE TESTE" · device partition=E: · path \EFI\boot\bootx64.efi   [{0d3122c7-eb18-11f1-9025-ba9876543210}]
+  - Gerenciador de Inicialização do Windows · "Windows Boot Manager" · device partition=\Device\HarddiskVolume1 · path \EFI\Microsoft\Boot\bootmgfw.efi   [{bootmgr}]
+  - Aplicativo de Firmware (101fffff) · "UEFI:CD/DVD Drive" · device NENHUM · path nenhum   [{59fd5611-f39c-11f1-b8aa-806e6f6e6963}]
+  - Aplicativo de Firmware (101fffff) · "UEFI:Removable Device" · device NENHUM · path nenhum   [{59fd5612-f39c-11f1-b8aa-806e6f6e6963}]
+  - Aplicativo de Firmware (101fffff) · "UEFI:Network Device" · device NENHUM · path nenhum   [{59fd5613-f39c-11f1-b8aa-806e6f6e6963}]
+  Ordem permanente: Windows Boot Manager  >  UEFI:CD/DVD Drive  >  UEFI:Removable Device  >  UEFI:Network Device
+  Boot único marcado: ARCA PENDRIVE TESTE
+
+O resultado das formas:
+  Forma      Papel      Alvo Havia                             Relido       Veredito
+  -----      -----      ---- -----                             ------       --------
+  partition= controle   C:   partition=\Device\HarddiskVolume1 partition=C: GRAVOU
+  partition= pendrive   E:   partition=C:                      partition=E: GRAVOU
+  partition= para armar E:   partition=C:                      partition=E: GRAVOU
+
+PASSO 3 FEITO: gravou pela forma 'partition=', e o próximo reinício está marcado para o pendrive.
+
+Agora o passo 4: REINICIE o computador (Iniciar > Ligar/Desligar > Reiniciar), com o pendrive conectado.
+  - Se aparecer o menu do Clonezilla: é a prova. Tire uma foto e não escolha nada. Depois de 30 segundos
+    o menu some sozinho e o Clonezilla começa a carregar: tudo bem, ele não mexe em disco nenhum.
+    Desligue segurando o botão de energia e ligue de novo. O Windows sobe sozinho.
+  - Se o Windows subir direto, sem menu nenhum: é uma resposta também. Só anote.
+  - Se ficar em tela preta ou mensagem de erro: tire uma foto, desligue segurando o botão e ligue de novo.
+Com o Windows de volta, rode o passo 5.
+

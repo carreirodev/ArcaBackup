@@ -1,0 +1,73 @@
+
+Bancada do pendrive · passo 5 de 5 · depois do reinício
+Quando: 2026-12-09 14:21:07
+O Windows está ligado desde: 2026-12-09 14:19:15
+Pendrive conectado agora (volume ARCABOOT): sim, em E:
+
+O passo 3 deixou o boot único marcado para o pendrive (forma 'partition=').
+O que apareceu quando o computador reiniciou?
+  1 = o menu do Clonezilla
+  2 = o Windows direto, sem menu nenhum
+  3 = outra coisa (tela preta, mensagem de erro...)
+Resposta de quem viu a tela: 1
+
+A NVRAM depois do reinício:
+  - Gerenciador de Inicialização do Windows · "ARCA" · device partition=E: · path \EFI\boot\bootx64.efi   [{0d3122c6-eb18-11f1-9025-ba9876543210}]
+  - Gerenciador de Inicialização do Windows · "ARCA PENDRIVE TESTE" · device partition=E: · path \EFI\boot\bootx64.efi   [{0d3122c7-eb18-11f1-9025-ba9876543210}]
+  - Gerenciador de Inicialização do Windows · "Windows Boot Manager" · device partition=\Device\HarddiskVolume1 · path \EFI\Microsoft\Boot\bootmgfw.efi   [{bootmgr}]
+  - Aplicativo de Firmware (101fffff) · "UEFI OS" · device partition=E: · path \EFI\BOOT\BOOTX64.EFI   [{59fd5611-f39c-11f1-b8aa-806e6f6e6963}]
+  Ordem permanente: Windows Boot Manager  >  UEFI OS
+  Boot único marcado: não
+  O boot único foi consumido pelo reinício: sim
+
+Entradas que NÃO existiam no passo 1 (a de teste fica fora desta lista):
+  - Gerenciador de Inicialização do Windows · "ARCA" · device partition=E: · path \EFI\boot\bootx64.efi
+      tem device: SIM (partition=E:) · identificador de agora: {0d3122c6-eb18-11f1-9025-ba9876543210}
+      identificador = {0d3122c6-eb18-11f1-9025-ba9876543210}
+      device = partition=E:
+      path = \EFI\boot\bootx64.efi
+      description = ARCA
+      locale = pt-BR
+      inherit = {globalsettings}
+      flightsigning = Yes
+      default = {current}
+      resumeobject = {0d3122c0-eb18-11f1-9025-ba9876543210}
+      displayorder = {current}
+      toolsdisplayorder = {memdiag}
+      timeout = 30
+  - Aplicativo de Firmware (101fffff) · "UEFI OS" · device partition=E: · path \EFI\BOOT\BOOTX64.EFI
+      tem device: SIM (partition=E:) · identificador de agora: {59fd5611-f39c-11f1-b8aa-806e6f6e6963}
+      identificador = {59fd5611-f39c-11f1-b8aa-806e6f6e6963}
+      device = partition=E:
+      path = \EFI\BOOT\BOOTX64.EFI
+      description = UEFI OS
+
+  Ordem permanente no passo 1: Windows Boot Manager  >  UEFI:CD/DVD Drive  >  UEFI:Removable Device  >  UEFI:Network Device
+  Ordem permanente agora:      Windows Boot Manager  >  UEFI OS
+
+Sobrou entrada 'ARCA PENDRIVE TESTE' na NVRAM (1). Ela vai ser apagada agora.
+    > bcdedit /delete {0d3122c7-eb18-11f1-9025-ba9876543210}
+      A operação foi concluída com êxito.
+      (codigo 0)
+  Entrada de teste apagada.
+
+A NVRAM do fim:
+  - Gerenciador de Inicialização do Windows · "ARCA" · device partition=E: · path \EFI\boot\bootx64.efi   [{0d3122c6-eb18-11f1-9025-ba9876543210}]
+  - Gerenciador de Inicialização do Windows · "Windows Boot Manager" · device partition=\Device\HarddiskVolume1 · path \EFI\Microsoft\Boot\bootmgfw.efi   [{bootmgr}]
+  - Aplicativo de Firmware (101fffff) · "UEFI OS" · device partition=E: · path \EFI\BOOT\BOOTX64.EFI   [{59fd5611-f39c-11f1-b8aa-806e6f6e6963}]
+  Ordem permanente: Windows Boot Manager  >  UEFI OS
+  Boot único marcado: não
+
+A NVRAM do fim contra a do passo 1:
+  a mais:  Gerenciador de Inicialização do Windows · "ARCA" · device partition=E: · path \EFI\boot\bootx64.efi
+  a mais:  Aplicativo de Firmware (101fffff) · "UEFI OS" · device partition=E: · path \EFI\BOOT\BOOTX64.EFI
+  a menos: Aplicativo de Firmware (101fffff) · "UEFI:CD/DVD Drive" · device NENHUM · path nenhum
+  a menos: Aplicativo de Firmware (101fffff) · "UEFI:Removable Device" · device NENHUM · path nenhum
+  a menos: Aplicativo de Firmware (101fffff) · "UEFI:Network Device" · device NENHUM · path nenhum
+  a ordem era:  Windows Boot Manager  >  UEFI:CD/DVD Drive  >  UEFI:Removable Device  >  UEFI:Network Device
+  a ordem está: Windows Boot Manager  >  UEFI OS
+  (uma entrada a mais criada pelo firmware para o pendrive é a resposta da bancada, e não defeito)
+
+PASSO 5 FEITO. Avise o Claude: ele lê os arquivos desta bancada sozinho.
+Pode deixar o pendrive conectado: as próximas bancadas usam o mesmo.
+
