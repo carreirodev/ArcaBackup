@@ -44,6 +44,7 @@
 //! deles.
 
 use crate::app::Contexto;
+use crate::colheita::JobDeOutro;
 use crate::desarme::{self, Desarme};
 use crate::desfecho::{Encontrado, Julgamento};
 use crate::dispositivo::{self, Dispositivo};
@@ -150,7 +151,13 @@ pub(crate) fn linha_da_ordem(ordem: &OrdemDevolvida) -> String {
     )
 }
 
-pub fn executar(contexto: &Contexto) -> Resultado<()> {
+/// `colhido_acima` e o job de outro computador que a colheita de antes do
+/// comando acabou de encerrar, com o desarme que ela fez — ver
+/// [`crate::colheita::colhido_acima`].
+pub fn executar(
+    contexto: &Contexto,
+    colhido_acima: Option<(&JobDeOutro, &Desarme)>,
+) -> Resultado<()> {
     let dispositivo = dispositivo::encontrar(contexto.discos)?;
     let raiz_do_vault = dispositivo.raiz_do_vault()?;
     let caminho_do_estado = dispositivo.caminho_do_estado()?;
@@ -168,7 +175,10 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
     };
 
     if estado_do_job.situacao == Situacao::Colhido {
-        return ja_colhido(contexto, &dispositivo, &estado_do_job);
+        return match colhido_acima {
+            Some((job, desarme)) => do_job_colhido_acima(contexto, &dispositivo, job, desarme),
+            None => ja_colhido(contexto, &dispositivo, &estado_do_job),
+        };
     }
 
     let pasta_do_log = estado_do_job.pasta_do_log().map_err(Erro::EstadoRecusado)?;
@@ -243,16 +253,8 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
 
     // O que a sondagem produziu, lido **depois** de o job ser encerrado: ele e
     // para a tela, e uma leitura que falhe nao pode desfazer uma colheita que
-    // ja aconteceu. `None` quando o job nao grava a sondagem — so ela e a
-    // limpeza escrevem naquele lugar.
-    let sondagem = estado_do_job
-        .comando
-        .grava_a_sondagem()
-        .then_some(&estado_do_job.computador)
-        // A sondagem do computador que armou, e nao a deste: e ela que o job
-        // gravou (WPC-663).
-        .and_then(|placa| crate::sondagem::ler(contexto.arquivos, &raiz_do_vault, placa))
-        .map(|lista| crate::blkdev::ler(&lista.texto));
+    // ja aconteceu.
+    let sondagem = ler_a_sondagem_do_job(contexto.arquivos, &raiz_do_vault, &estado_do_job);
 
     print!(
         "{}",
@@ -290,6 +292,23 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
         Some(porque) => Err(Erro::OperacaoNaoConcluida(porque)),
         None => Ok(()),
     }
+}
+
+/// Os discos que o job gravou na sondagem. `None` quando o job nao grava a
+/// sondagem — so ela e a limpeza escrevem naquele lugar.
+fn ler_a_sondagem_do_job(
+    arquivos: &dyn Arquivos,
+    raiz_do_vault: &Path,
+    estado: &Estado,
+) -> Option<Vec<crate::blkdev::DiscoDaImagem>> {
+    estado
+        .comando
+        .grava_a_sondagem()
+        .then_some(&estado.computador)
+        // A sondagem do computador que armou, e nao a deste: e ela que o job
+        // gravou (WPC-663).
+        .and_then(|placa| crate::sondagem::ler(arquivos, raiz_do_vault, placa))
+        .map(|lista| crate::blkdev::ler(&lista.texto))
 }
 
 /// O que a sondagem nova diz do disco, quando o job e uma limpeza e a receita
@@ -973,6 +992,89 @@ fn ja_colhido(contexto: &Contexto, dispositivo: &Dispositivo, estado: &Estado) -
         montar_ja_colhido(estado, &pastas, dispositivo.vault.livre_bytes, &ordem)
     );
     Ok(())
+}
+
+/// O job de outro computador, colhido pela colheita de antes do comando
+/// (WPC-678).
+///
+/// Ele nao e colhido de novo: o desfecho ja saiu na linha `Havia um job do WPC
+/// sem colher`, logo acima, e o desarme ja aconteceu. Falta o que a tela do
+/// `arca resultado` diz depois do desfecho: a ordem de boot deste computador,
+/// as imagens e o que fazer. O codigo de saida de S-5 e decidido em
+/// [`crate::app::executar`], que ja o decidia para este caso.
+fn do_job_colhido_acima(
+    contexto: &Contexto,
+    dispositivo: &Dispositivo,
+    job: &JobDeOutro,
+    desarme: &Desarme,
+) -> Resultado<()> {
+    let raiz_do_vault = dispositivo.raiz_do_vault()?;
+    let pastas = imagens::enumerar(contexto.arquivos, &raiz_do_vault)?;
+
+    // C-13 deste computador, como no `ja_colhido`: a ordem de boot nao e o
+    // job, e a do dono do job a colheita ja anotou para ele devolver.
+    let ordem = ordem::devolver_o_windows(contexto.firmware)?;
+    let sondagem = ler_a_sondagem_do_job(contexto.arquivos, &raiz_do_vault, &job.estado);
+
+    contexto.registro.info(format!(
+        "resultado · o job {} do {} foi colhido acima, antes do comando",
+        job.estado.descricao(),
+        job.de
+    ));
+
+    print!(
+        "{}",
+        montar_colhido_acima(&Colheita {
+            estado: &job.estado,
+            desfecho: &job.desfecho,
+            pasta: job.pasta.as_ref(),
+            sondagem: sondagem.as_deref(),
+            desarme,
+            ordem: &ordem,
+            encerramento: &Encerramento::Encerrado,
+            pastas: &pastas,
+            livre_bytes: dispositivo.vault.livre_bytes,
+        })
+    );
+    Ok(())
+}
+
+/// A tela do `arca resultado` depois de a colheita ter encerrado o job de
+/// outro computador.
+///
+/// Sem cabecalho, sem `Desfecho` e sem `Desarmando SSD`: a linha de cima
+/// ja disse de quem era o job e como terminou, e repetir seria dizer duas
+/// vezes. Sem `Nao ha job a colher`, que contradizia a linha de cima.
+pub fn montar_colhido_acima(colheita: &Colheita) -> String {
+    let mut saida = linha_da_ordem(colheita.ordem);
+    if !saida.is_empty() {
+        saida.push('\n');
+    }
+    saida.push_str(&list::montar(
+        colheita.pastas,
+        colheita.livre_bytes,
+        list::Descricoes::Omitir,
+    ));
+    saida.push_str(&conselho_do_job_de_outro(colheita));
+    saida
+}
+
+/// O mesmo [`conselho`] do computador que armou, menos o que fala **deste**
+/// computador.
+///
+/// A restauracao concluida diz que este Windows e o que voltou da imagem, e a
+/// sondagem e a limpeza concluidas mandam o `arca backup` pela lista de discos
+/// que gravaram. No computador que so colheu, as tres seriam falsas: o
+/// Windows restaurado e a lista sao do dono do job. O `concluido` da linha de
+/// cima basta.
+fn conselho_do_job_de_outro(colheita: &Colheita) -> String {
+    match (colheita.desfecho, colheita.estado.comando) {
+        (
+            Encontrado::Arquivo(Julgamento::Concluida),
+            Operacao::Restauracao | Operacao::Sondagem | Operacao::Limpeza,
+        ) => String::new(),
+        _ => conselho(colheita),
+    }
 }
 
 /// A tela de quando o ultimo job ja foi colhido.
@@ -2320,5 +2422,129 @@ mod testes {
         // WPC-670: o selo e a hora do armar sairam.
         assert!(!saida.contains(DO_JOB), "{saida}");
         assert!(!saida.contains("informativo"), "{saida}");
+    }
+
+    // ──────── o job de outro computador colhido logo acima, da WPC-678 ────────
+
+    /// O que o `arca resultado` imprime no `CARR` depois de a colheita de
+    /// antes do comando ter colhido o job do `WPC`, ja encerrado.
+    fn colhido_acima(
+        estado: Estado,
+        desfecho: Encontrado,
+        sondagem: Option<&[crate::blkdev::DiscoDaImagem]>,
+        ordem: OrdemDevolvida,
+    ) -> (String, String) {
+        let estado = Estado {
+            situacao: Situacao::Colhido,
+            ..estado
+        };
+        let pastas = vec![imagem("2026-08-22_Apps", Some(Veredito::Aprovada))];
+        let desarme = desarme();
+        let saida = montar_colhido_acima(&Colheita {
+            estado: &estado,
+            desfecho: &desfecho,
+            pasta: pastas.first(),
+            sondagem,
+            desarme: &desarme,
+            ordem: &ordem,
+            encerramento: &Encerramento::Encerrado,
+            pastas: &pastas,
+            livre_bytes: 176_312_811_520,
+        });
+        (
+            saida,
+            list::montar(&pastas, 176_312_811_520, list::Descricoes::Omitir),
+        )
+    }
+
+    #[test]
+    fn a_recusa_colhida_acima_diz_o_que_fazer_e_nao_que_nao_ha_job() {
+        // O passo 6 da WPC-676: o WPC armou, o HD deu boot no CARR, e o
+        // `arca resultado` no CARR dizia "Nao ha job a colher" logo abaixo de
+        // "Havia um job do WPC sem colher", sem dizer o que fazer.
+        let desfecho = ler_o_desfecho(
+            &recusada_no_note(),
+            Path::new(r"E:\"),
+            "restauracao-2026-08-22_Apps",
+            &restauracao_do_wpc(),
+        );
+        let (saida, listagem) = colhido_acima(restauracao_do_wpc(), desfecho, None, ordem());
+
+        assert_eq!(
+            saida,
+            format!("{listagem}\n  Para fazer esta operacao, rode o comando de novo no WPC.\n")
+        );
+    }
+
+    #[test]
+    fn o_backup_aprovado_colhido_acima_sai_so_com_a_listagem() {
+        // O desfecho ja saiu uma vez, na linha `Havia um job do WPC...`, e o
+        // exito nao tem conselho, como no WPC.
+        let (saida, listagem) = colhido_acima(
+            estado(Situacao::Armado),
+            Encontrado::Arquivo(Julgamento::Concluida),
+            None,
+            ordem(),
+        );
+        assert_eq!(saida, listagem);
+    }
+
+    #[test]
+    fn a_ordem_consertada_neste_computador_vem_antes_da_listagem() {
+        let (saida, listagem) = colhido_acima(
+            estado(Situacao::Armado),
+            Encontrado::Arquivo(Julgamento::Concluida),
+            None,
+            OrdemDevolvida::Devolvida {
+                estava_na_frente: "ARCA · {f4057bd0}".to_string(),
+            },
+        );
+        assert_eq!(
+            saida,
+            format!(
+                "{}\n{listagem}",
+                linha(
+                    "Ordem de boot",
+                    "corrigida: liga no Windows, com ou sem o SSD"
+                )
+            )
+        );
+    }
+
+    #[test]
+    fn o_conselho_que_fala_deste_computador_nao_sai_no_outro() {
+        // No WPC, a restauracao concluida diz "este Windows e o que voltou da
+        // imagem", e a sondagem concluida manda o `arca backup`. No CARR, as
+        // duas frases seriam falsas: o Windows e a sondagem sao do WPC.
+        let restauracao = colhido_acima(
+            restauracao_do_wpc(),
+            Encontrado::Arquivo(Julgamento::Concluida),
+            None,
+            ordem(),
+        );
+        let discos = crate::blkdev::ler(concat!(
+            "KNAME     NAME          SIZE TYPE FSTYPE MOUNTPOINT MODEL\n",
+            "nvme0n1   nvme0n1     465.8G disk                   KINGSTON SNV3S500G\n",
+        ));
+        let sondagem = colhido_acima(
+            Estado {
+                comando: Operacao::Sondagem,
+                nome: None,
+                ..estado(Situacao::Armado)
+            },
+            Encontrado::Arquivo(Julgamento::Concluida),
+            Some(&discos),
+            ordem(),
+        );
+        let limpeza = colhido_acima(
+            estado_da_limpeza(),
+            Encontrado::Arquivo(Julgamento::Concluida),
+            Some(&discos),
+            ordem(),
+        );
+
+        for (saida, listagem) in [restauracao, sondagem, limpeza] {
+            assert_eq!(saida, listagem);
+        }
     }
 }

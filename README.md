@@ -1195,6 +1195,18 @@ O ultimo job deste computador foi colhido noutro computador.
 
 O job do próprio computador continua sendo colhido só pelo `arca resultado`, como sempre.
 
+- **No `arca resultado`, a tela continua a da colheita**, e não diz `Nao ha job a colher` logo abaixo de `Havia um job` (WPC-678). Depois da linha vêm a ordem de boot deste computador, quando houve conserto, as imagens e o mesmo conselho que o `WPC` daria. O conselho que fala do próprio computador (a restauração concluída, a sondagem e a limpeza concluídas) não sai, porque no `NOTE-TRABALHO` seria falso:
+
+  ```
+  > arca resultado
+  Havia um job do WPC sem colher: verificacao TRAVAS_WPC — recusada · o dispositivo deu boot em NOTE-TRABALHO, e este job foi armado em WPC. Nada foi feito em disco nenhum.
+
+  Imagens em ARCAVAULT:
+  ...
+
+    Para fazer esta operacao, rode o comando de novo no WPC.
+  erro: o job do WPC colhido acima: a operacao nao deu certo
+  ```
 - **No `arca resultado`, o código de saída segue o job colhido**, como seguiria se ele o tivesse colhido sozinho (S-5): um backup do `WPC` que falhou faz o `arca resultado` do `NOTE-TRABALHO` sair com erro. Nos outros comandos o desfecho fica dito na linha, e não decide o código de saída.
 - **Com `--dry-run`**, nada é colhido nem devolvido: a linha diz o que há, e termina em `O ensaio nao o colhe.`
 - **Se a colheita não der certo** — o `estado.json` ilegível, por exemplo —, a tela diz o que não deu e o comando pedido segue. O `arca desarmar` não pode ficar preso atrás dela.

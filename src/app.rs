@@ -81,7 +81,10 @@ pub fn executar(cli: &Cli, contexto: &Contexto) -> Resultado<()> {
         // o nome ainda precisa ser julgado por B-2 antes de qualquer resposta.
         Comando::Backup { nome } => comandos::backup::executar(contexto, nome),
 
-        Comando::Resultado => comandos::resultado::executar(contexto),
+        Comando::Resultado => comandos::resultado::executar(
+            contexto,
+            antes.as_ref().and_then(crate::colheita::colhido_acima),
+        ),
 
         // A operacao do ARCA que destroi o disco de sistema, e a etapa E9 e
         // quem a entrega. Ela desarma (C-1), lista sem oferecer residuo (L-2,

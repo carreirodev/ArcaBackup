@@ -42,6 +42,7 @@
 use crate::app::Contexto;
 use crate::comandos::resultado::{self, Encerramento};
 use crate::computador::{self, NumeroDaPlaca};
+use crate::desarme::Desarme;
 use crate::desfecho::{Encontrado, Julgamento};
 use crate::dispositivo::{self, Dispositivo};
 use crate::erro::{Erro, Resultado};
@@ -67,6 +68,11 @@ pub struct JobDeOutro {
 
     /// O que aconteceu com o job. `None` no ensaio, que nao colhe.
     pub encerramento: Option<Encerramento>,
+
+    /// O desarme que a colheita fez. `None` no ensaio, que nao desarma. O
+    /// `arca resultado` precisa dele para a tela que diz o desarme
+    /// (WPC-678): ele nao desarma de novo um job que ja foi colhido.
+    pub desarme: Option<Desarme>,
 }
 
 /// O que se fez com a ordem de boot que este computador devia.
@@ -213,6 +219,7 @@ fn colher_o_job_de_outro(
             desfecho,
             pasta,
             encerramento: None,
+            desarme: None,
         }));
     }
 
@@ -274,6 +281,7 @@ fn colher_o_job_de_outro(
         desfecho,
         pasta,
         encerramento: Some(encerramento),
+        desarme: Some(desarme),
     }))
 }
 
@@ -408,6 +416,25 @@ pub fn falha_do_job_de_outro(antes: &AntesDoComando) -> Option<String> {
     job.encerramento.as_ref()?;
     resultado::julgar_o_conjunto(&job.desfecho, job.pasta.as_ref(), job.estado.comando)
         .map(|porque| format!("o job do {} colhido acima: {porque}", job.de))
+}
+
+/// O job de outro computador que a colheita acabou de encerrar, e o desarme
+/// que ela fez. `None` quando nao houve, no ensaio, e quando o job continuou
+/// pendente: ai o `estado.json` ainda diz `armado`, e o `arca resultado` o
+/// colhe ele mesmo.
+///
+/// O `arca resultado` precisa saber disso porque, logo depois, encontra o
+/// job ja colhido. Ate a WPC-678 ele dizia entao `Nao ha job a colher` logo
+/// abaixo de `Havia um job do WPC sem colher`, e nao dizia o que fazer:
+/// visto no passo 6 da WPC-676, em 08/12/2026, no `CARR`.
+pub fn colhido_acima(antes: &AntesDoComando) -> Option<(&JobDeOutro, &Desarme)> {
+    let Ok(Some(job)) = &antes.job_de_outro else {
+        return None;
+    };
+    match (&job.encerramento, &job.desarme) {
+        (Some(Encerramento::Encerrado), Some(desarme)) => Some((job, desarme)),
+        _ => None,
+    }
 }
 
 /// O que sai na tela antes do comando pedido. Vazio quando nao houve nada.
@@ -1043,6 +1070,37 @@ mod testes {
             outro => panic!("esperava a falha do job do WPC, veio {outro:?}"),
         }
         assert_eq!(mesa.estado().situacao, Situacao::Colhido);
+    }
+
+    #[test]
+    fn o_arca_resultado_no_note_fala_do_job_colhido_acima_e_nao_de_um_ja_colhido() {
+        // WPC-678: a colheita de antes do comando colhe o job do WPC, e o
+        // `arca resultado` caia em "ja colhido" e dizia "Nao ha job a colher"
+        // logo abaixo de "Havia um job do WPC sem colher". A tela sai pelo
+        // `print!`, que o teste nao lê; o `arca.log` diz por qual caminho o
+        // comando passou, e a tela de cada caminho e testada em
+        // `comandos::resultado`.
+        let mesa = Mesa::nova();
+        let wpc = Computador::wpc().digitando(&[NOME]);
+        let note = Computador::note();
+        rodar(&mesa, &wpc, &["arca", "backup", NOME]).unwrap();
+        mesa.escrever(
+            &format!(r"E:\ARCA-LOGS\backup-{NOME}\arca-fim.txt"),
+            &format!("ARCA_SELO={SELO}\nARCA_COMPUTADOR=OUTRO\nARCA_FIM\n"),
+        );
+        mesa.escrever(
+            &format!(r"E:\ARCA-LOGS\backup-{NOME}\arca-placa.txt"),
+            &format!("{}\n", PLACA_DO_NOTE.to_ascii_lowercase()),
+        );
+
+        assert!(
+            rodar(&mesa, &note, &["arca", "resultado"]).is_err(),
+            "a recusa saiu com codigo zero (S-5)"
+        );
+
+        let log = std::fs::read_to_string(mesa.registro.caminho()).expect("arca.log legivel");
+        assert!(log.contains("foi colhido acima"), "{log}");
+        assert!(!log.contains("ja estava colhido"), "{log}");
     }
 
     #[test]
