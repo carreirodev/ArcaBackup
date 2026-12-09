@@ -214,7 +214,7 @@ Isto não é o `build.rs`, mas é do mesmo tipo: muda o executável, e não o c�
 
 Em 09/12/2026, no `CARR` recém-formatado, o `arca.exe` do `ARCABOOT` não abriu: `A execução de código não pode continuar porque VCRUNTIME140.dll não foi encontrado`. Nos computadores de antes, algum outro programa já tinha instalado a DLL (WPC-680).
 
-> **Uma variável `RUSTFLAGS` no ambiente substitui a lista do `.cargo/config.toml` inteira**, em vez de se somar a ela. Quem compilar com `RUSTFLAGS` precisa repetir `-C target-feature=+crt-static`. O `tests/o_exe_roda_num_windows_recem_instalado.rs` reprova quando a flag não está em vigor.
+> **Uma variável `RUSTFLAGS` no ambiente substitui a lista do `.cargo/config.toml` inteira**, em vez de se somar a ela. Quem compilar com `RUSTFLAGS` precisa repetir `-C target-feature=+crt-static`. Sem a flag, o `tests/o_exe_roda_num_windows_recem_instalado.rs` não compila, e a suíte inteira para nele.
 
 ### 3.4 — Rodar a suíte de testes
 
