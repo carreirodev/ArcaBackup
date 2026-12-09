@@ -208,6 +208,14 @@ O carimbo resolve isso:
 
 O `build.rs` declara `rerun-if-changed` sobre `.git/HEAD` e `.git/index` justamente para que um commit que só toca documentação não deixe o carimbo apontando para o commit anterior. E declara também `src`, `Cargo.toml` e `Cargo.lock`, para que uma edição ainda não commitada saia como `arvore suja` mesmo sem nenhum comando git entre a edição e o build. Até 29/09/2026 não saía (WPC-92).
 
+#### c) O runtime do C vai dentro do `arca.exe` (`.cargo/config.toml`)
+
+Isto não é o `build.rs`, mas é do mesmo tipo: muda o executável, e não o código. O `.cargo/config.toml` liga o runtime do C **estaticamente** (`+crt-static`). Sem isso, o `arca.exe` pede `VCRUNTIME140.dll` ao Windows, e um Windows recém-instalado não a tem.
+
+Em 09/12/2026, no `CARR` recém-formatado, o `arca.exe` do `ARCABOOT` não abriu: `A execução de código não pode continuar porque VCRUNTIME140.dll não foi encontrado`. Nos computadores de antes, algum outro programa já tinha instalado a DLL (WPC-680).
+
+> **Uma variável `RUSTFLAGS` no ambiente substitui a lista do `.cargo/config.toml` inteira**, em vez de se somar a ela. Quem compilar com `RUSTFLAGS` precisa repetir `-C target-feature=+crt-static`. O `tests/o_exe_roda_num_windows_recem_instalado.rs` reprova quando a flag não está em vigor.
+
 ### 3.4 — Rodar a suíte de testes
 
 ```powershell
@@ -2878,6 +2886,7 @@ dispositivo ARCA num runner, e o `bcdedit` recusa o `/enum` sem privilégio.
 | `tests/b10_nada_e_apagado.rs` | B-10 como propriedade do código |
 | `tests/o_build_rs_le_a_copia_ao_rodar.rs` | O `build.rs` não grava o ambiente de quando compilou, que pode ser o de outra cópia com a mesma `target/` |
 | `tests/o_carimbo_ve_o_fonte_editado.rs` | O carimbo do `--version` é refeito quando muda o commit ou o que entra no binário |
+| `tests/o_exe_roda_num_windows_recem_instalado.rs` | O runtime do C vai dentro do `arca.exe`, e um Windows sem o Visual C++ Redistributable o abre |
 
 Os testes que precisam do hardware **se pulam sozinhos**, dizendo por quê.
 

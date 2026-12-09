@@ -1,0 +1,10 @@
+# O runtime do C vai dentro do arca.exe (09/12/2026, WPC-680). Sem isto o
+# executável pede VCRUNTIME140.dll ao Windows, e um Windows recém-instalado não
+# a tem: o arca.exe do ARCABOOT não abriu no CARR depois de formatado. O porquê
+# inteiro está em tests/o_exe_roda_num_windows_recem_instalado.rs, que cobra
+# esta linha.
+#
+# Uma variável RUSTFLAGS no ambiente substitui esta lista inteira, em vez de se
+# somar a ela: quem compilar com RUSTFLAGS precisa repetir o +crt-static.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
