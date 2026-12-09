@@ -1746,7 +1746,7 @@ um caso só do lado da perda, e não uma causa medida.
 
 O marco do ciclo inteiro num pendrive começou no `WPC`, pelo `arca prepare`, e
 parou no primeiro passo que grava. O pendrive é um Kingston DataTraveler 70 de
-123 983 626 240 bytes, novo, que o Windows chama de `Removable Media` no disco e
+123 983 626 240 bytes, como o `Get-Disk` o leu antes do preparo, novo, que o Windows chama de `Removable Media` no disco e
 `Removable` no volume. É o primeiro disco assim a passar pelo ARCA: até a
 WPC-693, ele seria recusado antes da confirmação.
 
@@ -1754,8 +1754,10 @@ O `arca.log` das 19:14:25 registra a recusa: *"o particionamento do disco 1
 falhou"*, com o `Initialize-Disk` respondendo *"The disk has already been
 initialized"*. O `Clear-Disk` já tinha rodado. Lido logo depois, o disco estava
 em MBR e sem partição nenhuma: o `Clear-Disk` tirou a partição de fábrica e
-deixou a tabela. Nos SSDs de 25/08 ele deixava o disco `RAW`, e o script
-contava com isso.
+deixou a tabela. Nos dois dispositivos de 25/08 ele deixava o disco `RAW`, e o
+script contava com isso. Um deles era um pendrive, o DataTraveler Max, mas o
+Windows o chama de `External hard disk media`: o que separa os casos é a
+etiqueta, e não o tipo do aparelho.
 
 ### A medição à mão, antes do conserto
 
@@ -1785,13 +1787,15 @@ como veio. O leitor do ARCA só aceita letra de A a Z, e não o confunde com uma
 ### O que ela mostra
 
 **O `Set-Disk -PartitionStyle GPT` converte o MBR vazio, e não cria MSR.**
-Depois dele, o disco é GPT com zero partições. Nos SSDs de 25/08, quem fazia o
-GPT era o `Initialize-Disk`, e ele criava uma MSR sozinho. O `diskpart`, que o
-roteiro tentaria em seguida, não foi preciso.
+Depois dele, o disco é GPT com zero partições. Nos dispositivos de 25/08, quem
+fazia o GPT era o `Initialize-Disk`, e ele criava uma MSR sozinho. Por isso a
+captura salta do passo 1 para o 3: o passo 2 era o `diskpart`, que o roteiro só
+tentaria se o `Set-Disk` não convertesse.
 
-**O `Clear-Disk` de um GPT removível o deixa GPT**, e não `RAW`. Somado à recusa
-das 19:14, isso diz que, num disco `Removable Media`, o `Clear-Disk` tira as
-partições e nunca a tabela.
+**O `Clear-Disk` de um GPT removível o deixa GPT**, e não `RAW`. Aqui o GPT
+estava vazio. Somado à recusa das 19:14, isso diz que, nas duas vezes em que se
+mediu, num disco `Removable Media`, o `Clear-Disk` tirou as partições e deixou a
+tabela.
 
 **O resto do script funciona nele.** As duas partições, o NTFS e o FAT32 com os
 rótulos, e as letras, `D:` e `E:`. Os dois volumes saem `Removable`.
@@ -1810,3 +1814,10 @@ roda o `Initialize-Disk`. No MBR, o `Set-Disk`. No GPT, nada. Num estilo que
 ninguém mediu, recusa. Os testes de `src/adaptadores/windows/particionador.rs`
 cobram os quatro casos, e o
 [ADR-0025](../../docs/adr/0025-o-arca-particiona-em-gpt.md) ganhou a nota.
+
+O `arca prepare` com o conserto rodou no mesmo pendrive às 19:28. O `arca.log`
+diz `apagando 2 particao(oes)`, as da medição, e às 19:30 `preparado o disco 1 ·
+ARCAVAULT em D: · ARCABOOT em E: · Clonezilla 3.3.5-3 · entrada {…} reusada`. É
+o `Clear-Disk` de um GPT **com** partições, que deixou o GPT, e o ramo do GPT do
+`switch`. O ramo do MBR, o de todo pendrive que sai da fábrica, rodou só pela
+medição à mão: dentro do ARCA, não.

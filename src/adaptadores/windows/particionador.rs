@@ -135,7 +135,7 @@ impl Particionador for ParticionadorDoWindows {
 ///
 /// | Passo | Se parar aqui, o disco fica |
 /// |---|---|
-/// | `Clear-Disk` | `RAW`, sem partição nenhuma. **O conteúdo já se foi.** |
+/// | `Clear-Disk` | `RAW`, sem partição nenhuma, ou, num disco `Removable Media`, com a tabela vazia. **O conteúdo já se foi.** |
 /// | `Initialize-Disk` ou `Set-Disk` | GPT, com uma MSR se quem o fez foi o `Initialize-Disk` |
 /// | `Remove-Partition` | GPT vazio, pronto para receber partições |
 /// | `New-Partition` ×2 | duas partições cruas, sem sistema de arquivos e sem letra |
@@ -148,14 +148,17 @@ impl Particionador for ParticionadorDoWindows {
 /// interrompido no meio deixa um disco vazio ou meio pronto, e rodá-lo de novo
 /// resolve — ele começa apagando.
 ///
-/// # O `Clear-Disk` de um pendrive deixa a tabela em pé
+/// # O `Clear-Disk` de um disco `Removable Media` deixa a tabela em pé
 ///
 /// Até 09/12/2026 o script mandava `Initialize-Disk` logo depois do
-/// `Clear-Disk`, porque nos SSDs medidos ele deixava o disco `RAW`. No primeiro
-/// pendrive que o Windows chama de `Removable Media`, um Kingston DataTraveler
-/// 70 de 124 GB, o `arca prepare` parou ali: o `Clear-Disk` tirou a partição e
-/// deixou o MBR de fábrica, e o `Initialize-Disk` respondeu *"The disk has
-/// already been initialized"* com o disco já apagado (WPC-690).
+/// `Clear-Disk`, porque nos dois dispositivos medidos em 25/08/2026 ele deixava
+/// o disco `RAW`. Um deles era um pendrive, o Kingston DataTraveler Max, mas o
+/// Windows o chama de `External hard disk media`: o que separa os casos é essa
+/// etiqueta, e não o tipo do aparelho. No primeiro disco que o Windows chama de
+/// `Removable Media`, um Kingston DataTraveler 70 de 124 GB, o `arca prepare`
+/// parou ali: o `Clear-Disk` tirou a partição e deixou o MBR de fábrica, e o
+/// `Initialize-Disk` respondeu *"The disk has already been initialized"* com o
+/// disco já apagado (WPC-690).
 ///
 /// A medição à mão no mesmo pendrive, no mesmo dia, está em
 /// `recursos/capturas/medicao-gpt-removivel-2026-12-09.txt`. O
@@ -742,15 +745,19 @@ mod testes {
             boot_bytes: 1_677_721_600,
         });
 
-        // A ordem dos seis passos, e ela nao e negociavel: `Clear-Disk` deixa
-        // o disco RAW e sem espaco livre (num SSD; num pendrive removivel, com a
-        // tabela vazia), entao o `Initialize-Disk` **tem** de vir depois — e o
-        // `Remove-Partition` que tira a MSR tem de vir entre
-        // o `Initialize-Disk`, que a cria, e o `New-Partition`, que numeraria
-        // as duas a partir dela.
+        // A ordem dos passos, e ela nao e negociavel. O estilo da tabela so diz
+        // alguma coisa lido **depois** do `Clear-Disk`: lido antes, ele seria o
+        // da tabela que vai ser apagada, e o `switch` escolheria o passo pelo
+        // disco errado. O `Clear-Disk` deixa o disco RAW, ou, num disco
+        // `Removable Media`, com a tabela vazia (WPC-690); quem faz o GPT, o
+        // `Initialize-Disk` ou o `Set-Disk`, vem depois. E o `Remove-Partition`
+        // que tira a MSR tem de vir entre o `Initialize-Disk`, que a cria, e o
+        // `New-Partition`, que numeraria as duas a partir dela.
         let posicoes: Vec<usize> = [
             "Clear-Disk",
+            "(Get-Disk -Number $n).PartitionStyle",
             "Initialize-Disk",
+            "Set-Disk",
             "Remove-Partition",
             "New-Partition",
             "Format-Volume",
@@ -814,7 +821,8 @@ mod testes {
         // ("The disk has already been initialized") com o disco ja apagado.
         // O que converteu o MBR vazio foi o `Set-Disk -PartitionStyle GPT`, e o
         // GPT que o `Clear-Disk` deixou nao pediu nada. O `RAW` e o caso dos
-        // SSDs medidos em 25/08/2026.
+        // dois dispositivos medidos em 25/08/2026, que o Windows chama de
+        // `External hard disk media`, um deles o pendrive DataTraveler Max.
         let script = script_do_particionamento(&PlanoDeParticoes {
             indice_do_disco: 1,
             vault_bytes: 100,
