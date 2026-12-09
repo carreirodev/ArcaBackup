@@ -167,4 +167,34 @@ fn main() {
             TETO.saturating_sub(linha_pior.len())
         );
     }
+
+    // A limpeza (WPC-677) nao leva nome de imagem, e o tamanho dela nao
+    // depende de B-2: leva a placa duas vezes, na pasta dela e na da sondagem,
+    // e o disco uma.
+    let limpeza = Receita::montar(&Pedido {
+        operacao: Operacao::Limpeza,
+        nome: None,
+        disco: Some(Disco::novo("nvme0n1").expect("disco valido")),
+        ..pedido_do_marco()
+    })
+    .expect("cabe");
+    let bloco_limpeza = menuentry::derivar(INERTE, limpeza.parametros()).expect("deriva");
+    let linha_limpeza = linha_do_kernel(&bloco_limpeza);
+    println!("\n  {}", Operacao::Limpeza.nome());
+    println!(
+        "  {:<46} {:>6}",
+        "Os 5 parametros",
+        limpeza.parametros_do_grub().len()
+    );
+    println!("  {:<46} {:>6}", "Receita sozinha", limpeza.comando().len());
+    println!(
+        "  {:<46} {:>6}",
+        "Linha armada, inteira",
+        linha_limpeza.len()
+    );
+    println!(
+        "  {:<46} {:>6}",
+        "Folga da linha pronta contra o teto",
+        TETO.saturating_sub(linha_limpeza.len())
+    );
 }

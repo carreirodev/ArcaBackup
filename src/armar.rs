@@ -612,11 +612,10 @@ mod testes {
         assert!(backup.contains("remova o SSD antes de religar"), "{backup}");
         assert!(!backup.contains("Windows"), "{backup}");
 
-        for operacao in [
-            Operacao::Restauracao,
-            Operacao::Verificacao,
-            Operacao::Sondagem,
-        ] {
+        for operacao in Operacao::TODAS
+            .into_iter()
+            .filter(|operacao| operacao.reinicia_ao_terminar())
+        {
             let aviso = montar_o_fim(operacao);
             // Ele nao afirma que o reinicio vai para o Windows: uma entrada
             // sem alvo a frente da ordem decide no POST (P-28), e a linha de
@@ -674,12 +673,7 @@ mod testes {
             montar_as_linhas(&armado),
             montar_o_que_vem_pela_frente().to_string(),
         ];
-        for operacao in [
-            Operacao::Backup,
-            Operacao::Restauracao,
-            Operacao::Verificacao,
-            Operacao::Sondagem,
-        ] {
+        for operacao in Operacao::TODAS {
             telas.push(montar_o_fim(operacao).to_string());
         }
 

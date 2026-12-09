@@ -75,9 +75,9 @@ Uma operação armada e ainda não colhida. Existe entre o reinício e a leitura
 _Evitar_: tarefa, execução, operação pendente
 
 **Operação**:
-O que a receita executa, e o que dá nome à pasta do desfecho: **backup**, **restauração**, **verificação** ou **sondagem**. São quatro desde a E12, e cada uma nova nasceu pelo mesmo motivo — toda receita começa truncando o próprio `arca-fim.txt`, e duas operações que dividissem a pasta apagariam o desfecho uma da outra.
+O que a receita executa, e o que dá nome à pasta do desfecho: **backup**, **restauração**, **verificação**, **sondagem** ou **limpeza**. Cada uma nova nasceu pelo mesmo motivo — toda receita começa truncando o próprio `arca-fim.txt`, e duas operações que dividissem a pasta apagariam o desfecho uma da outra.
 
-**Duas coisas as separam, e são eixos independentes**: nomear um **disco** e nomear uma **imagem**. Backup e restauração nomeiam as duas; a verificação não nomeia disco e nomeia imagem; a sondagem não nomeia nenhuma das duas — e é a única assim.
+**Duas coisas as separam, e são eixos independentes**: nomear um **disco** e nomear uma **imagem**. Backup e restauração nomeiam as duas; a verificação não nomeia disco e nomeia imagem; a limpeza nomeia disco e não nomeia imagem; a sondagem não nomeia nenhuma das duas — e é a única assim. As duas que não nomeiam imagem têm a pasta do desfecho pelo **computador**.
 _Evitar_: comando, ação, tarefa
 
 **Sondagem**:
@@ -86,18 +86,22 @@ A operação que descobre os discos deste computador: um boot único que roda `l
 Existe por uma consequência do §4.5: o nome que o Linux dá ao disco vem de um `blkdev.list`, e um dispositivo recém-preparado não tem imagem de onde lê-lo. A sondagem é a **segunda fonte** para aquele arquivo, e ela não depende de imagem nenhuma ([ADR-0019](docs/adr/0019-a-sondagem-e-a-quarta-operacao.md)).
 _Evitar_: scan, detecção, descoberta, inventário
 
+**Limpeza**:
+A operação do `arca clean`: um boot único em que o `wipefs` tira do disco de origem a **sobra de outro sistema** que a sondagem mostrou, e o `lsblk` sonda de novo, gravando por cima do `blkdev.list` da sondagem do computador. Só tira `zfs_member`, a única sobra medida, e sempre com `--types`: sem ele, o `wipefs --all` apagaria a tabela de partição. É a **segunda operação que grava no disco do computador**, depois da restauração, e a menor: no `CARR`, em 07/12/2026, foram 16 bytes num ponto só. Quem diz se deu certo é a lista de discos nova, e não o que o `wipefs` escreveu — a sobra **saiu**, **não saiu**, ou **não se sabe** (WPC-677, [ADR-0033](docs/adr/0033-a-limpeza-e-a-segunda-operacao-que-grava-no-disco.md)). O comando se chama `clean`, em inglês, por decisão do usuário em 07/12/2026; a operação, como as outras, tem nome em português.
+_Evitar_: formatação, wipe, apagar o disco
+
 **Oráculo**:
 O `blkdev.list` de onde sai o nome que o **Linux** dá ao disco — um par nome-modelo que o Windows não conhece e que o ARCA não inventa. Há **duas fontes**: o de dentro de cada imagem, que descreve o computador de quando o backup foi feito, e o da sondagem, que descreve o de agora. Havendo as duas, a sondagem ganha, e a divergência é dita na tela. **Só valem as fontes deste computador**: o que outro computador deixou no dispositivo descreve os discos dele, e não os daqui (WPC-657).
 _Evitar_: mapa de discos, tabela, cache
 
 **Sobra de outro sistema**:
-Um sistema de arquivos na linha do **disco inteiro** do oráculo, e não numa partição, como o `zfs_member` que um Linux deixou no disco de um notebook e que sobreviveu à instalação do Windows. Com ela o Clonezilla trata o disco como partição, para pedindo Enter e não salva a tabela de partição, e a imagem sai reprovada (WPC-673). Por isso o `arca backup` recusa um disco de origem com sobra. O ARCA não a tira do disco. Nome decidido pelo usuário em 07/12/2026.
+Um sistema de arquivos na linha do **disco inteiro** do oráculo, e não numa partição, como o `zfs_member` que um Linux deixou no disco de um notebook e que sobreviveu à instalação do Windows. Com ela o Clonezilla trata o disco como partição, para pedindo Enter e não salva a tabela de partição, e a imagem sai reprovada (WPC-673). Por isso o `arca backup` recusa um disco de origem com sobra. Desde a WPC-677 o `arca clean` a tira, quando é um `zfs_member` — ver **Limpeza**; outra sobra continua tendo de sair fora do ARCA. Nome decidido pelo usuário em 07/12/2026.
 _Evitar_: marca (que é a do boot único), assinatura, resto
 
 **Colher**:
 Ler o que há no lugar do desfecho, julgá-lo pelo selo e dizer o que era. Encerra o job — inclusive quando o que se encontra é nada, que é uma resposta. O que não encerra é não ter conseguido ler.
 
-**Qualquer computador colhe o job de outro, e uma parte fica para o dono.** O backup da noite termina desligando, e o dispositivo sai dali para outro computador antes de alguém colher. As outras três operações voltam ao Windows desde a WPC-671 ([ADR-0032](docs/adr/0032-a-receita-volta-ao-windows-menos-no-backup.md)). Quem o recebe colhe e diz de quem era o job. Devolver o Windows ao topo da ordem permanente só o computador que armou pode fazer, e ele o faz no próximo comando que rodar (WPC-657).
+**Qualquer computador colhe o job de outro, e uma parte fica para o dono.** O backup da noite termina desligando, e o dispositivo sai dali para outro computador antes de alguém colher. As outras operações voltam ao Windows desde a WPC-671 ([ADR-0032](docs/adr/0032-a-receita-volta-ao-windows-menos-no-backup.md)). Quem o recebe colhe e diz de quem era o job. Devolver o Windows ao topo da ordem permanente só o computador que armou pode fazer, e ele o faz no próximo comando que rodar (WPC-657).
 _Evitar_: verificar, conferir, finalizar
 
 **Armar**:

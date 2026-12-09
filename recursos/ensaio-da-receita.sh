@@ -14,6 +14,10 @@
 # O `dmidecode` falso responde a placa do computador em que a receita "deu
 # boot", em minuscula, como o de verdade.
 #
+# Desde a WPC-677 ha uma quinta, a limpeza: o `wipefs` tira a sobra de outro
+# sistema do disco inteiro, e o `lsblk` sonda de novo na pasta da sondagem. O
+# `wipefs` falso anota com que argumentos foi chamado e sai com o codigo pedido.
+#
 # Desde a WPC-671 a restauracao, a verificacao e a sondagem reiniciam depois do
 # miolo, com `reboot; exit`, e as recusas continuam desligando. O `reboot` e o
 # `poweroff` falsos so anotam que foram chamados: e assim que o ensaio sabe
@@ -67,6 +71,11 @@ SONDAGEM='mkdir -p /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C
 # `sd3_...` de `tests/e12_sondar_a_maquina.rs`.
 SONDAGEM_COM_PONTO_E_VIRGULA='mkdir -p /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732; cd /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732; if grep -qs a3f1c9e07b2d4856 arca-fim.txt; then echo ARCA: este job ja rodou e nada foi feito agora. Rode arca resultado no Windows.; else echo ARCA_SELO=a3f1c9e07b2d4856 > arca-fim.txt; dmidecode -s system-uuid > arca-placa.txt 2>&1; if grep -qi 4C4C4544-0042-3510-8052-B4C04F4D3732 arca-placa.txt; then lsblk -i -o KNAME,NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL > /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/blkdev.list 2>&1; echo ARCA_PROBE=OK >> /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt; echo ARCA_FIM >> arca-fim.txt; sleep 20; reboot; exit; else echo ARCA_COMPUTADOR=OUTRO >> arca-fim.txt; echo ARCA: este job foi armado noutro computador e nada foi feito neste.; fi; echo ARCA_FIM >> arca-fim.txt; fi; sleep 20; poweroff'
 
+# A quinta, da WPC-677. Ela nao leva nome de imagem, como a sondagem, e
+# nomeia o disco, como o backup: e nele que o `wipefs` grava. Ver
+# `montar_limpeza` em `src/receita.rs`.
+LIMPEZA='mkdir -p /home/partimag/ARCA-LOGS/limpeza-4C4C4544-0042-3510-8052-B4C04F4D3732; cd /home/partimag/ARCA-LOGS/limpeza-4C4C4544-0042-3510-8052-B4C04F4D3732; if grep -qs a3f1c9e07b2d4856 arca-fim.txt; then echo ARCA: este job ja rodou e nada foi feito agora. Rode arca resultado no Windows.; else echo ARCA_SELO=a3f1c9e07b2d4856 > arca-fim.txt; dmidecode -s system-uuid > arca-placa.txt 2>&1; if grep -qi 4C4C4544-0042-3510-8052-B4C04F4D3732 arca-placa.txt; then if wipefs --all --types zfs_member /dev/nvme0n1 > /home/partimag/ARCA-LOGS/limpeza-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-wipefs.log 2>&1; then echo ARCA_CLEAN=OK >> /home/partimag/ARCA-LOGS/limpeza-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt; else echo ARCA_CLEAN=FALHOU >> /home/partimag/ARCA-LOGS/limpeza-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt; fi; mkdir -p /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732; lsblk -i -o KNAME,NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL > /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/blkdev.list 2>&1; echo ARCA_FIM >> arca-fim.txt; sleep 20; reboot; exit; else echo ARCA_COMPUTADOR=OUTRO >> arca-fim.txt; echo ARCA: este job foi armado noutro computador e nada foi feito neste.; fi; echo ARCA_FIM >> arca-fim.txt; fi; sleep 20; poweroff'
+
 # As placas dos dois computadores dos duplos (`src/duplos.rs`), em minuscula,
 # como o `dmidecode` as escreve. A receita acima foi armada no `WPC`.
 NO_WPC=4c4c4544-0042-3510-8052-b4c04f4d3732
@@ -84,7 +93,7 @@ falhas=0
 # Um Clonezilla de mentira que sai com o codigo pedido. O `savedisk` que da
 # certo cria a pasta da imagem — que e o que faz o redirecionamento do
 # `ocs-chkimg` ter para onde apontar.
-preparar() {                      # $1=ocs-sr  $2=ocs-chkimg  $3=lsblk  $4=placa do dmidecode, ou FALHA
+preparar() {                      # $1=ocs-sr  $2=ocs-chkimg  $3=lsblk  $4=placa do dmidecode, ou FALHA  $5=wipefs
   rm -rf "$RAIZ/palco" && mkdir -p "$RAIZ/palco/bin"
   local palco="$RAIZ/palco"
   cat > "$palco/bin/ocs-sr" <<FIM
@@ -124,6 +133,18 @@ if [ "${4:-$NO_WPC}" = "FALHA" ]; then
   exit 1
 fi
 echo "${4:-$NO_WPC}"
+FIM
+  # O `wipefs` de mentira escreve o que o de verdade escreveu no `CARR`, em
+  # 07/12/2026, e sai com o codigo pedido.
+  cat > "$palco/bin/wipefs" <<FIM
+#!/bin/bash
+echo "wipefs \$*" >> "$palco/chamadas.txt"
+if [ "${5:-0}" = "0" ]; then
+  echo "/dev/nvme0n1: 16 bytes were erased at offset 0x3b9e604000 (zfs_member): 01 01 00 00 00 00 00 00 00 00 00 01 00 00 00 24"
+  exit 0
+fi
+echo "wipefs: error: /dev/nvme0n1: probing initialization failed: Device or resource busy" >&2
+exit ${5:-0}
 FIM
   printf '#!/bin/bash\nexit 0\n' > "$palco/bin/sleep"
   printf '#!/bin/bash\necho poweroff >> "%s/chamadas.txt"\nexit 0\n' "$palco" > "$palco/bin/poweroff"
@@ -192,6 +213,7 @@ bash -n -c "$BACKUP"      && echo "  ok   backup"
 bash -n -c "$RESTAURACAO" && echo "  ok   restauracao"
 bash -n -c "$VERIFICACAO" && echo "  ok   verificacao"
 bash -n -c "$SONDAGEM"    && echo "  ok   sondagem"
+bash -n -c "$LIMPEZA"     && echo "  ok   limpeza"
 echo
 
 # Os dois desfechos moram em pastas diferentes de proposito: as duas receitas
@@ -204,6 +226,8 @@ FIM_VERIFICACAO=home/partimag/ARCA-LOGS/verificacao-ARCA-TESTE-02/arca-fim.txt
 FIM_SONDAGEM=home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt
 PLACA_RESTAURACAO=home/partimag/ARCA-LOGS/restauracao-ARCA-TESTE-02/arca-placa.txt
 BLKDEV=home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/blkdev.list
+FIM_LIMPEZA=home/partimag/ARCA-LOGS/limpeza-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt
+WIPEFS=home/partimag/ARCA-LOGS/limpeza-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-wipefs.log
 CHECK=home/partimag/ARCA-TESTE-02/arca-check.log
 
 echo "Backup: o savedisk deu certo e a imagem passou"
@@ -357,15 +381,16 @@ conferir "a recusa continua la" "$FIM_RESTAURACAO" ARCA_SELO=a3f1c9e07b2d4856 AR
 chamou   "o restoredisk continua sem rodar" ocs-sr 0
 echo
 
-echo "Trava 2: vale para as quatro receitas"
+echo "Trava 2: vale para as cinco receitas"
 preparar 0 0 0 "$NO_NOTE"
-executar "$BACKUP"; executar "$RESTAURACAO"; executar "$VERIFICACAO"; executar "$SONDAGEM"
-for fim in "$FIM_BACKUP" "$FIM_RESTAURACAO" "$FIM_VERIFICACAO" "$FIM_SONDAGEM"; do
+executar "$BACKUP"; executar "$RESTAURACAO"; executar "$VERIFICACAO"; executar "$SONDAGEM"; executar "$LIMPEZA"
+for fim in "$FIM_BACKUP" "$FIM_RESTAURACAO" "$FIM_VERIFICACAO" "$FIM_SONDAGEM" "$FIM_LIMPEZA"; do
   conferir "recusa" "$fim" ARCA_SELO=a3f1c9e07b2d4856 ARCA_COMPUTADOR=OUTRO ARCA_FIM
 done
 chamou   "nenhum ocs-sr" ocs-sr 0
 chamou   "nenhum ocs-chkimg" ocs-chkimg 0
 chamou   "nenhum lsblk" lsblk 0
+chamou   "nenhum wipefs" wipefs 0
 echo
 
 # Na duvida, nada roda: um `dmidecode` que falha deixa a mensagem dele no
@@ -431,6 +456,36 @@ echo "Fim: a recusa por outro computador desliga, e nao reinicia"
 preparar 0 0 0 "$NO_NOTE"; executar "$RESTAURACAO"; executar "$VERIFICACAO"; executar "$SONDAGEM"
 chamou   "nenhum reinicio" reboot 0
 chamou   "desligou nas tres" poweroff 3
+echo
+
+# ─────────────── a limpeza, da WPC-677 ───────────────
+
+echo "Limpeza: o wipefs deu certo, e a sondagem nova foi gravada"
+preparar 0 0 0 "$NO_WPC" 0; executar "$LIMPEZA"
+conferir "desfecho" "$FIM_LIMPEZA" ARCA_SELO=a3f1c9e07b2d4856 ARCA_CLEAN=OK ARCA_FIM
+contem   "o wipefs recebeu o --types e o disco" chamadas.txt "wipefs --all --types zfs_member /dev/nvme0n1"
+contem   "o que ele apagou ficou registrado" "$WIPEFS" "16 bytes were erased"
+contem   "a lista nova esta na pasta da sondagem" "$BLKDEV" "KNAME"
+ausente  "a sondagem nao ganhou desfecho" "$FIM_SONDAGEM"
+chamou   "reiniciou" reboot 1
+chamou   "e nao desligou" poweroff 0
+echo
+
+# O `lsblk` vem depois do `fi` do `wipefs`: a pergunta "a sobra esta no
+# disco?" tem resposta mesmo quando ele falha.
+echo "Limpeza: o wipefs falhou, e o lsblk rodou assim mesmo"
+preparar 0 0 0 "$NO_WPC" 1; executar "$LIMPEZA"
+conferir "desfecho" "$FIM_LIMPEZA" ARCA_SELO=a3f1c9e07b2d4856 ARCA_CLEAN=FALHOU ARCA_FIM
+contem   "o erro do wipefs ficou no log" "$WIPEFS" "Device or resource busy"
+chamou   "o lsblk rodou" lsblk 1
+chamou   "reiniciou" reboot 1
+echo
+
+echo "Limpeza: o reinicio que boota o dispositivo de novo nao apaga de novo"
+preparar 0 0 0 "$NO_WPC" 0; executar "$LIMPEZA"; executar "$LIMPEZA"
+conferir "o desfecho de verdade continua intacto" "$FIM_LIMPEZA" ARCA_SELO=a3f1c9e07b2d4856 ARCA_CLEAN=OK ARCA_FIM
+chamou   "o wipefs rodou uma vez so" wipefs 1
+chamou   "e desligou na recusa" poweroff 1
 echo
 
 if [ "$falhas" -eq 0 ]; then

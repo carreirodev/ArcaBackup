@@ -358,14 +358,28 @@ pub enum Erro {
     /// No `CARR`, em 07/12/2026, um `zfs_member` que um Linux deixou fez o
     /// Clonezilla tratar o disco como particao: parou duas vezes pedindo Enter
     /// apesar do `-batch`, nao salvou a tabela de particao, e a imagem saiu
-    /// reprovada. O ARCA nao escreve em disco (S-1), entao nao tira a sobra;
-    /// ele nao arma um backup que sairia assim. A mensagem nao ensina como
-    /// tirar: ninguem mediu um jeito que nao toque no Windows (decisao do
-    /// usuario, 07/12/2026).
+    /// reprovada. O ARCA nao arma um backup que sairia assim.
+    ///
+    /// Ate a WPC-677 a mensagem nao ensinava a tirar: ninguem tinha medido um
+    /// jeito que nao tocasse no Windows (decisao do usuario, 07/12/2026). O
+    /// `wipefs` medido a mao no `CARR` virou o `arca clean`, e a mensagem o
+    /// manda quando a sobra e a que ele tira ([`crate::limpeza::como_tirar`]).
     #[error(
-        "o disco {disco} tem uma sobra de outro sistema ({sobra}), e com ela a imagem sairia reprovada. Tire a sobra fora do ARCA e rode: arca sondar"
+        "o disco {disco} tem uma sobra de outro sistema ({sobra}), e com ela a imagem sairia reprovada. {}",
+        crate::limpeza::como_tirar(sobra)
     )]
     SobraNoDiscoDeOrigem { disco: String, sobra: String },
+
+    /// O `arca clean` num computador apresentado cuja sondagem nao deixou
+    /// `blkdev.list` (LP-2, WPC-677). A sobra que se tira e a que a lista de
+    /// agora mostra, e sem lista nao ha o que mostrar.
+    #[error("nao ha lista de discos deste computador no dispositivo. Rode: arca sondar")]
+    LimpezaSemSondagem,
+
+    /// O `arca clean` sobre um disco sem sobra, ou com uma que ele nao sabe
+    /// tirar (LP-2, WPC-677). Nada e armado.
+    #[error("{0}. Nada foi armado")]
+    NadaATirar(crate::limpeza::NadaATirar),
 
     /// S-2: a confirmacao digitada nao bate com o nome da imagem.
     ///

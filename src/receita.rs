@@ -37,6 +37,7 @@
 //! | As flags do `lsblk` | **Reconstrucao**, e ha uma terceira coluna para isso — ver `FLAGS_DE_SONDAGEM` |
 //! | As duas travas de S-7, o `cd`, o `dmidecode`, o `arca-placa.txt` | **Codigo novo** (WPC-675) — rodou em hardware no WPC-676, em 08/12/2026; ver `envolver_nas_travas` |
 //! | O `reboot; exit` depois do miolo, menos no backup | **Codigo novo** (WPC-671) — nao rodou em hardware; ver `envolver_nas_travas` |
+//! | O `wipefs` da limpeza | **Rodou a mao** (WPC-677), e nunca dentro de uma receita — ver `montar_limpeza` |
 //!
 //! A terceira procedencia nasceu na etapa E12, e ela nao e nenhuma das duas
 //! anteriores: das outras receitas se tem a **linha de comando** que rodou; da
@@ -215,6 +216,24 @@ const FLAGS_DE_VERIFICACAO: &str = "-b -or";
 /// que consertar.
 const FLAGS_DE_SONDAGEM: &str = "-i -o KNAME,NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL";
 
+/// A unica sobra de outro sistema que a limpeza tira, e o valor do `--types`
+/// do `wipefs` (WPC-677).
+///
+/// Uma so, porque e a unica medida: no `CARR`, em 07/12/2026,
+/// `wipefs --all --types zfs_member /dev/nvme0n1` apagou 16 bytes num ponto
+/// so e deixou as duas `gpt` e o `PMBR` onde estavam. Outra sobra teria outro
+/// tamanho, outro lugar e outro vizinho, e ninguem olhou nenhuma. Publica
+/// porque o `arca clean` recusa, antes da confirmacao, a sobra que nao e esta,
+/// e o valor tem de ser o mesmo que a receita grava.
+///
+/// # Sem o `--types`, o `wipefs --all` apagaria a tabela de particao
+///
+/// O `--all` sozinho apaga **toda** assinatura que o `wipefs` acha no disco,
+/// e as tres linhas que sobraram no `CARR` sao a GPT, a copia dela no fim do
+/// disco e o MBR de protecao. E o `--types` que faz desta a menor gravacao
+/// possivel, e ha teste cobrando que ele nunca sai da receita.
+pub const SOBRA_QUE_SE_TIRA: &str = "zfs_member";
+
 /// O arquivo que a sondagem escreve no `ARCAVAULT`.
 ///
 /// Importado de [`crate::blkdev`] em vez de repetido, pela razao de
@@ -303,9 +322,35 @@ pub enum Operacao {
     /// `arca sondar` (SD-1): so o `lsblk`, e volta ao Windows. Nao chama o `ocs-sr`
     /// nem o `ocs-chkimg`, e nao escreve fora do `ARCAVAULT`.
     Sondagem,
+
+    /// `arca clean` (LP-1): o `wipefs` tira a sobra de outro sistema do disco
+    /// inteiro, o `lsblk` sonda de novo, e volta ao Windows (WPC-677).
+    ///
+    /// # A quinta, e a segunda que grava no disco do computador
+    ///
+    /// Ate aqui so a restauracao gravava fora do `ARCAVAULT`. A limpeza grava
+    /// 16 bytes, num ponto so, e o que a separa da restauracao e o tamanho do
+    /// que ela pode errar: o `--types` restringe o `wipefs` a sobra, e a
+    /// tabela de particao e os arquivos ficam onde estao. Medido a mao no
+    /// `CARR` em 07/12/2026. Ver o ADR-0033.
+    Limpeza,
 }
 
 impl Operacao {
+    /// As cinco, na ordem em que nasceram.
+    ///
+    /// Existe desde a WPC-677, quando a quinta chegou e o leitor do
+    /// `estado.json` e a mensagem dele tinham cada um a sua lista das quatro:
+    /// uma lista escrita a mao nao avisa quando o enum cresce, e a operacao
+    /// nova seria recusada como "comando desconhecido" ao colher.
+    pub const TODAS: [Operacao; 5] = [
+        Operacao::Backup,
+        Operacao::Restauracao,
+        Operacao::Verificacao,
+        Operacao::Sondagem,
+        Operacao::Limpeza,
+    ];
+
     /// O marcador que a receita escreve no `arca-fim.txt` (§4.3, S-4).
     ///
     /// O `ARCA_VERIFY` e **codigo novo**, como o `ARCA_BACKUP` e o
@@ -323,6 +368,9 @@ impl Operacao {
             // os outros tres estao em ingles, e um marcador em portugues no
             // meio de tres em ingles seria o comeco de duas convencoes.
             Operacao::Sondagem => "ARCA_PROBE",
+            // `CLEAN` pelo motivo do `PROBE`, e e tambem o nome do comando que
+            // o usuario escolheu em 07/12/2026.
+            Operacao::Limpeza => "ARCA_CLEAN",
         }
     }
 
@@ -332,6 +380,20 @@ impl Operacao {
             Operacao::Restauracao => "restauracao",
             Operacao::Verificacao => "verificacao",
             Operacao::Sondagem => "sondagem",
+            Operacao::Limpeza => "limpeza",
+        }
+    }
+
+    /// Se a receita desta operacao grava o `blkdev.list` na pasta da sondagem
+    /// do computador.
+    ///
+    /// A sondagem, que existe para isso, e a limpeza, que sonda de novo depois
+    /// do `wipefs` para o `arca resultado` dizer se a sobra saiu e o
+    /// `arca backup` seguinte passar sem um `arca sondar` no meio (WPC-677).
+    pub fn grava_a_sondagem(self) -> bool {
+        match self {
+            Operacao::Sondagem | Operacao::Limpeza => true,
+            Operacao::Backup | Operacao::Restauracao | Operacao::Verificacao => false,
         }
     }
 
@@ -341,9 +403,12 @@ impl Operacao {
     /// **imagem**, e nao sobre disco nenhum, e o `lsblk` da sondagem olha
     /// todos. E o que faz o `disco` do [`Pedido`] e do
     /// [`crate::estado::Estado`] ser opcional a partir da E11.
+    ///
+    /// A limpeza nomeia: o `wipefs` grava num disco so, o que a sondagem
+    /// mostrou com a sobra (WPC-677).
     pub fn nomeia_disco(self) -> bool {
         match self {
-            Operacao::Backup | Operacao::Restauracao => true,
+            Operacao::Backup | Operacao::Restauracao | Operacao::Limpeza => true,
             Operacao::Verificacao | Operacao::Sondagem => false,
         }
     }
@@ -361,24 +426,29 @@ impl Operacao {
     /// escolher. E por isso que a pasta do log dela nao leva nome
     /// ([`pasta_do_log`]) e que o `nome` do [`Pedido`] e opcional.
     ///
+    /// A limpeza tambem nao nomeia imagem: ela grava no disco, e nao le nem
+    /// escreve imagem nenhuma (WPC-677).
+    ///
     /// [`nomeia_disco`]: Operacao::nomeia_disco
     pub fn nomeia_imagem(self) -> bool {
         match self {
             Operacao::Backup | Operacao::Restauracao | Operacao::Verificacao => true,
-            Operacao::Sondagem => false,
+            Operacao::Sondagem | Operacao::Limpeza => false,
         }
     }
 
     /// Se a pasta do desfecho desta operacao leva o numero da placa do
     /// computador (WPC-663).
     ///
-    /// So a sondagem, e e o terceiro eixo pelo mesmo motivo do segundo: ela e
-    /// a unica que nao nomeia imagem, e a pasta dela precisava de um sujeito
-    /// para deixar de ser uma so. Com um sujeito, cada computador tem a sua, e
-    /// a de um nao substitui a de outro (ADR-0030).
+    /// A sondagem, e e o terceiro eixo pelo mesmo motivo do segundo: ela nao
+    /// nomeia imagem, e a pasta dela precisava de um sujeito para deixar de ser
+    /// uma so. Com um sujeito, cada computador tem a sua, e a de um nao
+    /// substitui a de outro (ADR-0030). A limpeza entra pelo mesmo motivo
+    /// (WPC-677): sem imagem, o sujeito dela e o computador cujo disco ela
+    /// limpa.
     pub fn nomeia_computador(self) -> bool {
         match self {
-            Operacao::Sondagem => true,
+            Operacao::Sondagem | Operacao::Limpeza => true,
             Operacao::Backup | Operacao::Restauracao | Operacao::Verificacao => false,
         }
     }
@@ -401,10 +471,19 @@ impl Operacao {
     /// propunha a receita desarmar o `grub.cfg` antes do `reboot`; com a trava
     /// provada isso saiu do escopo, e a receita continua sem escrever no
     /// `ARCABOOT`. Ver o ADR-0032.
+    ///
+    /// A limpeza entra com as que reiniciam (WPC-677). O issue, escrito em
+    /// 07/12/2026, dizia que ela desligava; a regra do ADR-0032 veio um dia
+    /// depois, e quem arma uma limpeza esta na frente do computador, como quem
+    /// sonda: o que ele quer em seguida e o Windows, para colher e fazer o
+    /// backup.
     pub fn reinicia_ao_terminar(self) -> bool {
         match self {
             Operacao::Backup => false,
-            Operacao::Restauracao | Operacao::Verificacao | Operacao::Sondagem => true,
+            Operacao::Restauracao
+            | Operacao::Verificacao
+            | Operacao::Sondagem
+            | Operacao::Limpeza => true,
         }
     }
 }
@@ -687,8 +766,8 @@ pub struct Pedido {
 
     /// A imagem sobre a qual a receita opera, quando ha uma.
     ///
-    /// `None` **so** na sondagem, e [`Receita::montar`] cobra a coerencia nos
-    /// dois sentidos, como ja faz com o [`Pedido::disco`]. A sondagem pergunta
+    /// `None` na sondagem e na limpeza, e [`Receita::montar`] cobra a
+    /// coerencia nos dois sentidos, como ja faz com o [`Pedido::disco`]. A sondagem pergunta
     /// *"que discos ha nesta maquina?"*, e a pergunta nao tem imagem por
     /// sujeito — ela existe justamente para o dispositivo que ainda nao tem
     /// nenhuma (§4.5, P-26).
@@ -788,6 +867,13 @@ impl Receita {
             (Operacao::Sondagem, None, None) => {
                 let placa = &pedido.computador;
                 (montar_sondagem(pedido, placa), Sujeito::Computador(placa))
+            }
+            (Operacao::Limpeza, None, Some(disco)) => {
+                let placa = &pedido.computador;
+                (
+                    montar_limpeza(pedido, placa, disco),
+                    Sujeito::Computador(placa),
+                )
             }
             (operacao, _, disco) => {
                 return Err(RecusaDaReceita::DiscoIncoerente {
@@ -926,8 +1012,11 @@ impl Receita {
 /// `arca-fim.txt` dela. So ha um `estado.json` por dispositivo, entao aquele
 /// job ja estava perdido antes de a pasta ser tocada.
 ///
-/// A da sondagem nao colide com nenhuma das outras tres: as delas comecam pelo
-/// nome de outra operacao, e as quatro operacoes tem nomes distintos.
+/// A da sondagem nao colide com nenhuma das outras: as delas comecam pelo
+/// nome de outra operacao, e as cinco operacoes tem nomes distintos. A da
+/// limpeza (WPC-677) tem a forma da da sondagem, `limpeza-<numero da placa>`,
+/// e a de uma limpeza substitui a da anterior do mesmo computador pelo mesmo
+/// argumento.
 pub fn pasta_do_log(operacao: Operacao, sujeito: Sujeito<'_>) -> String {
     format!("{}-{sujeito}", operacao.nome())
 }
@@ -942,7 +1031,7 @@ fn arquivo_do_desfecho(operacao: Operacao, sujeito: Sujeito<'_>) -> String {
 }
 
 /// As duas travas de S-7 em volta do miolo da operacao (WPC-675), e os passos
-/// que as quatro receitas sempre tiveram em comum.
+/// que todas as receitas sempre tiveram em comum.
 ///
 /// ```text
 /// mkdir -p <log>; cd <log>;
@@ -1272,6 +1361,62 @@ fn montar_sondagem(pedido: &Pedido, placa: &NumeroDaPlaca) -> String {
          else echo {marcador}=FALHOU >> {desfecho}; fi"
     )
 }
+
+/// O miolo da limpeza (LP-1 a LP-3, WPC-677): o `wipefs` dentro de um `if`, e
+/// depois o `lsblk` da sondagem, gravando na pasta dela.
+///
+/// ```text
+/// if wipefs --all --types zfs_member /dev/<disco> > <log>/arca-wipefs.log 2>&1;
+/// then echo ARCA_CLEAN=OK >> <desfecho>; else echo ARCA_CLEAN=FALHOU >> <desfecho>; fi;
+/// mkdir -p <pasta da sondagem>; lsblk <flags> > <pasta da sondagem>/blkdev.list 2>&1
+/// ```
+///
+/// # O que aqui rodou, e o que e codigo novo
+///
+/// | Parte | Origem |
+/// |---|---|
+/// | `wipefs --all --types zfs_member /dev/nvme0n1` | **Rodou a mao**, no terminal do Clonezilla 3.3.5-3 do `CARR`, em 07/12/2026 |
+/// | O `lsblk` e as flags dele | Os da sondagem, que rodaram no marco da E12 |
+/// | O `wipefs` dentro de uma receita, o `ARCA_CLEAN=`, o `arca-wipefs.log` | **Codigo novo** |
+///
+/// # O `lsblk` vem depois do `fi`, e nao dentro do `then`
+///
+/// Ele roda com o `wipefs` dando certo ou nao, porque o que ele responde e o
+/// que o `arca resultado` precisa dizer nos dois casos: a sobra esta ou nao no
+/// disco agora. E ele grava na pasta da **sondagem**, por cima do
+/// `blkdev.list` dela, e nao na da limpeza: e ali que o `arca backup` procura o
+/// nome e a sobra do disco, e a limpeza existe para ele passar sem um
+/// `arca sondar` no meio. A medicao nova substitui a velha pela regra de SD-4.
+///
+/// O `mkdir -p` e de rede: o `arca clean` recusa o computador sem sondagem, e
+/// a pasta ja existe. Sem ele, uma pasta que faltasse faria o `>` falhar e a
+/// resposta sumir.
+///
+/// # O `wipefs` escreve o que apagou, e a tela nao distingue ensaio de gravacao
+///
+/// No `CARR` ele disse `16 bytes were erased at offset 0x3b9e604000
+/// (zfs_member)`, e o `--no-act` diz a mesma frase. Por isso o juiz e a
+/// sondagem de depois, e nao o texto dele: o `arca-wipefs.log` e registro
+/// para quem for investigar, e o desfecho sai do codigo de saida (R-5).
+fn montar_limpeza(pedido: &Pedido, placa: &NumeroDaPlaca, disco: &Disco) -> String {
+    let marcador = pedido.operacao.marcador();
+    let log = log_do_job(pedido.operacao, Sujeito::Computador(placa));
+    let desfecho = arquivo_do_desfecho(pedido.operacao, Sujeito::Computador(placa));
+    let sondagem = log_do_job(Operacao::Sondagem, Sujeito::Computador(placa));
+
+    format!(
+        "if wipefs --all --types {SOBRA_QUE_SE_TIRA} /dev/{disco} > {log}/{REGISTRO_DO_WIPEFS} 2>&1; \
+         then echo {marcador}=OK >> {desfecho}; \
+         else echo {marcador}=FALHOU >> {desfecho}; fi; \
+         mkdir -p {sondagem}; \
+         lsblk {FLAGS_DE_SONDAGEM} > {sondagem}/{ARQUIVO_DA_SONDAGEM} 2>&1"
+    )
+}
+
+/// O arquivo em que a limpeza guarda o que o `wipefs` disse, na pasta do log
+/// dela. Publico porque o `arca resultado` aponta para ele quando o `wipefs`
+/// falha.
+pub const REGISTRO_DO_WIPEFS: &str = "arca-wipefs.log";
 
 /// O porteiro de C-2, sobre a string ja montada.
 ///
@@ -1807,7 +1952,11 @@ mod testes {
     const MIOLO_DA_VERIFICACAO: &str = "if ocs-chkimg -b -or /home/partimag 2026-08-22_Apps >> /home/partimag/2026-08-22_Apps/arca-check.log 2>&1; then echo ARCA_VEREDITO=APROVADA >> /home/partimag/2026-08-22_Apps/arca-check.log; echo ARCA_VERIFY=OK >> /home/partimag/ARCA-LOGS/verificacao-2026-08-22_Apps/arca-fim.txt; else echo ARCA_VEREDITO=REPROVADA >> /home/partimag/2026-08-22_Apps/arca-check.log; echo ARCA_VERIFY=FALHOU >> /home/partimag/ARCA-LOGS/verificacao-2026-08-22_Apps/arca-fim.txt; fi";
     const MIOLO_DA_SONDAGEM: &str = "if lsblk -i -o KNAME,NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL > /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/blkdev.list 2>&1; then echo ARCA_PROBE=OK >> /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt; else echo ARCA_PROBE=FALHOU >> /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt; fi";
 
-    /// O que vem depois do miolo nas tres receitas que reiniciam (WPC-671).
+    /// O miolo da limpeza (WPC-677), literal pelo motivo dos outros: e a
+    /// forma que o `wipefs` medido a mao no `CARR` ganhou dentro da receita.
+    const MIOLO_DA_LIMPEZA: &str = "if wipefs --all --types zfs_member /dev/nvme0n1 > /home/partimag/ARCA-LOGS/limpeza-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-wipefs.log 2>&1; then echo ARCA_CLEAN=OK >> /home/partimag/ARCA-LOGS/limpeza-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt; else echo ARCA_CLEAN=FALHOU >> /home/partimag/ARCA-LOGS/limpeza-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt; fi; mkdir -p /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732; lsblk -i -o KNAME,NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL > /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/blkdev.list 2>&1";
+
+    /// O que vem depois do miolo nas receitas que reiniciam (WPC-671).
     /// Literal pelo motivo dos miolos acima.
     const FECHO_QUE_REINICIA: &str = "; echo ARCA_FIM >> arca-fim.txt; sleep 20; reboot; exit";
 
@@ -1837,6 +1986,12 @@ mod testes {
                 MIOLO_DA_SONDAGEM,
                 FECHO_QUE_REINICIA,
             ),
+            (
+                limpeza(),
+                "limpeza-4C4C4544-0042-3510-8052-B4C04F4D3732",
+                MIOLO_DA_LIMPEZA,
+                FECHO_QUE_REINICIA,
+            ),
         ] {
             let esperado = format!(
                 "mkdir -p /home/partimag/ARCA-LOGS/{pasta}; cd /home/partimag/ARCA-LOGS/{pasta}; \
@@ -1864,6 +2019,7 @@ mod testes {
             (restauracao(), true),
             (verificacao(), true),
             (sondagem(), true),
+            (limpeza(), true),
         ] {
             let comando = receita.comando();
             assert_eq!(
@@ -1883,7 +2039,7 @@ mod testes {
         // boot, "ja rodou", reboot, boot. As duas recusas continuam caindo no
         // `poweroff` do fim, e o `reboot` fica entre o `then` da trava 2 e o
         // `else` dela.
-        for receita in [restauracao(), verificacao(), sondagem()] {
+        for receita in [restauracao(), verificacao(), sondagem(), limpeza()] {
             let comando = receita.comando();
             let trava_2 = comando
                 .find("arca-placa.txt; then ")
@@ -1905,7 +2061,7 @@ mod testes {
         // para o `sleep 20; poweroff` do fim, e um desligamento disputaria o
         // reinicio. E o `ARCA_FIM` vem antes do `reboot`: sem ele o desfecho
         // seria lido como truncado (§5.5).
-        for receita in [restauracao(), verificacao(), sondagem()] {
+        for receita in [restauracao(), verificacao(), sondagem(), limpeza()] {
             let comando = receita.comando();
             assert!(
                 comando.contains("echo ARCA_FIM >> arca-fim.txt; sleep 20; reboot; exit;"),
@@ -2384,6 +2540,154 @@ mod testes {
         }
     }
 
+    // ────────── a limpeza (WPC-677) ──────────
+
+    fn limpeza() -> Receita {
+        Receita::montar(&Pedido {
+            computador: placa_do_wpc(),
+            operacao: Operacao::Limpeza,
+            nome: None,
+            disco: Some(Disco::novo("nvme0n1").expect("disco valido")),
+            selo: Selo::novo("a3f1c9e07b2d4856").expect("selo valido"),
+        })
+        .expect("a receita da limpeza monta")
+    }
+
+    #[test]
+    fn o_wipefs_da_limpeza_sempre_leva_o_types_e_o_disco_da_sondagem() {
+        // O criterio da WPC-677, sobre a string: o `--all` sem o `--types`
+        // apagaria a GPT, a copia dela e o MBR de protecao, que foram as tres
+        // linhas que sobraram no `CARR` depois do `wipefs` medido a mao.
+        for disco in ["nvme0n1", "sda"] {
+            let receita = Receita::montar(&Pedido {
+                disco: Some(Disco::novo(disco).unwrap()),
+                ..limpeza_pedida()
+            })
+            .unwrap();
+            let comando = receita.comando();
+
+            // Uma chamada so, contada pelo programa seguido de espaco: o
+            // `arca-wipefs.log` tambem tem o nome dele.
+            let chamadas = comando.matches("wipefs ").count();
+            assert_eq!(chamadas, 1, "{comando}");
+            assert!(
+                comando.contains(&format!(
+                    "if wipefs --all --types zfs_member /dev/{disco} > "
+                )),
+                "{comando}"
+            );
+            assert_eq!(SOBRA_QUE_SE_TIRA, "zfs_member");
+        }
+    }
+
+    fn limpeza_pedida() -> Pedido {
+        Pedido {
+            computador: placa_do_wpc(),
+            operacao: Operacao::Limpeza,
+            nome: None,
+            disco: Some(Disco::novo("nvme0n1").unwrap()),
+            selo: Selo::novo("a3f1c9e07b2d4856").unwrap(),
+        }
+    }
+
+    #[test]
+    fn a_limpeza_escreve_o_desfecho_pelo_codigo_de_saida_do_wipefs() {
+        // R-5, como em toda receita: o `;` nao olha codigo de saida.
+        let receita = limpeza();
+        let comando = receita.comando();
+        let desfecho =
+            "/home/partimag/ARCA-LOGS/limpeza-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt";
+        assert!(
+            comando.contains(&format!(
+                "2>&1; then echo ARCA_CLEAN=OK >> {desfecho}; else echo ARCA_CLEAN=FALHOU >> {desfecho}; fi;"
+            )),
+            "{comando}"
+        );
+        // O que o `wipefs` disse fica na pasta do job, para quem investigar.
+        assert!(
+            comando.contains(&format!(
+                "/limpeza-4C4C4544-0042-3510-8052-B4C04F4D3732/{REGISTRO_DO_WIPEFS} 2>&1"
+            )),
+            "{comando}"
+        );
+    }
+
+    #[test]
+    fn a_limpeza_sonda_de_novo_na_pasta_da_sondagem_depois_do_wipefs() {
+        // O criterio da WPC-677: a mesma receita grava a sondagem nova na
+        // pasta do computador, e e por ela que o `arca resultado` julga e o
+        // `arca backup` seguinte acha o disco. O `lsblk` vem depois do `fi`,
+        // e roda com o `wipefs` dando certo ou nao.
+        let receita = limpeza();
+        let comando = receita.comando();
+        let sondagem = sondagem();
+        let pasta = "/home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732";
+
+        let lsblk = format!("lsblk {FLAGS_DE_SONDAGEM} > {pasta}/{ARQUIVO_DA_SONDAGEM} 2>&1");
+        assert!(
+            comando.contains(&format!("mkdir -p {pasta}; {lsblk}")),
+            "{comando}"
+        );
+        // As mesmas flags e o mesmo arquivo da sondagem: o parser e um so.
+        assert!(
+            sondagem.comando().contains(&lsblk),
+            "{}",
+            sondagem.comando()
+        );
+
+        let fim_do_wipefs = comando.find("ARCA_CLEAN=FALHOU").unwrap();
+        let do_lsblk = comando.find("lsblk").unwrap();
+        assert!(fim_do_wipefs < do_lsblk, "{comando}");
+    }
+
+    #[test]
+    fn a_limpeza_tem_pasta_propria_por_computador() {
+        let placa = placa_do_wpc();
+        assert_eq!(
+            limpeza().pasta_do_log(),
+            "limpeza-4C4C4544-0042-3510-8052-B4C04F4D3732"
+        );
+        assert_ne!(
+            pasta_do_log(Operacao::Limpeza, Sujeito::Computador(&placa)),
+            pasta_do_log(Operacao::Sondagem, Sujeito::Computador(&placa))
+        );
+    }
+
+    #[test]
+    fn a_limpeza_sem_disco_ou_com_imagem_e_recusada() {
+        assert_eq!(
+            Receita::montar(&Pedido {
+                disco: None,
+                ..limpeza_pedida()
+            }),
+            Err(RecusaDaReceita::DiscoIncoerente {
+                operacao: Operacao::Limpeza,
+                tem_disco: false
+            })
+        );
+        assert_eq!(
+            Receita::montar(&Pedido {
+                nome: Some(Nome::novo("2026-08-22_Apps").unwrap()),
+                ..limpeza_pedida()
+            }),
+            Err(RecusaDaReceita::NomeIncoerente {
+                operacao: Operacao::Limpeza,
+                tem_nome: true
+            })
+        );
+    }
+
+    #[test]
+    fn a_limpeza_passa_pelo_porteiro_de_c2_e_cabe_na_linha() {
+        let receita = limpeza();
+        assert!(validar(receita.comando()).is_ok());
+        assert!(
+            receita.parametros_do_grub().chars().count() <= TETO_DOS_PARAMETROS,
+            "a receita da limpeza estourou o orcamento: {}",
+            receita.parametros_do_grub().chars().count()
+        );
+    }
+
     #[test]
     fn a_sondagem_passa_pelo_porteiro_de_c2_e_cabe_na_linha() {
         // A receita mais curta das quatro, e ainda assim ela passa pelas mesmas
@@ -2472,7 +2776,13 @@ mod testes {
 
     #[test]
     fn o_ensaio_em_bash_ensaia_a_receita_de_hoje() {
-        for receita in [backup(), restauracao(), verificacao(), sondagem()] {
+        for receita in [
+            backup(),
+            restauracao(),
+            verificacao(),
+            sondagem(),
+            limpeza(),
+        ] {
             let comando = receita
                 .comando()
                 .replace("2026-08-22_Apps", "ARCA-TESTE-02");

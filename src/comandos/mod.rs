@@ -6,6 +6,7 @@
 //! criterio de aceite merece teste que rode sem o dispositivo conectado.
 
 pub mod backup;
+pub mod clean;
 pub mod desarmar;
 pub mod list;
 pub mod prepare;

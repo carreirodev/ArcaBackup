@@ -347,7 +347,7 @@ pub fn montar_o_armado(armado: &armar::Armado) -> String {
 /// Achado pela letra do volume do sistema, e nao pelo indice: **o disco 0 nao
 /// e necessariamente o do Windows**, e supor que e daria a origem errada numa
 /// maquina com dois discos.
-fn disco_de_origem<'a>(
+pub(crate) fn disco_de_origem<'a>(
     discos: &'a [DiscoFisico],
     dispositivo: &Dispositivo,
 ) -> Resultado<&'a DiscoFisico> {

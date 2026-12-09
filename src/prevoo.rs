@@ -539,10 +539,12 @@ fn avisos(prevoo: &PreVoo) -> String {
         if let DiscoDeOrigem::Descoberto(achado) = prevoo.disco
             && let Some(sobra) = &achado.sobra
         {
+            // "Sobra", e nao "restos": o `GLOSSARY.md` manda evitar a segunda.
             saida.push_str(&format!(
-                "\n  O disco {} tem restos de outro sistema ({sobra}).\n\
-                 \x20 O backup seria recusado. Tire-os fora do ARCA e rode: arca sondar\n",
-                achado.disco
+                "\n  O disco {} tem uma sobra de outro sistema ({sobra}).\n\
+                 \x20 O backup seria recusado. {}\n",
+                achado.disco,
+                crate::limpeza::como_tirar(sobra)
             ));
         }
     }
@@ -1442,10 +1444,11 @@ mod testes {
             None,
         );
         assert!(
-            ensaio.contains("O disco nvme0n1 tem restos de outro sistema (zfs_member)"),
+            ensaio.contains("O disco nvme0n1 tem uma sobra de outro sistema (zfs_member)"),
             "{ensaio}"
         );
-        assert!(ensaio.contains("arca sondar"), "{ensaio}");
+        // Desde a WPC-677 o ARCA tira esta sobra, e o ensaio manda o comando.
+        assert!(ensaio.contains("arca clean"), "{ensaio}");
 
         // No caminho que arma, a recusa vem logo abaixo e diz o mesmo: o
         // aviso seria a mesma frase duas vezes (WPC-670).
@@ -1454,7 +1457,7 @@ mod testes {
             Chkdsk::Limpo,
             DiscoDeOrigem::Descoberto(achado),
         );
-        assert!(!armando.contains("restos"), "{armando}");
+        assert!(!armando.contains("sobra"), "{armando}");
 
         // Sem sobra, o caso de todo disco com tabela de particao, nada.
         let limpa = montar_com_desarme(
@@ -1463,7 +1466,7 @@ mod testes {
             descoberto(),
             None,
         );
-        assert!(!limpa.contains("restos"), "{limpa}");
+        assert!(!limpa.contains("sobra"), "{limpa}");
     }
 
     #[test]

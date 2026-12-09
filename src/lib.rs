@@ -32,6 +32,7 @@ pub mod formato;
 pub mod gpt;
 pub mod grub;
 pub mod imagens;
+pub mod limpeza;
 pub mod md5sums;
 pub mod menuentry;
 pub mod nome;

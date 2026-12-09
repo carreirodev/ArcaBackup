@@ -143,6 +143,16 @@ pub enum Comando {
     // receita nenhuma usa.
     Sondar,
 
+    /// Tira do disco a sobra de outro sistema. Reinicia.
+    //
+    // # Sem argumento, como o `sondar`
+    //
+    // O disco e a sobra saem da sondagem deste computador, e nao de quem
+    // digita: `nvme0n1` e um nome do Linux, e no Windows nao ha contra o que
+    // conferi-lo (a mesma razao do `arca backup` nao perguntar o disco). A
+    // confirmacao pede o nome por extenso, depois de mostra-lo (S-2, LP-4).
+    Clean,
+
     /// Mostra o dispositivo, as imagens e se ha algo armado.
     Status,
 
@@ -166,6 +176,7 @@ impl Comando {
             Comando::Restore { .. } => "restore",
             Comando::Verify { .. } => "verify",
             Comando::Sondar => "sondar",
+            Comando::Clean => "clean",
             Comando::Status => "status",
             Comando::Desarmar => "desarmar",
         }

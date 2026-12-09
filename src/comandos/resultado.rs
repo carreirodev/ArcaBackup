@@ -51,6 +51,7 @@ use crate::erro::{Erro, Resultado};
 use crate::estado::{self, Estado, Situacao};
 use crate::formato::{dia_e_mes, linha, tamanho};
 use crate::imagens::{self, Pasta, Veredito};
+use crate::limpeza::{self, Depois};
 use crate::ordem::{self, OrdemDevolvida};
 use crate::portas::Arquivos;
 use crate::receita::Operacao;
@@ -100,7 +101,8 @@ pub struct Colheita<'a> {
     /// boot nao aconteceu nao tem pasta nenhuma.
     pub pasta: Option<&'a Pasta>,
 
-    /// Os discos que a sondagem viu, quando o job era uma sondagem.
+    /// Os discos que a sondagem viu, quando o job era uma sondagem ou uma
+    /// limpeza, que sonda de novo depois do `wipefs` (WPC-677).
     ///
     /// `None` nas outras tres operacoes **e** quando a sondagem nao deixou
     /// arquivo — e a tela distingue as duas, porque na sondagem a segunda e
@@ -241,9 +243,11 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
 
     // O que a sondagem produziu, lido **depois** de o job ser encerrado: ele e
     // para a tela, e uma leitura que falhe nao pode desfazer uma colheita que
-    // ja aconteceu. `None` quando o job nao e sondagem — as outras tres nao
-    // escrevem naquele lugar.
-    let sondagem = (estado_do_job.comando == Operacao::Sondagem)
+    // ja aconteceu. `None` quando o job nao grava a sondagem — so ela e a
+    // limpeza escrevem naquele lugar.
+    let sondagem = estado_do_job
+        .comando
+        .grava_a_sondagem()
         .then_some(&estado_do_job.computador)
         // A sondagem do computador que armou, e nao a deste: e ela que o job
         // gravou (WPC-663).
@@ -279,9 +283,46 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
         )));
     }
 
-    match julgar_o_conjunto(&desfecho, pasta, estado_do_job.comando) {
+    let limpeza = depois_da_limpeza(&estado_do_job, &desfecho, sondagem.as_deref());
+    match julgar_o_conjunto(&desfecho, pasta, estado_do_job.comando)
+        .or_else(|| limpeza.as_ref().and_then(julgar_a_limpeza))
+    {
         Some(porque) => Err(Erro::OperacaoNaoConcluida(porque)),
         None => Ok(()),
+    }
+}
+
+/// O que a sondagem nova diz do disco, quando o job e uma limpeza e a receita
+/// chegou ao miolo (WPC-677, LP-3).
+///
+/// So com o desfecho `concluida` ou `falhou`: nos dois o `lsblk` rodou depois
+/// do `wipefs`. Sem `arca-fim.txt`, truncado ou recusado por S-7, o
+/// `blkdev.list` que esta la e o de antes, e julga-lo diria "ficou" sobre uma
+/// limpeza que nao rodou.
+fn depois_da_limpeza(
+    estado: &Estado,
+    desfecho: &Encontrado,
+    sondagem: Option<&[crate::blkdev::DiscoDaImagem]>,
+) -> Option<Depois> {
+    if estado.comando != Operacao::Limpeza
+        || !matches!(
+            desfecho,
+            Encontrado::Arquivo(Julgamento::Concluida | Julgamento::Falhou)
+        )
+    {
+        return None;
+    }
+    Some(limpeza::julgar_depois(sondagem, estado.disco.as_ref()?))
+}
+
+/// S-5 aplicado a limpeza: `concluida` e o `wipefs` ter saido com zero, e o
+/// que se queria e a sobra fora do disco. Os dois sao sinais diferentes, como
+/// o desfecho e o veredito do backup.
+fn julgar_a_limpeza(depois: &Depois) -> Option<String> {
+    match depois {
+        Depois::Saiu => None,
+        Depois::Ficou { .. } => Some("a sobra continua no disco".to_string()),
+        Depois::NaoSeSabe => Some("nao se sabe se a sobra saiu".to_string()),
     }
 }
 
@@ -377,10 +418,11 @@ pub(crate) fn encerra_o_job(desfecho: &Encontrado) -> bool {
 /// | verificacao | a imagem que o `ocs-chkimg` acabou de julgar | **sim** |
 /// | restauracao | a imagem de **origem**, de dias antes | nao |
 /// | sondagem | nao ha pasta: ela nao opera sobre imagem | nao |
+/// | limpeza | nao ha pasta: ela grava no disco, e quem a julga e a sondagem nova | nao |
 fn o_veredito_fala_desta_operacao(operacao: Operacao) -> bool {
     match operacao {
         Operacao::Backup | Operacao::Verificacao => true,
-        Operacao::Restauracao | Operacao::Sondagem => false,
+        Operacao::Restauracao | Operacao::Sondagem | Operacao::Limpeza => false,
     }
 }
 
@@ -514,6 +556,15 @@ pub fn montar(colheita: &Colheita) -> String {
                 _ => "nenhum".to_string(),
             }
         )),
+        // O que a limpeza quer e a sobra fora do disco, e a linha diz se ela
+        // saiu, pela sondagem que a propria receita gravou (WPC-677).
+        Operacao::Limpeza => {
+            if let Some(depois) =
+                depois_da_limpeza(colheita.estado, colheita.desfecho, colheita.sondagem)
+            {
+                saida.push_str(&format!("  Sobra: {}\n", descrever_a_sobra(&depois)));
+            }
+        }
     }
 
     saida.push('\n');
@@ -549,6 +600,34 @@ fn nome_da_pasta(colheita: &Colheita) -> String {
         .unwrap_or_default()
 }
 
+/// A linha `Sobra` da limpeza.
+fn descrever_a_sobra(depois: &Depois) -> String {
+    match depois {
+        Depois::Saiu => "saiu".to_string(),
+        Depois::Ficou { sobra } => format!("nao saiu · o disco ainda tem {sobra}"),
+        Depois::NaoSeSabe => "nao se sabe · a lista de discos nova nao mostra o disco".to_string(),
+    }
+}
+
+/// O que dizer depois de uma limpeza que o `wipefs` deu por concluida.
+///
+/// Saindo a sobra, o passo seguinte e o backup que ela impedia, e ele passa
+/// sem `arca sondar`: a lista que ele le e a que a receita acabou de gravar.
+fn conselho_da_limpeza(colheita: &Colheita) -> String {
+    match depois_da_limpeza(colheita.estado, colheita.desfecho, colheita.sondagem) {
+        Some(Depois::Saiu) => "\n  Proximo passo:  arca backup <nome>\n".to_string(),
+        Some(Depois::Ficou { .. }) => format!(
+            "\n  A sobra continua no disco. O que o wipefs disse esta em\n\
+             \x20 ARCA-LOGS\\{}\\{}\n",
+            crate::desfecho::pasta_do_job(colheita.estado),
+            crate::receita::REGISTRO_DO_WIPEFS
+        ),
+        Some(Depois::NaoSeSabe) | None => {
+            "\n  Para saber se a sobra saiu, rode:  arca sondar\n".to_string()
+        }
+    }
+}
+
 /// O que a sondagem entrega, dito onde alguem le depois de ela rodar: o
 /// proximo comando.
 ///
@@ -575,12 +654,19 @@ fn conselho_da_sondagem(colheita: &Colheita) -> String {
         })
         .collect();
     if !com_sobra.is_empty() {
+        // O conselho e o da primeira sobra: num disco so, que e o caso visto,
+        // e a unica. Desde a WPC-677 ele manda o `arca clean` quando a sobra e
+        // a que ele tira.
+        let primeira = colheita
+            .sondagem
+            .unwrap_or_default()
+            .iter()
+            .find_map(|disco| disco.sobra.as_deref())
+            .unwrap_or_default();
         return format!(
-            concat!(
-                "\n  Sobra de outro sistema no disco: {}.\n",
-                "  Com ela o backup sai reprovado. Remova a sobra e rode de novo:  arca sondar\n"
-            ),
-            com_sobra.join(", ")
+            "\n  Sobra de outro sistema no disco: {}.\n  Com ela o backup sai reprovado. {}\n",
+            com_sobra.join(", "),
+            limpeza::como_tirar(primeira)
         );
     }
 
@@ -634,6 +720,12 @@ fn conselho(colheita: &Colheita) -> String {
             if colheita.estado.comando == Operacao::Sondagem =>
         {
             conselho_da_sondagem(colheita)
+        }
+
+        Encontrado::Arquivo(Julgamento::Concluida)
+            if colheita.estado.comando == Operacao::Limpeza =>
+        {
+            conselho_da_limpeza(colheita)
         }
 
         // O ARCA nao apaga nada (B-10), e a pasta reprovada continua no
@@ -719,6 +811,17 @@ fn conselho(colheita: &Colheita) -> String {
                 "\n  A sondagem falhou. A mensagem do erro esta em\n\
                  \x20 ARCA-LOGS\\{}\\blkdev.list\n",
                 crate::desfecho::pasta_do_job(colheita.estado)
+            )
+        }
+
+        // Na limpeza o log e uma linha so, a do `wipefs`, e a tela o nomeia
+        // pela razao da sondagem acima (WPC-677).
+        Encontrado::Arquivo(Julgamento::Falhou) if colheita.estado.comando == Operacao::Limpeza => {
+            format!(
+                "\n  O wipefs falhou. A mensagem dele esta em\n\
+                 \x20 ARCA-LOGS\\{}\\{}\n",
+                crate::desfecho::pasta_do_job(colheita.estado),
+                crate::receita::REGISTRO_DO_WIPEFS
             )
         }
 
@@ -1613,6 +1716,143 @@ mod testes {
         assert!(!o_veredito_fala_desta_operacao(Operacao::Sondagem));
     }
 
+    // ────────── a limpeza (WPC-677) ──────────
+
+    /// A sondagem do `CARR`, com a sobra no disco inteiro, como a lista de
+    /// depois de um `wipefs` que nao a tirou.
+    const COM_SOBRA_NO_CARR: &str = include_str!(
+        "../../recursos/capturas/blkdev-list-da-sondagem-2026-12-07-disco-com-zfs-member.txt"
+    );
+
+    fn estado_da_limpeza() -> Estado {
+        Estado {
+            comando: Operacao::Limpeza,
+            nome: None,
+            disco: Some(crate::receita::Disco::novo("nvme0n1").unwrap()),
+            computador: placa_do_wpc(),
+            ..estado(Situacao::Armado)
+        }
+    }
+
+    /// A tela da colheita de uma limpeza, com o desfecho e a lista nova dados.
+    fn colher_a_limpeza(desfecho: Encontrado, lista: Option<&str>) -> String {
+        let discos = lista.map(crate::blkdev::ler);
+        let estado = estado_da_limpeza();
+        let desarme = desarme();
+        montar(&Colheita {
+            estado: &estado,
+            desfecho: &desfecho,
+            pasta: None,
+            sondagem: discos.as_deref(),
+            desarme: &desarme,
+            ordem: &OrdemDevolvida::JaEstavaNaFrente,
+            encerramento: &Encerramento::Encerrado,
+            pastas: &[],
+            livre_bytes: 176_000_000_000,
+        })
+    }
+
+    #[test]
+    fn a_limpeza_que_tirou_a_sobra_diz_que_saiu_e_manda_o_backup() {
+        // O criterio da WPC-677: o `arca resultado` julga pela sondagem que a
+        // propria receita gravou, e o passo seguinte e o backup que a sobra
+        // impedia, sem `arca sondar` no meio.
+        let limpa = COM_SOBRA_NO_CARR.replace("zfs_member", "          ");
+        let saida = colher_a_limpeza(Encontrado::Arquivo(Julgamento::Concluida), Some(&limpa));
+
+        assert!(saida.starts_with("Limpeza\n"), "{saida}");
+        assert!(saida.contains("  Sobra: saiu\n"), "{saida}");
+        assert!(
+            saida.contains("Proximo passo:  arca backup <nome>"),
+            "{saida}"
+        );
+        assert!(!saida.contains("arca sondar"), "{saida}");
+    }
+
+    #[test]
+    fn a_limpeza_que_nao_tirou_a_sobra_diz_que_nao_saiu() {
+        // O `wipefs` saiu com zero, e a lista nova ainda mostra a sobra: o
+        // desfecho e `concluida`, e a limpeza nao deu certo. Os dois sinais
+        // aparecem, como o desfecho e o veredito do backup (S-5).
+        let saida = colher_a_limpeza(
+            Encontrado::Arquivo(Julgamento::Concluida),
+            Some(COM_SOBRA_NO_CARR),
+        );
+
+        assert!(
+            saida.contains("  Sobra: nao saiu · o disco ainda tem zfs_member\n"),
+            "{saida}"
+        );
+        assert!(saida.contains("A sobra continua no disco"), "{saida}");
+        assert!(saida.contains("arca-wipefs.log"), "{saida}");
+        assert!(!saida.contains("Proximo passo"), "{saida}");
+    }
+
+    #[test]
+    fn sem_o_disco_na_lista_nova_a_limpeza_nao_diz_que_saiu() {
+        let saida = colher_a_limpeza(
+            Encontrado::Arquivo(Julgamento::Concluida),
+            Some("lsblk: unknown column: X\n"),
+        );
+
+        assert!(saida.contains("  Sobra: nao se sabe"), "{saida}");
+        assert!(saida.contains("arca sondar"), "{saida}");
+        assert!(!saida.contains("Proximo passo"), "{saida}");
+    }
+
+    #[test]
+    fn o_wipefs_que_falhou_aponta_o_log_dele() {
+        let saida = colher_a_limpeza(
+            Encontrado::Arquivo(Julgamento::Falhou),
+            Some(COM_SOBRA_NO_CARR),
+        );
+
+        assert!(saida.contains("O wipefs falhou"), "{saida}");
+        assert!(
+            saida.contains(&format!(
+                "ARCA-LOGS\\limpeza-{}\\arca-wipefs.log",
+                crate::duplos::PLACA_DO_WPC
+            )),
+            "{saida}"
+        );
+        assert!(saida.contains("  Sobra: nao saiu"), "{saida}");
+    }
+
+    #[test]
+    fn a_limpeza_que_nao_rodou_nao_julga_a_lista_velha() {
+        // Sem `arca-fim.txt`, a lista que esta la e a de antes, com a sobra.
+        // Dizer "nao saiu" seria julgar uma limpeza que nao aconteceu.
+        for desfecho in [
+            Encontrado::SemArquivo,
+            Encontrado::Arquivo(Julgamento::Truncado),
+            Encontrado::Arquivo(Julgamento::OutroComputador(Default::default())),
+        ] {
+            let saida = colher_a_limpeza(desfecho, Some(COM_SOBRA_NO_CARR));
+            assert!(!saida.contains("Sobra:"), "{saida}");
+        }
+    }
+
+    #[test]
+    fn o_codigo_de_saida_da_limpeza_segue_a_sobra_e_nao_so_o_desfecho() {
+        let concluida = Encontrado::Arquivo(Julgamento::Concluida);
+        let estado = estado_da_limpeza();
+        let limpa = crate::blkdev::ler(&COM_SOBRA_NO_CARR.replace("zfs_member", "          "));
+        let suja = crate::blkdev::ler(COM_SOBRA_NO_CARR);
+
+        assert_eq!(julgar_o_conjunto(&concluida, None, Operacao::Limpeza), None);
+        let julgar = |discos: Option<&[crate::blkdev::DiscoDaImagem]>| {
+            depois_da_limpeza(&estado, &concluida, discos)
+                .as_ref()
+                .and_then(julgar_a_limpeza)
+        };
+        assert_eq!(julgar(Some(&limpa)), None);
+        assert_eq!(
+            julgar(Some(&suja)).as_deref(),
+            Some("a sobra continua no disco")
+        );
+        assert!(julgar(None).is_some());
+    }
+
     #[test]
     fn a_colheita_de_uma_sondagem_com_sobra_no_disco_avisa_e_nao_manda_seguir() {
         // WPC-673: a sondagem do `CARR`, de 07/12/2026, trazia `zfs_member` na
@@ -1647,7 +1887,7 @@ mod testes {
             saida.contains("Sobra de outro sistema no disco: nvme0n1 (zfs_member)"),
             "{saida}"
         );
-        assert!(saida.contains("arca sondar"), "{saida}");
+        assert!(saida.contains("arca clean"), "{saida}");
         assert!(
             !saida.contains("Proximo passo"),
             "mandou fazer o backup que vai sair reprovado: {saida}"

@@ -17,7 +17,7 @@
 //! | campo | quem o julga | alfabeto |
 //! |---|---|---|
 //! | selo | [`Selo::novo`] | 16 digitos hexadecimais minusculos |
-//! | comando | [`Operacao`] | `backup` ou `restauracao` |
+//! | comando | [`Operacao`] | [`Operacao::nome`] de uma das cinco |
 //! | nome | [`Nome::novo`] (B-2) | `A-Z a-z 0-9 . _ -` |
 //! | disco | [`Disco::novo`] | `[a-z][a-z0-9]*` |
 //! | momento | [`MomentoDoArmar`] | digitos, `-`, `:`, `T`, `+` |
@@ -657,12 +657,7 @@ fn ler_objeto(texto: &str) -> Result<Vec<(String, String)>, RecusaDoEstado> {
 }
 
 fn operacao_de_texto(bruto: &str) -> Result<Operacao, RecusaDoEstado> {
-    for operacao in [
-        Operacao::Backup,
-        Operacao::Restauracao,
-        Operacao::Verificacao,
-        Operacao::Sondagem,
-    ] {
+    for operacao in Operacao::TODAS {
         if operacao.nome() == bruto {
             return Ok(operacao);
         }
@@ -808,7 +803,12 @@ impl fmt::Display for RecusaDoEstado {
             ),
             RecusaDoEstado::ComandoDesconhecido { tem } => write!(
                 f,
-                "`{tem}` nao e um comando do ARCA: valem `backup`, `restauracao`, `verificacao` e `sondagem`"
+                "`{tem}` nao e um comando do ARCA: valem {}",
+                Operacao::TODAS
+                    .iter()
+                    .map(|operacao| format!("`{}`", operacao.nome()))
+                    .collect::<Vec<_>>()
+                    .join(", ")
             ),
             RecusaDoEstado::DiscoIncoerente {
                 comando,
@@ -972,16 +972,12 @@ mod testes {
     }
 
     #[test]
-    fn as_quatro_operacoes_dao_a_volta_pelo_nome() {
-        // O leitor conhece as quatro, e nao duas. Um `estado.json` escrito por
+    fn todas_as_operacoes_dao_a_volta_pelo_nome() {
+        // O leitor conhece todas, e nao duas. Um `estado.json` escrito por
         // esta versao e lido por ela tem de voltar igual — inclusive o
-        // `verificacao`, que a E11 acrescentou, e o `sondagem`, da E12.
-        for operacao in [
-            Operacao::Backup,
-            Operacao::Restauracao,
-            Operacao::Verificacao,
-            Operacao::Sondagem,
-        ] {
+        // `verificacao`, que a E11 acrescentou, o `sondagem`, da E12, e o
+        // `limpeza`, da WPC-677.
+        for operacao in Operacao::TODAS {
             let original = Estado {
                 comando: operacao,
                 nome: operacao
@@ -1000,7 +996,7 @@ mod testes {
     }
 
     #[test]
-    fn a_recusa_de_comando_desconhecido_lista_as_quatro() {
+    fn a_recusa_de_comando_desconhecido_lista_todas() {
         // A mensagem tem de acompanhar o enum: um usuario que abra o arquivo e
         // veja `valem backup e restauracao` concluiria que `verificacao` e
         // corrupcao.
@@ -1009,7 +1005,13 @@ mod testes {
         }
         .to_string();
 
-        for nome in ["backup", "restauracao", "verificacao", "sondagem"] {
+        for nome in [
+            "backup",
+            "restauracao",
+            "verificacao",
+            "sondagem",
+            "limpeza",
+        ] {
             assert!(
                 recusa.contains(nome),
                 "a mensagem nao cita `{nome}`: {recusa}"
@@ -1126,6 +1128,36 @@ mod testes {
     }
 
     #[test]
+    fn a_limpeza_procura_o_desfecho_na_pasta_dela_e_nomeia_o_disco() {
+        // WPC-677: sem imagem, o sujeito da limpeza e o computador, como na
+        // sondagem; e com disco, como no backup, porque o `wipefs` grava num.
+        let limpeza = Estado {
+            comando: Operacao::Limpeza,
+            nome: None,
+            disco: Some(Disco::novo("nvme0n1").unwrap()),
+            ..estado()
+        };
+
+        assert_eq!(
+            caminho_do_desfecho(Path::new(r"E:\"), &limpeza.pasta_do_log().unwrap()),
+            PathBuf::from(format!(
+                r"E:\ARCA-LOGS\limpeza-{}\arca-fim.txt",
+                crate::duplos::PLACA_DO_WPC
+            ))
+        );
+        assert_eq!(limpeza.descricao(), "limpeza");
+
+        let sem_disco = Estado {
+            disco: None,
+            ..limpeza.clone()
+        };
+        assert!(matches!(
+            Estado::de_json(&sem_disco.como_json().unwrap()),
+            Err(RecusaDoEstado::DiscoIncoerente { .. })
+        ));
+    }
+
+    #[test]
     fn o_numero_da_placa_da_sondagem_da_a_volta_pelo_arquivo() {
         let original = estado_de_sondagem();
         let json = original.como_json().unwrap();
@@ -1146,12 +1178,7 @@ mod testes {
         // ali todo job diz quem o armou: sem isso, um job de outro computador
         // seria colhido aqui como se fosse deste, e ninguem devolveria a ordem
         // de boot de quem armou.
-        for operacao in [
-            Operacao::Backup,
-            Operacao::Restauracao,
-            Operacao::Verificacao,
-            Operacao::Sondagem,
-        ] {
+        for operacao in Operacao::TODAS {
             let json = Estado {
                 comando: operacao,
                 nome: operacao

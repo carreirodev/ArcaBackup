@@ -774,12 +774,8 @@ mod testes {
         // modulo lê os dois pelo **sufixo** — `=OK` ou `=FALHOU` — e nao pelo
         // marcador inteiro. O comentario de [`ler`] ja dizia que "um terceiro
         // amanha continuaria a ser lido"; este laco e o que cobra a promessa.
-        for operacao in [
-            Operacao::Backup,
-            Operacao::Restauracao,
-            Operacao::Verificacao,
-            Operacao::Sondagem,
-        ] {
+        // Desde a WPC-677 tambem a `Limpeza`, que escreve `ARCA_CLEAN=`.
+        for operacao in Operacao::TODAS {
             let esperado = selo(DO_JOB);
 
             let receita = Receita::montar(&Pedido {

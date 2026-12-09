@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Automatizador de Clonezilla para backup, restauração e verificação de imagem de disco, em Rust, só útil no Windows. **O ARCA nunca lê nem escreve disco**: ele prepara o dispositivo, monta a receita, arma o boot único no firmware e colhe o que o Clonezilla deixou escrito do outro lado do reinício.
 
-O `README.md` documenta os nove comandos, as quatro receitas byte a byte, o diagnóstico de cada erro e o mapa arquivo a arquivo de `src/`. Este arquivo não o repete — ele diz o que fazer antes de tocar em código.
+O `README.md` documenta os comandos, as receitas byte a byte, o diagnóstico de cada erro e o mapa arquivo a arquivo de `src/`. Este arquivo não o repete — ele diz o que fazer antes de tocar em código.
 
 ## Comandos
 

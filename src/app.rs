@@ -101,6 +101,12 @@ pub fn executar(cli: &Cli, contexto: &Contexto) -> Resultado<()> {
         // dispositivo que nunca teve imagem (E12, P-26).
         Comando::Sondar => comandos::sondar::executar(contexto),
 
+        // A quinta operacao, e a segunda que grava no disco do computador:
+        // arma um boot unico em que o `wipefs` tira a sobra de outro sistema
+        // que a sondagem viu no disco inteiro, e o `lsblk` sonda de novo
+        // (WPC-677, LP-1).
+        Comando::Clean => comandos::clean::executar(contexto),
+
         // O comando que transforma um disco qualquer num dispositivo ARCA, e
         // o unico que roda antes de existirem os rotulos de que todos os
         // outros dependem (B-1, S-3, C-10). Ele julga o disco pelas sete
