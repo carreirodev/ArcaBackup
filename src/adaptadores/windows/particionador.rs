@@ -26,7 +26,10 @@
 //!    tipo é efeito colateral de outra operação, e é por isso que a releitura
 //!    de [`crate::preparacao::conferir_o_que_saiu`] importa.
 //! 2. **`Clear-Disk` deixa o disco `RAW`**, com `LargestFreeExtent` em zero.
-//!    Sem o `Initialize-Disk` depois, não há onde criar partição.
+//!    Sem o `Initialize-Disk` depois, não há onde criar partição. **Num disco
+//!    `Removable Media`, não**: medido em 09/12/2026 (WPC-690), ele tira as
+//!    partições e deixa a tabela em pé, e o `Initialize-Disk` recusa. Ver o
+//!    script do particionamento, mais abaixo.
 //! 3. **As duas nascem sem letra**, e o ARCA exige letra
 //!    (`Erro::VolumeSemLetra`). Quem atribui é o
 //!    `Add-PartitionAccessPath -AssignDriveLetter`.
@@ -133,7 +136,7 @@ impl Particionador for ParticionadorDoWindows {
 /// | Passo | Se parar aqui, o disco fica |
 /// |---|---|
 /// | `Clear-Disk` | `RAW`, sem partição nenhuma. **O conteúdo já se foi.** |
-/// | `Initialize-Disk` | GPT com uma MSR que o Windows criou sozinho |
+/// | `Initialize-Disk` ou `Set-Disk` | GPT, com uma MSR se quem o fez foi o `Initialize-Disk` |
 /// | `Remove-Partition` | GPT vazio, pronto para receber partições |
 /// | `New-Partition` ×2 | duas partições cruas, sem sistema de arquivos e sem letra |
 /// | `Format-Volume` ×2 | as duas formatadas e rotuladas, ainda sem letra |
@@ -144,6 +147,22 @@ impl Particionador for ParticionadorDoWindows {
 /// `arca prepare`, e tudo o que vem depois é construção. Um `prepare`
 /// interrompido no meio deixa um disco vazio ou meio pronto, e rodá-lo de novo
 /// resolve — ele começa apagando.
+///
+/// # O `Clear-Disk` de um pendrive deixa a tabela em pé
+///
+/// Até 09/12/2026 o script mandava `Initialize-Disk` logo depois do
+/// `Clear-Disk`, porque nos SSDs medidos ele deixava o disco `RAW`. No primeiro
+/// pendrive que o Windows chama de `Removable Media`, um Kingston DataTraveler
+/// 70 de 124 GB, o `arca prepare` parou ali: o `Clear-Disk` tirou a partição e
+/// deixou o MBR de fábrica, e o `Initialize-Disk` respondeu *"The disk has
+/// already been initialized"* com o disco já apagado (WPC-690).
+///
+/// A medição à mão no mesmo pendrive, no mesmo dia, está em
+/// `recursos/capturas/medicao-gpt-removivel-2026-12-09.txt`. O
+/// `Set-Disk -PartitionStyle GPT` converteu o MBR vazio, **sem criar MSR**. O
+/// `Clear-Disk` de um GPT removível o deixou GPT. Daí o `switch`: cada estilo que
+/// o `Clear-Disk` pode deixar tem o passo que já se viu funcionar nele, e o
+/// estilo que ninguém mediu para o script antes de o `New-Partition` tropeçar.
 ///
 /// # A linha do `Remove-Partition`, que em MBR não existia
 ///
@@ -174,7 +193,13 @@ fn script_do_particionamento(plano: &PlanoDeParticoes) -> String {
 $ErrorActionPreference='Stop'
 $n = {indice}
 Clear-Disk -Number $n -RemoveData -RemoveOEM -Confirm:$false
-Initialize-Disk -Number $n -PartitionStyle GPT
+$estilo = [string](Get-Disk -Number $n).PartitionStyle
+switch ($estilo) {{
+  'RAW' {{ Initialize-Disk -Number $n -PartitionStyle GPT }}
+  'MBR' {{ Set-Disk -Number $n -PartitionStyle GPT }}
+  'GPT' {{ }}
+  default {{ throw "depois do Clear-Disk o disco ficou com a tabela '$estilo', que o ARCA nao conhece" }}
+}}
 Get-Partition -DiskNumber $n -ErrorAction SilentlyContinue | Remove-Partition -Confirm:$false
 $p1 = New-Partition -DiskNumber $n -Size {vault}
 $p2 = New-Partition -DiskNumber $n -UseMaximumSize
@@ -718,8 +743,9 @@ mod testes {
         });
 
         // A ordem dos seis passos, e ela nao e negociavel: `Clear-Disk` deixa
-        // o disco RAW e sem espaco livre, entao o `Initialize-Disk` **tem** de
-        // vir depois — e o `Remove-Partition` que tira a MSR tem de vir entre
+        // o disco RAW e sem espaco livre (num SSD; num pendrive removivel, com a
+        // tabela vazia), entao o `Initialize-Disk` **tem** de vir depois — e o
+        // `Remove-Partition` que tira a MSR tem de vir entre
         // o `Initialize-Disk`, que a cria, e o `New-Partition`, que numeraria
         // as duas a partir dela.
         let posicoes: Vec<usize> = [
@@ -778,6 +804,35 @@ mod testes {
         assert!(script.contains("-PartitionStyle GPT"), "{script}");
         assert!(!script.contains("-PartitionStyle MBR"), "{script}");
         assert!(script.contains("Remove-Partition"), "{script}");
+    }
+
+    #[test]
+    fn o_script_converte_a_tabela_que_o_clear_disk_deixa_num_disco_removivel() {
+        // Medido em 09/12/2026 (WPC-690) num Kingston DataTraveler 70, que o
+        // Windows chama de `Removable Media`: o `Clear-Disk` tira as particoes
+        // e deixa a tabela em pe, MBR ou GPT. O `Initialize-Disk` recusou
+        // ("The disk has already been initialized") com o disco ja apagado.
+        // O que converteu o MBR vazio foi o `Set-Disk -PartitionStyle GPT`, e o
+        // GPT que o `Clear-Disk` deixou nao pediu nada. O `RAW` e o caso dos
+        // SSDs medidos em 25/08/2026.
+        let script = script_do_particionamento(&PlanoDeParticoes {
+            indice_do_disco: 1,
+            vault_bytes: 100,
+            boot_bytes: 200,
+        });
+
+        assert!(
+            script.contains("'RAW' { Initialize-Disk -Number $n -PartitionStyle GPT }"),
+            "{script}"
+        );
+        assert!(
+            script.contains("'MBR' { Set-Disk -Number $n -PartitionStyle GPT }"),
+            "{script}"
+        );
+        assert!(script.contains("'GPT' { }"), "{script}");
+        // Um estilo que ninguem mediu para o script, em vez de deixar o
+        // `New-Partition` descobrir sozinho.
+        assert!(script.contains("default { throw"), "{script}");
     }
 
     #[test]

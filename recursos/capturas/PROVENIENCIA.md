@@ -1741,3 +1741,72 @@ um caso só do lado da perda, e não uma causa medida.
   `arca.log` não tem linha nesses dias que diga da entrada.
 - **A NVRAM.** Nenhuma linha daqui é leitura do firmware: a presença da entrada
   é o que o `arca` disse dela ao rodar.
+
+## O pendrive que o Windows chama de removível (WPC-690, 09/12/2026)
+
+O marco do ciclo inteiro num pendrive começou no `WPC`, pelo `arca prepare`, e
+parou no primeiro passo que grava. O pendrive é um Kingston DataTraveler 70 de
+123 983 626 240 bytes, novo, que o Windows chama de `Removable Media` no disco e
+`Removable` no volume. É o primeiro disco assim a passar pelo ARCA: até a
+WPC-693, ele seria recusado antes da confirmação.
+
+O `arca.log` das 19:14:25 registra a recusa: *"o particionamento do disco 1
+falhou"*, com o `Initialize-Disk` respondendo *"The disk has already been
+initialized"*. O `Clear-Disk` já tinha rodado. Lido logo depois, o disco estava
+em MBR e sem partição nenhuma: o `Clear-Disk` tirou a partição de fábrica e
+deixou a tabela. Nos SSDs de 25/08 ele deixava o disco `RAW`, e o script
+contava com isso.
+
+### A medição à mão, antes do conserto
+
+**Não é saída de ferramenta nenhuma, byte a byte.** Quem escreveu o arquivo foi
+um roteiro descartável de PowerShell, rodado pelo usuário num terminal de
+administrador, sob o `powershell.exe` 5.1, que é o que o ARCA chama. Antes de
+cada passo que grava, ele conferia o modelo e o tamanho do disco 1. Depois de
+cada passo, escrevia o estilo da tabela, as partições e o `MediaType`. O roteiro
+fica em `.tasks/wpc-690/`, que o git ignora. Entre a recusa e a medição, o
+pendrive foi trocado de porta, e o Windows continuou a chamá-lo de
+`Removable Media`.
+
+As quebras são CRLF porque o PowerShell as escreve assim. **O original começava
+com um BOM**, os três bytes que o `Out-File -Encoding utf8` do 5.1 põe no
+começo. Eles saíram, e o resto é o arquivo byte a byte. Não há identificador:
+nenhum número de série, e o único GUID é o tipo de partição de dados básicos,
+que é o mesmo em qualquer disco.
+
+| Arquivo | O que é | Bytes | SHA256 | SHA256 do original |
+|---|---|---|---|---|
+| `medicao-gpt-removivel-2026-12-09.txt` | 19:21. Converter para GPT, apagar de novo, e o resto do script do `arca prepare` à mão | 2342 | `64390ad3…d5a18250` | `d7b3abb8…44e48ae8` |
+
+**As partições sem letra aparecem com um byte zero** depois de `letra=`. É o
+`DriveLetter` que o `Get-Partition` devolve para uma partição sem letra, escrito
+como veio. O leitor do ARCA só aceita letra de A a Z, e não o confunde com uma.
+
+### O que ela mostra
+
+**O `Set-Disk -PartitionStyle GPT` converte o MBR vazio, e não cria MSR.**
+Depois dele, o disco é GPT com zero partições. Nos SSDs de 25/08, quem fazia o
+GPT era o `Initialize-Disk`, e ele criava uma MSR sozinho. O `diskpart`, que o
+roteiro tentaria em seguida, não foi preciso.
+
+**O `Clear-Disk` de um GPT removível o deixa GPT**, e não `RAW`. Somado à recusa
+das 19:14, isso diz que, num disco `Removable Media`, o `Clear-Disk` tira as
+partições e nunca a tabela.
+
+**O resto do script funciona nele.** As duas partições, o NTFS e o FAT32 com os
+rótulos, e as letras, `D:` e `E:`. Os dois volumes saem `Removable`.
+
+**A GPT deste pendrive cobrou 2 MiB, e não 1,4 MB.** O `LargestFreeExtent` ficou
+2 097 152 bytes abaixo do tamanho do disco, contra os 1 400 832 que os discos de
+256 GB mediram em 25/08. O `New-Partition` arredondou para cima, até o MiB, a
+`ARCAVAULT` que o plano pediu. A `ARCABOOT` ficou com o resto:
+1 676 673 024 bytes, 1599 MiB, um a menos que os 1600 do plano. A releitura não
+confere tamanho, e o Clonezilla cabe com folga.
+
+### O conserto
+
+O script do `arca prepare` olha o estilo que o `Clear-Disk` deixou. No `RAW`,
+roda o `Initialize-Disk`. No MBR, o `Set-Disk`. No GPT, nada. Num estilo que
+ninguém mediu, recusa. Os testes de `src/adaptadores/windows/particionador.rs`
+cobram os quatro casos, e o
+[ADR-0025](../../docs/adr/0025-o-arca-particiona-em-gpt.md) ganhou a nota.
