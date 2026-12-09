@@ -2975,7 +2975,7 @@ O primeiro existe porque os testes provam o que a **string** contém, e não o q
 
 | Termo | O que é | Evitar dizer |
 |---|---|---|
-| **Dispositivo** | O SSD externo que carrega o Clonezilla e as imagens juntos, com as partições `ARCABOOT` e `ARCAVAULT`. O que separa um disco de um dispositivo é o `arca prepare` — e não haver sido comprado como tal | pendrive, mídia, unidade, drive |
+| **Dispositivo** | O disco externo (SSD, HD ou pendrive) que carrega o Clonezilla e as imagens juntos, com as partições `ARCABOOT` e `ARCAVAULT`. O que separa um disco de um dispositivo é o `arca prepare` — e não haver sido comprado como tal, nem o tipo do aparelho | pendrive, mídia, unidade, drive |
 | **Preparar** | Transformar um disco num dispositivo. É a **única** operação que destrói dados sem reiniciar | formatar, instalar, inicializar |
 | **Pacote guardado** | A cópia conferida do zip do Clonezilla neste PC, em `%LOCALAPPDATA%\ARCA\`, de onde o `arca prepare` sem `--iso` tira o Clonezilla. Vem de um download ou de um `--iso` que passou no SHA256. É conferida pelo SHA256 a cada uso. **Não é a cópia de PR-3**, que mora no `ARCAVAULT` do dispositivo e que o passo 5 do próximo preparo apaga | cache, cópia local, pacote baixado, ISO |
 | **`ARCABOOT`** | A partição FAT32 de onde a máquina boota. Guarda o Clonezilla, o `grub.cfg` e o estado do job. **Sempre fora da imagem**. O rótulo é `ARCABOOT`, ou `ARCA-<texto>` quando o dispositivo tem nome (C-16) | partição de boot, EFI |
