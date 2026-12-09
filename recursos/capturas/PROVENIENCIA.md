@@ -1565,8 +1565,9 @@ bancada deixou.
 
 O computador é o `WPC` (placa ASUS TUF GAMING X870-PLUS WIFI, firmware AMI
 1805, datado de 17/09/2026) e o pendrive é um Kingston DataTraveler Max de
-256 060 514 304 bytes, o mesmo modelo e o mesmo tamanho do de 25/08. Se é a
-mesma unidade não foi conferido: número de série não entra em captura.
+256 060 514 304 bytes, o mesmo modelo e o mesmo tamanho do de 25/08. É a mesma
+unidade, e quem diz é o usuário, no mesmo dia: número de série não entra em
+captura, e nenhum arquivo daqui o confere.
 
 **Não são a saída do `bcdedit` byte a byte.** Quem escreveu os arquivos foram
 três roteiros de PowerShell 7 rodados pelo usuário numa sessão elevada: eles
@@ -1600,9 +1601,11 @@ tinha feito o mesmo minutos antes, pelo código: o `arca.log` das 14:11 diz
 "entrada criada", e a captura das 14:15 mostra a `ARCA` com `partition=E:`. É o
 contrário de 25/08, com o mesmo comando e o mesmo modelo de pendrive.
 
-**Por que mudou não está determinado.** O firmware da placa é de 17/09/2026,
-posterior à medição de 25/08; o Windows de então e o de agora não foram
-comparados. Nenhum dos dois foi isolado. A hipótese que o mapa tinha para a
+**Por que mudou não está determinado.** O pendrive é o mesmo, então a diferença
+não é dele: a pergunta que 25/08 deixou, se o bloqueio era do modelo ou daquela
+unidade, perdeu o objeto. O firmware da placa é de 17/09/2026, posterior à
+medição de 25/08; o Windows de então e o de agora não foram comparados. Nenhum
+dos dois foi isolado. A hipótese que o mapa tinha para a
 recusa, o protocolo USB, sai enfraquecida: o serviço do controlador hoje é o
 `UASPStor`, e gravou. O protocolo de 25/08 não foi medido.
 
