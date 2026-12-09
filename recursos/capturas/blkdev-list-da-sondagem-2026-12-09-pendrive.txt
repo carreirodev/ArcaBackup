@@ -1,0 +1,10 @@
+KNAME     NAME          SIZE TYPE FSTYPE   MOUNTPOINT                           MODEL
+loop0     loop0       418.3M loop squashfs /run/live/rootfs/filesystem.squashfs 
+sda       sda         115.5G disk                                               DataTraveler 70
+sda1      |-sda1      113.9G part ntfs     /home/partimag                       
+sda2      `-sda2        1.6G part vfat                                          
+nvme0n1   nvme0n1     238.5G disk                                               SAMSUNG MZVLW256HEHP-000L2
+nvme0n1p1 |-nvme0n1p1   300M part vfat                                          
+nvme0n1p2 |-nvme0n1p2    16M part                                               
+nvme0n1p3 |-nvme0n1p3 237.2G part ntfs                                          
+nvme0n1p4 `-nvme0n1p4     1G part ntfs                                          

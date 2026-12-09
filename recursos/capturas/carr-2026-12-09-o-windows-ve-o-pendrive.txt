@@ -1,0 +1,42 @@
+
+Model         : SAMSUNG MZVLW256HEHP-000L2
+MediaType     : Fixed hard disk media
+InterfaceType : SCSI
+Size          : 256052966400
+
+Model         : Kingston DataTraveler 70 USB Device
+MediaType     : Removable Media
+InterfaceType : USB
+Size          : 123979645440
+
+
+DriveLetter     : 
+FileSystemLabel : SYSTEM
+FileSystem      : FAT32
+DriveType       : Fixed
+Size            : 310378496
+
+DriveLetter     : 
+FileSystemLabel : Recovery
+FileSystem      : NTFS
+DriveType       : Fixed
+Size            : 1073737728
+
+DriveLetter     : C
+FileSystemLabel : Windows
+FileSystem      : NTFS
+DriveType       : Fixed
+Size            : 254654017536
+
+DriveLetter     : D
+FileSystemLabel : ARCAVAULT
+FileSystem      : NTFS
+DriveType       : Removable
+Size            : 122304851968
+
+DriveLetter     : E
+FileSystemLabel : ARCABOOT
+FileSystem      : FAT32
+DriveType       : Removable
+Size            : 1672478720
+

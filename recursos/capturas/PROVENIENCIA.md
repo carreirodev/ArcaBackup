@@ -1821,3 +1821,79 @@ ARCAVAULT em D: · ARCABOOT em E: · Clonezilla 3.3.5-3 · entrada {…} reusada
 o `Clear-Disk` de um GPT **com** partições, que deixou o GPT, e o ramo do GPT do
 `switch`. O ramo do MBR, o de todo pendrive que sai da fábrica, rodou só pela
 medição à mão: dentro do ARCA, não.
+
+### O ciclo no `CARR`, e as seis capturas que ele deixou
+
+Com o pendrive preparado, o resto do marco rodou no `CARR`, o notebook do marco
+de 07/12. O Windows dele foi reinstalado na manhã de 09/12 (WPC-680) e agora é
+em português: a saída do `bcdedit` traz os acentos na página de código do
+console, como as desta mesa. O usuário rodou cada comando num terminal de
+administrador e gravou as leituras numa pasta do próprio pendrive,
+`ARCAVAULT\ARCA-LOGS\marco-wpc-690\`. Os originais ficam lá e em
+`.tasks/wpc-690/originais/`, que o git ignora.
+
+O ciclo inteiro passou. A sondagem, o backup `PENDRIVE_CARR`, de 15,2 GB, a
+verificação completa e a restauração terminaram com desfecho concluída. O backup
+e a verificação deram veredito aprovado. As telas do `arca resultado` estão
+transcritas nos comentários do WPC-690.
+
+| Arquivo | O que é | Bytes | Trocados | SHA256 | SHA256 do original |
+|---|---|---|---|---|---|
+| `carr-2026-12-09-o-windows-ve-o-pendrive.txt` | 19:47. O `Win32_DiskDrive` e o `Get-Volume` do `CARR` com o pendrive conectado | 939 | 0 | `1dee8eba…029e2545` | o mesmo |
+| `bcdedit-enum-firmware-2026-12-09-carr-pendrive-antes-do-sondar.txt` | 19:48. Antes do `arca sondar` | 2298 | 132 | `436ff325…1e9615a4` | `4e37b760…64156749` |
+| `bcdedit-enum-firmware-2026-12-09-carr-pendrive-depois-do-sondar.txt` | 19:52. Depois da sondagem e do `arca resultado` | 2308 | 132 | `05e16b83…a75d7212` | `09ecbc1c…fe81d010` |
+| `bcdedit-enum-firmware-2026-12-09-carr-pendrive-depois-do-boot-sem-ele.txt` | 20:27. O backup desligou o `CARR`, que foi religado sem o pendrive. O pendrive voltou com o Windows de pé, e a leitura veio antes de qualquer comando do ARCA | 2308 | 132 | `05e16b83…a75d7212` | `09ecbc1c…fe81d010` |
+| `arca-log-carr-2026-12-09-marco-pendrive-anonimizado.txt` | 20:36. O `%LOCALAPPDATA%\ARCA\arca.log` do `CARR`, copiado pelo Explorer antes da restauração, que o troca pelo de dentro da imagem | 4545 | 108 | `985625e7…c294827f` | `9078b54d…1fd9dcb3` |
+| `blkdev-list-da-sondagem-2026-12-09-pendrive.txt` | O `blkdev.list` que a sondagem gravou na pasta do `CARR`, com o carimbo das 16:50 do relógio do Clonezilla (P-7) | 856 | 0 | `a37a12fa…84f1f272` | o mesmo |
+
+**Como cada uma foi escrita.** A primeira saiu do PowerShell 7.7.1, com
+`Format-List` e `Out-File -Encoding ascii`, e as quebras são CRLF por causa dele.
+As do `bcdedit` saíram pelo `cmd /c "bcdedit /enum firmware > …"`, que grava os
+bytes como o `bcdedit` os escreve. O `arca.log` e o `blkdev.list` são cópias byte
+a byte, com LF.
+
+**O que foi trocado**, pela decisão de 07/12/2026 (WPC-667):
+
+- **Nos identificadores do BCD**, os doze dígitos finais, que são os mesmos em
+  todas as entradas deste Windows, viraram `0123456789ab`, como nas capturas do
+  `CARR` de 07/12. Neste `CARR` reinstalado, até as entradas que o firmware
+  criou terminam nesses doze dígitos, e nenhuma em `806e6f6e6963`.
+- **No `arca.log`**, o mesmo nos três identificadores da entrada `ARCA`. O número
+  da placa-mãe, que dá nome à pasta da sondagem, virou
+  `C4A7E1D2-9B30-4F68-A215-7E0B3D9C6F81`, inventado, do mesmo tamanho e em
+  maiúsculas, como o Windows o escreve.
+
+O tamanho de nenhum arquivo muda. Os `arca-fim.txt` das quatro pastas, os
+`arca-placa.txt`, o `arca-restore.log` e o `arca-check.log` da imagem ficaram no
+pendrive. Têm a forma dos que já estão aqui, e os desfechos deles são os que o
+`arca.log` registra.
+
+#### O que elas mostram
+
+**O Windows do `CARR` também chama o pendrive de removível**: `Removable Media`
+e `USB` no disco, e `Removable` nos dois volumes. O `Win32_DiskDrive` dá
+123 979 645 440 bytes, menos que os 123 983 626 240 do `Get-Disk`, que é a régua
+do ADR-0010.
+
+**A entrada `ARCA` já existia, e a sondagem a reapontou.** Às 19:48 ela estava
+com `device unknown`. O `arca.log` diz que o `arca sondar` das 08:32 a criou,
+apontando para o `ARCABOOT` do HD da conferência da manhã, e esse HD estava
+desconectado. Às 19:52 ela tinha `partition=E:`, o `ARCABOOT` do pendrive, e
+continuava fora da ordem permanente (C-4). A linha do `arca.log` que arma a
+sondagem não diz o que fez com a entrada, e só a do backup diz.
+
+**A entrada atravessou um boot sem o pendrive.** A leitura das 20:27 é byte a
+byte igual à das 19:52: as duas têm o mesmo SHA256 antes e depois da troca. É o
+caso que a WPC-691 não tinha medido, porque os seis boots dela eram de SSD.
+Depois dessa leitura, o `arca verify --completo` armou sem a recusa "perdeu a
+entrada de boot do ARCA".
+
+**O firmware apontou para o pendrive a entrada que ele mesmo criou.** A
+`Linpus lite`, segunda na ordem permanente, estava com `device unknown` às 19:48
+e com `partition=E:` às 19:52, para o `\EFI\Boot\grubx64.efi` do pendrive. É o
+mesmo comportamento que o marco de 07/12 registrou no `CARR`, agora com um
+pendrive.
+
+**Para o Linux, o pendrive é o `sda`**, com a `ARCAVAULT` montada em
+`/home/partimag` e a `ARCABOOT` em `vfat`. O `arca backup` nomeou o `nvme0n1`
+pelo modelo, como em qualquer dispositivo.

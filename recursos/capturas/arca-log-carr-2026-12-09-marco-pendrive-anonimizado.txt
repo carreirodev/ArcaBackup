@@ -1,0 +1,38 @@
+2026-12-09 08:31:45.207 INFO  [10536] arca 2.2.0 · elevado=sim · linha=["sondar"]
+2026-12-09 08:31:45.228 INFO  [10536] comando `sondar`
+2026-12-09 08:32:18.991 INFO  [10536] entrada de firmware criada · {940c7f73-f3be-11f1-ae4e-0123456789ab} · partition=E:
+2026-12-09 08:32:19.671 INFO  [10536] armada sondagem de `CARR` · selo 839c1d223b9d1fcf · desfecho em sondagem-C4A7E1D2-9B30-4F68-A215-7E0B3D9C6F81
+2026-12-09 08:34:25.578 INFO  [7880] arca 2.2.0 · elevado=sim · linha=["resultado"]
+2026-12-09 08:34:25.581 INFO  [7880] comando `resultado`
+2026-12-09 08:34:30.580 INFO  [7880] colhido sondagem · selo 839c1d223b9d1fcf · desfecho: Arquivo(Concluida) · veredito: imagem nao encontrada · job Encerrado
+2026-12-09 08:36:23.404 INFO  [11836] arca 2.2.0 · elevado=sim · linha=["CLEAN"]
+2026-12-09 08:36:23.421 AVISO [11836] linha de comando recusada: InvalidSubcommand
+2026-12-09 08:36:31.331 INFO  [12052] arca 2.2.0 · elevado=sim · linha=["clean"]
+2026-12-09 08:36:31.333 INFO  [12052] comando `clean`
+2026-12-09 08:36:40.433 ERRO  [12052] o disco nvme0n1 nao tem sobra de outro sistema: nao ha o que tirar. Nada foi armado · NadaATirar(SemSobra { disco: "nvme0n1" })
+2026-12-09 08:38:03.472 INFO  [11216] arca 2.2.0 · elevado=sim · linha=["backup", "CARR_1"]
+2026-12-09 08:38:03.475 INFO  [11216] comando `backup`
+2026-12-09 08:38:23.369 INFO  [11216] pre-voo de `CARR_1` · origem SAMSUNG MZVLW256HEHP-000L2 · disco nvme0n1 · lido da sondagem de 09/12 05:33 (carimbo do Clonezilla, P-7), casando o modelo `SAMSUNG MZVLW256HEHP-000L2` · espaco Estimativa { pela_maior_imagem: 0, pelo_em_uso: 15975573350, minimo: 15975573350, livre: 253712723968, veredito: Suficiente } · inicializacao rapida Desativada · chkdsk limpo
+2026-12-09 08:39:14.448 INFO  [11216] armado `CARR_1` · selo 4e38589c6bfa57f5 · disco nvme0n1 · entrada {940c7f73-f3be-11f1-ae4e-0123456789ab} (ja era do ARCA) · desfecho em backup-CARR_1
+2026-12-09 09:05:14.463 INFO  [10608] arca 2.2.0 · elevado=sim · linha=["resultado"]
+2026-12-09 09:05:14.466 INFO  [10608] comando `resultado`
+2026-12-09 09:05:19.453 INFO  [10608] colhido restauracao `CARR_1` · selo 367cbdee74c88782 · desfecho: Arquivo(Concluida) · veredito: APROVADA · job Encerrado
+2026-12-09 19:48:38.570 INFO  [11128] arca 2.2.0 · elevado=sim · linha=["sondar"]
+2026-12-09 19:48:38.574 INFO  [11128] comando `sondar`
+2026-12-09 19:49:06.333 INFO  [11128] armada sondagem de `CARR` · selo 7e865280b5173825 · desfecho em sondagem-C4A7E1D2-9B30-4F68-A215-7E0B3D9C6F81
+2026-12-09 19:51:59.215 INFO  [9944] arca 2.2.0 · elevado=sim · linha=["resultado"]
+2026-12-09 19:51:59.218 INFO  [9944] comando `resultado`
+2026-12-09 19:52:07.211 INFO  [9944] colhido sondagem · selo 7e865280b5173825 · desfecho: Arquivo(Concluida) · veredito: imagem nao encontrada · job Encerrado
+2026-12-09 19:52:55.608 INFO  [8912] arca 2.2.0 · elevado=sim · linha=["backup", "PENDRIVE_CARR"]
+2026-12-09 19:52:55.611 INFO  [8912] comando `backup`
+2026-12-09 19:53:16.553 INFO  [8912] pre-voo de `PENDRIVE_CARR` · origem SAMSUNG MZVLW256HEHP-000L2 · disco nvme0n1 · lido da sondagem de 09/12 16:50 (carimbo do Clonezilla, P-7), casando o modelo `SAMSUNG MZVLW256HEHP-000L2` · espaco Estimativa { pela_maior_imagem: 0, pelo_em_uso: 18604264089, minimo: 18604264089, livre: 121644077056, veredito: Suficiente } · inicializacao rapida Desativada · chkdsk limpo
+2026-12-09 19:53:21.030 INFO  [8912] armado `PENDRIVE_CARR` · selo 242c4c2c10ecd80f · disco nvme0n1 · entrada {940c7f73-f3be-11f1-ae4e-0123456789ab} (ja era do ARCA) · desfecho em backup-PENDRIVE_CARR
+2026-12-09 20:28:09.344 INFO  [7956] arca 2.2.0 · elevado=sim · linha=["resultado"]
+2026-12-09 20:28:09.357 INFO  [7956] comando `resultado`
+2026-12-09 20:28:14.233 INFO  [7956] colhido backup `PENDRIVE_CARR` · selo 242c4c2c10ecd80f · desfecho: Arquivo(Concluida) · veredito: APROVADA · job Encerrado
+2026-12-09 20:29:28.865 INFO  [6676] arca 2.2.0 · elevado=sim · linha=["verify", "PENDRIVE_CARR", "--completo"]
+2026-12-09 20:29:28.867 INFO  [6676] comando `verify`
+2026-12-09 20:30:01.402 INFO  [6676] armada verificacao de `PENDRIVE_CARR` · selo 203dbcae9ce7f776 · desfecho em verificacao-PENDRIVE_CARR
+2026-12-09 20:36:03.968 INFO  [9360] arca 2.2.0 · elevado=sim · linha=["resultado"]
+2026-12-09 20:36:03.970 INFO  [9360] comando `resultado`
+2026-12-09 20:36:10.512 INFO  [9360] colhido verificacao `PENDRIVE_CARR` · selo 203dbcae9ce7f776 · desfecho: Arquivo(Concluida) · veredito: APROVADA · job Encerrado

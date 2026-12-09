@@ -1,0 +1,60 @@
+
+Gerenciador de Inicializa‡Æo de Firmware
+----------------------------------------
+identificador           {fwbootmgr}
+displayorder            {bootmgr}
+                        {940c7f70-f3be-11f1-ae4e-0123456789ab}
+                        {940c7f6c-f3be-11f1-ae4e-0123456789ab}
+                        {940c7f6d-f3be-11f1-ae4e-0123456789ab}
+                        {940c7f6e-f3be-11f1-ae4e-0123456789ab}
+timeout                 2
+
+Gerenciador de Inicializa‡Æo do Windows
+---------------------------------------
+identificador           {940c7f73-f3be-11f1-ae4e-0123456789ab}
+device                  unknown
+path                    \EFI\boot\bootx64.efi
+description             ARCA
+locale                  pt-BR
+inherit                 {globalsettings}
+default                 {current}
+resumeobject            {940c7f6a-f3be-11f1-ae4e-0123456789ab}
+displayorder            {current}
+toolsdisplayorder       {memdiag}
+timeout                 30
+
+Gerenciador de Inicializa‡Æo do Windows
+---------------------------------------
+identificador           {bootmgr}
+device                  partition=\Device\HarddiskVolume1
+path                    \EFI\Microsoft\Boot\bootmgfw.efi
+description             Windows Boot Manager
+locale                  pt-BR
+inherit                 {globalsettings}
+default                 {current}
+resumeobject            {940c7f6a-f3be-11f1-ae4e-0123456789ab}
+displayorder            {current}
+toolsdisplayorder       {memdiag}
+timeout                 30
+
+Aplicativo de Firmware (101fffff)
+---------------------------------
+identificador           {940c7f6c-f3be-11f1-ae4e-0123456789ab}
+description             EFI USB Device
+
+Aplicativo de Firmware (101fffff)
+---------------------------------
+identificador           {940c7f6d-f3be-11f1-ae4e-0123456789ab}
+description             EFI DVD/CDROM
+
+Aplicativo de Firmware (101fffff)
+---------------------------------
+identificador           {940c7f6e-f3be-11f1-ae4e-0123456789ab}
+description             EFI Network
+
+Aplicativo de Firmware (101fffff)
+---------------------------------
+identificador           {940c7f70-f3be-11f1-ae4e-0123456789ab}
+device                  unknown
+path                    \EFI\Boot\grubx64.efi
+description             Linpus lite
