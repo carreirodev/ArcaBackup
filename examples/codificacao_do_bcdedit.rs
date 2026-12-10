@@ -16,7 +16,7 @@
 //!
 //! Mede tambem se a pagina de codigo do **console de quem chama** muda a
 //! resposta. Ela importa porque o ARCA elevado nao herda o console de onde foi
-//! digitado: o UAC lhe do uma janela nova, com a pagina de codigo padrao da
+//! digitado: o UAC lhe do uma janela nova, com a pagina de codigo padrao do
 //! computador.
 //!
 //! # O que ele mediu, em 22/08/2026

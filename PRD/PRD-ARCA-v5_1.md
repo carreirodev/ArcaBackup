@@ -1198,7 +1198,7 @@ E O QUE MAIS VAI ACONTECER:
      sozinho (PR-3)
   Uma entrada de boot chamada `ARCA` e criada no firmware, apontando para o
      ARCABOOT — e **tirada da ordem permanente** logo em seguida, para que
-     ligar o computador continue subindo o Windows (C-5)
+     ligar a maquina continue subindo o Windows (C-5)
   O proprio `arca.exe` e instalado no ARCABOOT, porque o que julga uma
      restauracao nao pode morar no disco que ela substitui (§4.1)
 
@@ -1226,7 +1226,7 @@ Dispositivo pronto.
   O `grub.cfg` esta INERTE: bootar neste dispositivo abre o menu do
   Clonezilla e espera alguem (§4.4). Nada roda sozinho ate um `arca backup`.
   A entrada de firmware existe e esta FORA da ordem permanente — ligar a
-  computador continua subindo o Windows, com ou sem este dispositivo conectado.
+  maquina continua subindo o Windows, com ou sem este dispositivo conectado.
 
   O ARCAVAULT esta em E: e o ARCABOOT em F:. As letras mudam de uma
   conexao para outra; os rotulos, nao — e e por rotulo que o ARCA acha o
