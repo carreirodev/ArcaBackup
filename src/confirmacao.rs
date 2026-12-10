@@ -72,7 +72,7 @@ pub fn pedir_texto(contexto: &Contexto, pergunta: &str, esperado: &str) -> Resul
 /// `arca prepare` a usa como primeiro tempo de PR-4, antes de S-2, para dar a
 /// chance de sair depois de lê o plano; e o `arca sondar` a usa **sozinha**
 /// (SD-6), porque a sondagem nao tem alvo a confirmar — ela nao apaga nada e
-/// nao escolhe nada, e o que ela faz de irreversivel e reiniciar a maquina.
+/// nao escolhe nada, e o que ela faz de irreversivel e reiniciar o computador.
 ///
 /// **Pedir a palavra `sondar` por extenso seria ruido**: quem acabou de
 /// digitar `arca sondar` a ecoaria sem lê nada, e uma confirmacao que so ecoa

@@ -58,8 +58,8 @@ fn letras_montadas() -> impl Iterator<Item = char> {
 /// O que se sabe do volume nessa letra, ou nada quando ele nao responde.
 ///
 /// Um volume que nao responde e um leitor sem midia dentro, e nao um erro: o
-/// `arca list` nao pode falhar porque ha um leitor de cartao vazio na
-/// maquina.
+/// `arca list` nao pode falhar porque ha um leitor de cartao vazio no
+/// computador.
 fn ler_volume(letra: char) -> Option<Volume> {
     use windows_sys::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetVolumeInformationW};
 

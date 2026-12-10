@@ -19,7 +19,7 @@
 //!
 //! Pelo mesmo motivo de [`crate::portas::Firmware`]: quem julga e codigo puro,
 //! testavel sem hardware. E ha uma razao a mais, medida na E2 e confirmada
-//! nesta etapa — **o texto vem traduzido**. O `chkdsk` desta maquina responde
+//! nesta etapa — **o texto vem traduzido**. O `chkdsk` deste computador responde
 //! "Nao ha problemas no sistema de arquivos", e o `powercfg /a` responde
 //! "Esta acao esta desabilitada na politica do sistema atual". Interpretar
 //! frase e o que C-3 existe para evitar; quem decide e o codigo de saida.
@@ -66,7 +66,7 @@ pub struct SaidaDeFerramenta {
 impl SaidaDeFerramenta {
     /// As primeiras `quantas` linhas nao vazias, para caber numa tela.
     ///
-    /// O `chkdsk` desta maquina imprime cento e poucas linhas, quase todas
+    /// O `chkdsk` deste computador imprime cento e poucas linhas, quase todas
     /// barra de progresso. Despejar tudo no pre-voo esconderia o resto do
     /// dialogo do §5.2.
     pub fn resumo(&self, quantas: usize) -> String {
@@ -146,7 +146,7 @@ pub trait Sistema {
     /// # Por que o registro, e nao o `powercfg`
     ///
     /// O plano manda "verificar Inicializacao Rapida", e a leitura obvia seria
-    /// `powercfg /a`. Medido em 22/08/2026, nesta maquina: ele roda sem
+    /// `powercfg /a`. Medido em 22/08/2026, neste computador: ele roda sem
     /// elevacao, sai com codigo 0 e responde **em portugues** — a Inicializacao
     /// Rapida aparece sob "estados de suspensao nao disponiveis", com a frase
     /// "Esta acao esta desabilitada na politica do sistema atual". Parsear
@@ -236,7 +236,7 @@ pub trait Sistema {
     /// Mesma categoria das outras: **ferramenta do console do Windows**, com o
     /// contrato de sempre — codigo de saida e texto bruto, e quem julga e
     /// codigo puro. O `curl.exe` 8.21.0 esta no `System32` desde o Windows 10
-    /// 1803, medido nesta maquina em 23/08/2026.
+    /// 1803, medido neste computador em 23/08/2026.
     ///
     /// Um crate de HTTP traria TLS, resolucao de nome e a arvore que vem com
     /// os dois — dezenas de caixas — para **uma** transferencia que acontece
@@ -265,8 +265,8 @@ pub trait Sistema {
     ///
     /// # A armadilha do nome, e ela foi medida
     ///
-    /// **`tar` no `PATH` pode nao ser o `bsdtar`.** Medido em 23/08/2026 nesta
-    /// maquina: com o Git para Windows instalado, `tar` resolve para o **GNU
+    /// **`tar` no `PATH` pode nao ser o `bsdtar`.** Medido em 23/08/2026 neste
+    /// computador: com o Git para Windows instalado, `tar` resolve para o **GNU
     /// tar 1.35** do `/usr/bin`, que **nao abre zip** — ele responde *"This
     /// does not look like a tar archive"* e sai com erro.
     ///
@@ -275,7 +275,7 @@ pub trait Sistema {
     /// `OriginalFilename` do executavel: `bsdtar` num, `tar` no outro.
     ///
     /// Por isso o adaptador chama pelo **caminho absoluto**, e nunca pelo nome.
-    /// Confiar no `PATH` faria o `arca prepare` falhar na maquina de quem tem
+    /// Confiar no `PATH` faria o `arca prepare` falhar no computador de quem tem
     /// Git instalado — e falhar **depois de o disco ja ter sido apagado**.
     ///
     /// E o mesmo padrao que o plano da E10 ja tinha registrado com outro nome:
@@ -292,14 +292,14 @@ pub trait Sistema {
     /// descobriria depois de o Windows ter sido apagado.
     fn listar_pacote(&self, pacote: &Path) -> Resultado<SaidaDeFerramenta>;
 
-    /// Reinicia a maquina agora.
+    /// Reinicia o computador agora.
     ///
     /// # Por que atras de porta, e nao um `Command::new` no comando
     ///
     /// Porque sem porta o comando que arma deixa de ter teste. Todo o resto da
     /// E7 — montar o bloco, gravar o estado, marcar o boot unico, conferir com
     /// C-3 — e verificavel sem hardware **desde que a ultima linha nao
-    /// reinicie de verdade**. Um teste que reinicia a maquina de quem o roda
+    /// reinicie de verdade**. Um teste que reinicia o computador de quem o roda
     /// nao e um teste.
     ///
     /// # Por que aqui e nao numa porta propria
@@ -311,7 +311,7 @@ pub trait Sistema {
     ///
     /// # O contrato nao promete voltar
     ///
-    /// Em exito esta chamada devolve `Ok(())` e a maquina desliga logo em
+    /// Em exito esta chamada devolve `Ok(())` e o computador desliga logo em
     /// seguida — nao ha como saber quanto depois. Quem a chama nao pode ter
     /// nada a fazer com o retorno alem de propagar a falha: **tudo que precisa
     /// acontecer antes do reinicio ja aconteceu quando ela e chamada**.

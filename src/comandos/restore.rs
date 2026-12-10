@@ -762,8 +762,8 @@ fn escolher_o_destino(
         |disco: &DiscoFisico| do_dispositivo.iter().any(|letra| disco.tem_a_letra(*letra));
 
     // O destino e o disco de que a imagem veio, achado pelo **modelo** — que e
-    // o que liga a imagem a um disco desta mesa. Nao e o `%SystemDrive%`: numa
-    // maquina com dois Windows, o disco onde o `C:` mora nao e necessariamente
+    // o que liga a imagem a um disco desta mesa. Nao e o `%SystemDrive%`: num
+    // computador com dois Windows, o disco onde o `C:` mora nao e necessariamente
     // o que a imagem retratou, e a imagem sabe qual e.
     //
     // O disco do dispositivo fica **fora** desta busca, e nao por economia. Se
@@ -1052,7 +1052,7 @@ fn avisos_da_imagem(plano: &Plano) -> String {
 /// comando acrescenta e uma linha, so quando ela e certa: o dispositivo esta
 /// **em primeiro** na ordem permanente, e o reinicio do fim **vai** bootar nele.
 ///
-/// Depois de um boot pelo dispositivo, esta maquina fica com ele **a frente**
+/// Depois de um boot pelo dispositivo, este computador fica com ele **a frente**
 /// da ordem permanente — o firmware reescreve a entrada, o Windows a recria, e
 /// ela entra no `displayorder` ([ADR-0009]). Ate a WPC-675, um boot nele entre
 /// o fim da receita e o `arca resultado` apagava o disco de novo. O que deixou
@@ -1089,7 +1089,7 @@ pub fn montar_o_armado(armado: &armar::Armado, ordem: OrdemDeBoot) -> String {
     // armam, e mora em [`armar::montar_o_que_vem_pela_frente`] desde a E11 —
     // ver lá por que ele existe. Aqui ele vale mais do que nos outros dois:
     // desligar durante o menu numa restauração é desligar antes de a receita
-    // começar, e a máquina fica com o disco intacto e o job pendente.
+    // começar, e o computador fica com o disco intacto e o job pendente.
     saida.push_str(armar::montar_o_que_vem_pela_frente());
 
     saida.push_str(armar::montar_o_fim(Operacao::Restauracao));
@@ -1171,12 +1171,12 @@ pub fn executar(contexto: &Contexto, nome_pedido: Option<&str>) -> Resultado<()>
     // Este comando resolve **dois** nomes pelo oraculo: o do disco de destino
     // (passo 5 de `julgar_o_destino`) e o do proprio dispositivo, na recusa que
     // a revisao da E9 achou. Os dois falam do hardware que esta na mesa
-    // **agora**, e e isso que a sondagem descreve — a imagem descreve a maquina
+    // **agora**, e e isso que a sondagem descreve — a imagem descreve o computador
     // de quando o backup foi feito.
     //
     // A lista vem de `backup::fontes_do_oraculo`, e nao de uma copia daqui: uma
     // segunda montagem deixaria o `arca backup` achando o disco por uma fonte
-    // que o `arca restore` nao lê, sobre a mesma maquina e no mesmo minuto.
+    // que o `arca restore` nao lê, sobre o mesmo computador e no mesmo minuto.
     let listas =
         super::backup::fontes_do_oraculo(contexto.arquivos, &raiz_do_vault, &pastas, &placa);
     let destino = escolher_o_destino(&discos, &dispositivo, &retrato, &listas)
@@ -1236,7 +1236,7 @@ pub fn executar(contexto: &Contexto, nome_pedido: Option<&str>) -> Resultado<()>
 
     // A ordem de boot e lida **depois** de armar, e nao antes: o aviso fala do
     // que acontece a partir de agora, e agora o dispositivo esta armado. Ler
-    // antes daria a mesma resposta nesta maquina e responderia outra pergunta.
+    // antes daria a mesma resposta neste computador e responderia outra pergunta.
     print!(
         "{}",
         montar_o_armado(&armado, ordem_de_boot(contexto, &dispositivo))
@@ -1542,7 +1542,7 @@ Sector size (logical/physical): 512/512 bytes
     // ─────────────────── R-7 e as duas reguas ───────────────────
 
     #[test]
-    fn o_disco_desta_maquina_e_reconhecido_como_o_de_origem() {
+    fn o_disco_deste_computador_e_reconhecido_como_o_de_origem() {
         // O teste que a E9 existiu para escrever, e que o ADR-0015 endureceu.
         // Com o destino medido pelo `Win32_DiskDrive` (500.105.249.280) e a
         // origem pela GPT (500.107.862.016), este disco nao seria reconhecido
@@ -2019,7 +2019,7 @@ Sector size (logical/physical): 512/512 bytes
         // Ate a E9 este teste guardava o campo `e_o_da_origem`, que decidia se
         // a tela avisava sobre `-iefi` e `bcdboot`. O campo saiu com o
         // ADR-0015, e o que ele protegia continua de pe e ficou mais duro:
-        // **com um gemeo na maquina, o ARCA nao escolhe nenhum dos dois.**
+        // **com um gemeo no computador, o ARCA nao escolhe nenhum dos dois.**
         //
         // A igualdade de setores nao desempata — o gemeo aqui tem exatamente a
         // mesma medida —, e e por isso que a ambiguidade e recusa terminal e
@@ -2392,7 +2392,7 @@ Sector size (logical/physical): 512/512 bytes
     }
 
     #[test]
-    fn a_tela_nao_repete_o_498_7_gb_de_outra_maquina() {
+    fn a_tela_nao_repete_o_498_7_gb_de_outro_computador() {
         // O §6.1 do PRD trazia `Destino: KINGSTON SNV3S500G · 498,7 GB`, que e
         // o tamanho da particao `C:` — o mesmo numero medido na coisa errada
         // que a E6 corrigiu no §5.2, sobrevivendo aqui. Esta e a sexta vez do

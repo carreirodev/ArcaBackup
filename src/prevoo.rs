@@ -60,8 +60,8 @@ impl InicializacaoRapida {
 
 /// O que o `chkdsk /scan` respondeu (B-6).
 ///
-/// Julgado pelo **codigo de saida**, e nunca pelo texto: o `chkdsk` desta
-/// maquina responde em portugues, e interpretar frase traduzida e o erro que a
+/// Julgado pelo **codigo de saida**, e nunca pelo texto: o `chkdsk` deste
+/// computador responde em portugues, e interpretar frase traduzida e o erro que a
 /// E2 nomeou.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Chkdsk {
@@ -79,7 +79,7 @@ impl Chkdsk {
         }
         Chkdsk::Acusou {
             codigo: saida.codigo,
-            // Poucas linhas: o `chkdsk` desta maquina imprime mais de cem, e
+            // Poucas linhas: o `chkdsk` deste computador imprime mais de cem, e
             // quase todas sao barra de progresso. Despejar tudo esconderia o
             // resto do dialogo do §5.2.
             resumo: saida.resumo(3),
@@ -551,8 +551,8 @@ fn avisos(prevoo: &PreVoo) -> String {
     }
 
     // A divergencia de SD-5, numa linha propria e so quando ela acontece: o
-    // ARCA usa a sondagem, que descreve esta maquina agora, e a imagem
-    // descreve a de quando aquele backup foi feito. Nunca resolvida em
+    // ARCA usa a sondagem, que descreve este computador agora, e a imagem
+    // descreve o de quando aquele backup foi feito. Nunca resolvida em
     // silencio — e o porque fica aqui, e nao na tela.
     if let DiscoDeOrigem::Descoberto(achado) = prevoo.disco
         && let crate::blkdev::Origem::LidoDaSondagem {
@@ -587,7 +587,7 @@ pub fn estimar(pastas: &[Pasta], donos: &Donos, origem: &DiscoFisico, livre: u64
     // inteira — contaria para menos, que e o lado caro.
     //
     // E so imagem **deste computador** (WPC-672). A conta `x1,3` vale porque a
-    // maior imagem e o que uma imagem desta maquina de fato ocupou; a de outro
+    // maior imagem e o que uma imagem deste computador de fato ocupou; a de outro
     // computador nao diz nada sobre esta. No marco da WPC-669, em 07/12/2026,
     // o `CARR` estimou ~102,0 GB pela `MARCO_WPC` do outro computador, e a
     // imagem dele saiu com 36,0 GB. O dono e decidido como na restauracao
@@ -634,7 +634,7 @@ mod testes {
         }
     }
 
-    /// Os dois discos desta maquina.
+    /// Os dois discos deste computador.
     fn discos() -> Vec<DiscoFisico> {
         vec![
             disco(0, "KINGSTON SNV3S500G", &['C']),
@@ -1289,7 +1289,7 @@ mod testes {
 
     #[test]
     fn o_chkdsk_e_julgado_pelo_codigo_de_saida_e_nunca_pelo_texto() {
-        // O `chkdsk` desta maquina responde em portugues. Interpretar frase
+        // O `chkdsk` deste computador responde em portugues. Interpretar frase
         // traduzida e o erro que a E2 nomeou e que o parser do `bcdedit` foi
         // construido para evitar.
         let em_portugues = SaidaDeFerramenta {
@@ -1328,7 +1328,7 @@ mod testes {
 
     #[test]
     fn o_resumo_do_chkdsk_nao_despeja_cem_linhas_de_progresso() {
-        // O `chkdsk` desta maquina imprime mais de cem linhas, quase todas
+        // O `chkdsk` deste computador imprime mais de cem linhas, quase todas
         // barra de progresso. Despejar tudo esconderia o resto do §5.2.
         let muitas: String = (0..200).map(|n| format!("linha {n}\n")).collect();
         let saida = SaidaDeFerramenta {

@@ -78,7 +78,7 @@ fn sd1_a_receita_nao_chama_programa_nenhum_do_clonezilla() {
     // **É o que faz desta a única etapa deste projeto com marco em hardware
     // cujo modo de falha não envolve gravação.** Sem `ocs-sr` não há
     // `savedisk` nem `restoredisk`; sem `ocs-chkimg` não há escrita dentro de
-    // pasta de imagem. O pior caso é a máquina parar num menu.
+    // pasta de imagem. O pior caso é o computador parar num menu.
     let comando = receita_da_sondagem().comando().to_string();
 
     for programa in ["ocs-sr", "ocs-chkimg", "savedisk", "restoredisk"] {
@@ -392,7 +392,7 @@ fn sd5_num_dispositivo_sem_imagem_a_sondagem_responde_sozinha() {
 
 #[test]
 fn sd5_a_sondagem_ganha_das_imagens_e_a_divergencia_e_dita() {
-    // A sondagem descreve a máquina de **agora**; a imagem descreve a de
+    // A sondagem descreve o computador de **agora**; a imagem descreve o de
     // quando o backup foi feito. Um disco trocado entre as duas muda o nome
     // que o Linux dá a ele, e a imagem passaria a nomear um disco que não está
     // mais lá.
@@ -468,7 +468,7 @@ fn sd6_a_sondagem_nao_pede_texto_por_extenso_e_nao_ha_o_que_pedir() {
     // **A decisão, e o argumento dela.** S-2 pede o *alvo* por extenso — o nome
     // da imagem que vai ser gravada, o modelo do disco que vai ser apagado —, e
     // existe para custar lê-lo. A sondagem não tem alvo: ela não apaga nada e
-    // não escolhe nada, e o irreversível dela é **reiniciar a máquina**.
+    // não escolhe nada, e o irreversível dela é **reiniciar o computador**.
     //
     // Pedir a palavra `sondar` por extenso seria ruído: quem acabou de digitar
     // `arca sondar` a ecoaria sem ler nada, e uma confirmação que só ecoa o

@@ -1,6 +1,6 @@
 //! Ler a configuracao de boot do firmware.
 //!
-//! Este e o unico parser do sistema cuja leitura errada leva a maquina a
+//! Este e o unico parser do sistema cuja leitura errada leva o computador a
 //! bootar no lugar errado com uma receita armada. Por isso ele e codigo puro
 //! sobre texto, do lado de ca da porta [`crate::portas::Firmware`], e por isso
 //! os seus testes rodam contra saidas que o `bcdedit` **escreveu de verdade**,
@@ -54,9 +54,9 @@ use crate::portas::Firmware;
 /// O nome da entrada de firmware do ARCA (C-4).
 pub const ARCA: &str = "ARCA";
 
-/// O nome da entrada legada desta maquina (§3.1 do PRD).
+/// O nome da entrada legada deste computador (§3.1 do PRD).
 ///
-/// Procurar so por `ARCA` criaria uma entrada orfa ao lado desta, e a maquina
+/// Procurar so por `ARCA` criaria uma entrada orfa ao lado desta, e o computador
 /// passaria a ter duas formas de bootar no Clonezilla — uma delas sem ninguem
 /// olhando.
 pub const LEGADA: &str = "Clonezilla";
@@ -232,8 +232,8 @@ pub struct Leitura {
     /// ainda assim listou** (C-15). `None` e o caso normal: codigo 0.
     ///
     /// Medido em 27/08/2026: com a entrada `ARCA` apontando para uma particao
-    /// que o `arca prepare` tinha acabado de apagar, **todo** `/enum` desta
-    /// maquina imprimia a listagem inteira e terminava com *"Foi especificado
+    /// que o `arca prepare` tinha acabado de apagar, **todo** `/enum` deste
+    /// computador imprimia a listagem inteira e terminava com *"Foi especificado
     /// um dispositivo inexistente."*, codigo 1 — inclusive o `/enum {bootmgr}`
     /// e o de uma `UEFI:*` sem `device` nenhum. A recusa e sobre o estado da
     /// NVRAM, e nao sobre o que foi pedido; a listagem, essa, veio completa.
@@ -248,7 +248,7 @@ impl Leitura {
     /// A entrada do ARCA, procurada como C-4 manda: primeiro pelo nome
     /// proprio, e so entao pela legada.
     ///
-    /// A ordem nao e detalhe. Uma maquina que ja tenha as duas — porque a
+    /// A ordem nao e detalhe. Um computador que ja tenha as duas — porque a
     /// migracao foi interrompida no meio — tem de ser levada a usar a do ARCA,
     /// nunca a legada; o contrario deixaria a migracao sem fim.
     pub fn entrada_do_arca(&self) -> Option<EntradaDoArca<'_>> {
@@ -407,7 +407,7 @@ pub fn ler(texto: &str) -> Leitura {
 ///
 /// O `arca prepare` apagou um dispositivo ARCA existente (passo 5) e morreu
 /// no passo 11, no primeiro `/enum`. Nao era o passo: **todo** `bcdedit
-/// /enum` desta maquina — `{fwbootmgr}`, `firmware`, `{bootmgr}`, `all`, o de
+/// /enum` deste computador — `{fwbootmgr}`, `firmware`, `{bootmgr}`, `all`, o de
 /// uma `UEFI:*` sem `device` — passou a imprimir a listagem inteira e sair
 /// com codigo 1, *"Foi especificado um dispositivo inexistente."*. A causa,
 /// confirmada por releitura da NVRAM: a entrada `ARCA` apontava para o GUID
@@ -534,7 +534,7 @@ fn so_tracos(linha: &str) -> bool {
 mod testes {
     use super::*;
 
-    /// `bcdedit /enum firmware` desta maquina, em portugues.
+    /// `bcdedit /enum firmware` deste computador, em portugues.
     const PT: &str = include_str!("../recursos/capturas/bcdedit-enum-firmware-pt.txt");
 
     /// O **mesmo BCD, no mesmo instante**, em ingles. Ver
@@ -549,7 +549,7 @@ mod testes {
     const POS_RELIGAR: &str =
         include_str!("../recursos/capturas/bcdedit-enum-firmware-2026-08-24-pos-religar.txt");
 
-    /// O identificador da entrada desta maquina, o mesmo nas tres capturas.
+    /// O identificador da entrada deste computador, o mesmo nas tres capturas.
     const GUID: &str = "{f4057bd0-65a4-11f1-b0f1-aa4ed9bd2b34}";
 
     /// 27/08/2026: o `bcdedit /enum firmware` que listou tudo e saiu com
@@ -565,7 +565,7 @@ mod testes {
         "../recursos/capturas/bcdedit-enum-fwbootmgr-2026-08-27-dispositivo-inexistente.txt"
     );
 
-    /// A entrada `ARCA` desta maquina em 27/08 — outra maquina de BCD, outro
+    /// A entrada `ARCA` deste computador em 27/08 — outro computador de BCD, outro
     /// GUID.
     const GUID_DE_27_08: &str = "{8a1c6901-a179-11f1-be2c-cbfb5c43df57}";
 
@@ -800,7 +800,7 @@ mod testes {
     #[test]
     fn a_entrada_propria_ganha_da_legada_quando_as_duas_existem() {
         // Uma migracao interrompida no meio deixa as duas. Preferir a legada
-        // deixaria a migracao sem fim, e a maquina com duas formas de bootar no
+        // deixaria a migracao sem fim, e o computador com duas formas de bootar no
         // Clonezilla.
         let texto = concat!(
             "\r\nGerenciador de Inicialização do Windows\r\n",
@@ -878,7 +878,7 @@ mod testes {
 
     #[test]
     fn com_bootsequence_o_boot_unico_aparece() {
-        // Caso **construido**: nenhuma captura desta maquina tem job armado,
+        // Caso **construido**: nenhuma captura deste computador tem job armado,
         // porque armar e a etapa E7 e a E2 nao escreve no firmware. O formato
         // aqui e o do `bootsequence` documentado pelo `bcdedit`, e a E7 o
         // confirma contra hardware ao armar pela primeira vez.

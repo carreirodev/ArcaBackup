@@ -1,4 +1,4 @@
-//! `arca sondar` — descobrir os discos desta maquina sem fazer backup nem
+//! `arca sondar` — descobrir os discos deste computador sem fazer backup nem
 //! restauracao (E12, SD-1 a SD-6).
 //!
 //! # O buraco que ele fecha, em uma frase
@@ -396,9 +396,9 @@ pub fn montar_a_entrada_criada(_criada: &EntradaCriada) -> String {
 /// # Ela e a mais barata das quatro operacoes, e a tela diz isso
 ///
 /// Nao ha `ocs-sr`: nao ha `savedisk`, nao ha `restoredisk`, e nada e escrito
-/// fora do `ARCAVAULT`. O pior caso e a maquina parar num menu, que e chato e
-/// nao destroi nada. O que ela produz e o nome que o Linux da ao disco desta
-/// maquina (`nvme0n1`), que o Windows nao conhece e sem o qual o
+/// fora do `ARCAVAULT`. O pior caso e o computador parar num menu, que e chato e
+/// nao destroi nada. O que ela produz e o nome que o Linux da ao disco deste
+/// computador (`nvme0n1`), que o Windows nao conhece e sem o qual o
 /// `arca backup` recusa (§4.5).
 ///
 /// WPC-670, 08/12/2026: a tela diz o que acontece e o que a pessoa faz —
@@ -667,7 +667,7 @@ mod testes {
 
     const GRUB_INERTE: &str = include_str!("../../recursos/capturas/grub-inerte-arcaboot.cfg");
 
-    /// O `bcdedit` desta maquina, com o `{fwbootmgr}` modelado: o comando
+    /// O `bcdedit` deste computador, com o `{fwbootmgr}` modelado: o comando
     /// desarma e depois arma, e as duas escritas caem no mesmo lugar.
     const FIRMWARE_PT: &str = include_str!("../../recursos/capturas/bcdedit-enum-firmware-pt.txt");
 
@@ -1154,7 +1154,7 @@ mod testes {
     fn um_bcdedit_que_nao_cria_a_entrada_deixa_o_dispositivo_inerte() {
         // O `/copy` responde sem identificador nenhum — o duplo sem
         // `copiando_o_bootmgr_para` —, e o ARCA nao sabe que entrada criou.
-        // Nada e armado e a maquina nao reinicia.
+        // Nada e armado e o computador nao reinicia.
         let mut bancada = Bancada::com_discos(crate::duplos::discos_desta_mesa());
         bancada.firmware = FirmwareDeMentira::novo()
             .respondendo("firmware", &firmware_sem_a_entrada())

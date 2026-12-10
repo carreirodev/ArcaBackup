@@ -26,7 +26,7 @@
 //!
 //! ## A medição de 23/08/2026, que é o original
 //!
-//! A entrada `ARCA` desta máquina é, campo a campo, uma cópia do `{bootmgr}`
+//! A entrada `ARCA` deste computador é, campo a campo, uma cópia do `{bootmgr}`
 //! com `device`, `path` e `description` trocados. Criá-la é `bcdedit /copy
 //! {bootmgr} /d ARCA` seguido de dois `/set`, e o resultado sai **idêntico** à
 //! que já existia — conferido lado a lado, com a entrada de medição apagada no
@@ -45,7 +45,7 @@ use crate::registro::Registro;
 
 /// O `.efi` para onde a entrada de firmware aponta, dentro do `ARCABOOT`.
 ///
-/// Transcrito da entrada `ARCA` desta máquina, que o `bcdedit` mostra como
+/// Transcrito da entrada `ARCA` deste computador, que o `bcdedit` mostra como
 /// `path \EFI\boot\bootx64.efi` — e do pacote, onde o arquivo está em
 /// `EFI/boot/bootx64.efi`. É o mesmo caminho nas duas pontas.
 pub const CAMINHO_DO_EFI: &str = r"\EFI\boot\bootx64.efi";
@@ -86,7 +86,7 @@ pub struct EntradaCriada {
     /// para onde aponta — as `UEFI:*` que o firmware acrescenta no POST.
     ///
     /// Tirar a entrada do ARCA da ordem não é, sozinho, o que autoriza a
-    /// promessa da tela de fim do `prepare` (*"ligar a máquina continua subindo
+    /// promessa da tela de fim do `prepare` (*"ligar o computador continua subindo
     /// o Windows"*): ela vale sobre o que **restou** na ordem, e não sobre o
     /// que saiu. É P-28, e o [ADR-0021].
     ///
@@ -99,7 +99,7 @@ pub struct EntradaCriada {
 /// # C-4 pelo outro lado
 ///
 /// C-4 manda **migrar** a entrada legada em vez de criar outra, e o motivo é
-/// não deixar a máquina com duas formas de bootar no Clonezilla. Aqui vale o
+/// não deixar o computador com duas formas de bootar no Clonezilla. Aqui vale o
 /// mesmo, e por isso a primeira coisa que esta função faz é procurar: havendo
 /// `ARCA` ou `Clonezilla` em `antes`, ela **reusa** em vez de criar.
 ///
@@ -111,7 +111,7 @@ pub struct EntradaCriada {
 /// **Medido em 27/08/2026.** O `prepare` apagou um dispositivo ARCA existente
 /// e morreu aqui, no primeiro `/enum`: a entrada `ARCA` apontava para o GUID
 /// da `ARCABOOT` que o passo 5 tinha acabado de apagar, e nesse estado
-/// **todo** `bcdedit /enum` desta máquina lista tudo e sai com código 1 —
+/// **todo** `bcdedit /enum` deste computador lista tudo e sai com código 1 —
 /// *"Foi especificado um dispositivo inexistente."*. O comando que conserta o
 /// estado é o `/set device` três linhas abaixo, e ele nunca era alcançado. O
 /// `arca sondar` morria na mesma leitura.
@@ -222,13 +222,13 @@ pub fn criar_a_entrada(
     };
 
     // **A ordem que sobrou, e não a que saiu** (P-28). A promessa da tela de
-    // fim é sobre onde a máquina vai bootar, e quem decide isso é o que ficou
+    // fim é sobre onde o computador vai bootar, e quem decide isso é o que ficou
     // na ordem. Uma leitura a mais, e ela tem de ser de `firmware` e não de
     // `{fwbootmgr}`: só a primeira traz as entradas junto da ordem, e sem elas
     // não há como perguntar de nenhuma se ela declara alvo.
     //
     // Uma leitura que não se deixa entender **recusa** em vez de virar `None`:
-    // `None` aqui é a tela prometendo que a máquina sobe o Windows, e é
+    // `None` aqui é a tela prometendo que o computador sobe o Windows, e é
     // exatamente a afirmação que ela não poderia fazer sem ter lido a ordem.
     let sobrou = firmware::enumerar(ferramenta, FIRMWARE)?;
     if !sobrou.viu_o_gerenciador {
@@ -309,7 +309,7 @@ pub fn ler_o_firmware_antes(
 ///
 /// # Por que pela forma, e não pelo texto
 ///
-/// Medido em 23/08/2026, nesta máquina em português: *"A entrada foi copiada
+/// Medido em 23/08/2026, neste computador em português: *"A entrada foi copiada
 /// com sucesso para {f4057bd1-…}."* A frase é traduzida — é o mesmo caso do
 /// `chkdsk` de B-6 e do `certutil` de V-1 — e o que não é traduzido é a forma
 /// do identificador: trinta e seis caracteres entre chaves.
@@ -317,7 +317,7 @@ pub fn ler_o_firmware_antes(
 /// Havendo mais de um na resposta, isto **recusa** em vez de escolher o
 /// primeiro. É o mesmo raciocínio de [`crate::resumo::do_certutil`] e do selo
 /// repetido: duas respostas não dizem qual vale — e aqui a escolha errada
-/// apontaria o boot da máquina para o lugar errado.
+/// apontaria o boot do computador para o lugar errado.
 fn copiar_do_bootmgr(ferramenta: &dyn Firmware) -> Resultado<String> {
     let resposta = ferramenta.executar(&["/copy", BOOTMGR, "/d", firmware::ARCA])?;
 
@@ -406,7 +406,7 @@ fn tirar_da_ordem(
 
     // O que **estava** na ordem antes continua lá. Esta função tira uma
     // entrada que o comando mesmo pôs; tirar qualquer outra seria mexer numa
-    // decisão que não é dele, no lugar onde um erro deixa a máquina sem bootar.
+    // decisão que não é dele, no lugar onde um erro deixa o computador sem bootar.
     let sumiu_alguma_outra = antes
         .ordem_permanente
         .iter()
@@ -453,7 +453,7 @@ mod testes {
 
     #[test]
     fn o_identificador_sai_da_resposta_medida_em_23_08() {
-        // A frase e traduzida — esta e a desta maquina, em portugues. O que
+        // A frase e traduzida — esta e a deste computador, em portugues. O que
         // nao e traduzido e a forma do identificador.
         let resposta =
             "A entrada foi copiada com sucesso para {f4057bd1-65a4-11f1-b0f1-aa4ed9bd2b34}.";
@@ -466,7 +466,7 @@ mod testes {
 
     #[test]
     fn a_mesma_resposta_em_ingles_da_o_mesmo_identificador() {
-        // Se o leitor dependesse do texto, uma maquina em ingles nao acharia
+        // Se o leitor dependesse do texto, um computador em ingles nao acharia
         // nada — e o comando criaria uma entrada que ele nao consegue apontar.
         let resposta =
             "The entry was successfully copied to {f4057bd1-65a4-11f1-b0f1-aa4ed9bd2b34}.";
@@ -480,7 +480,7 @@ mod testes {
     #[test]
     fn os_apelidos_do_bcdedit_nao_sao_confundidos_com_guid() {
         // `{bootmgr}` e `{fwbootmgr}` aparecem em respostas do `bcdedit` e nao
-        // sao GUIDs. Confundi-los faria o comando apontar o boot da maquina
+        // sao GUIDs. Confundi-los faria o comando apontar o boot do computador
         // para o lugar errado — que e o pior desfecho possivel deste comando.
         assert!(identificadores_de("copiada de {bootmgr} para {fwbootmgr}").is_empty());
         assert!(identificadores_de("{current} {memdiag} {globalsettings}").is_empty());
@@ -788,8 +788,8 @@ mod testes {
     // E10. Com o `sondar` criando num computador novo, este passou a ser o
     // caminho comum, e o duplo aprendeu a fazer o que o `bcdedit` faz.
 
-    /// Um firmware sem entrada do ARCA — só o `{bootmgr}` da captura desta
-    /// máquina —, com a ordem modelada e o `/copy` ensinado a criar
+    /// Um firmware sem entrada do ARCA — só o `{bootmgr}` da captura deste
+    /// computador —, com a ordem modelada e o `/copy` ensinado a criar
     /// `GUID_DA_ENTRADA`.
     fn firmware_sem_entrada() -> FirmwareDeMentira {
         FirmwareDeMentira::novo()

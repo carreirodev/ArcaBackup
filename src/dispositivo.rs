@@ -17,7 +17,7 @@ use std::path::PathBuf;
 /// A particao NTFS onde moram as imagens e os logs.
 pub const ARCAVAULT: &str = "ARCAVAULT";
 
-/// A particao FAT32 de onde a maquina boota, com o Clonezilla e o estado do
+/// A particao FAT32 de onde o computador boota, com o Clonezilla e o estado do
 /// job.
 ///
 /// E o rotulo que o `arca prepare` grava, e o nome do papel da particao. O
@@ -60,7 +60,7 @@ pub const ORDEM_A_DEVOLVER: &str = r"arca\ordem-a-devolver.txt";
 /// O `grub.cfg` do dispositivo, dentro do `ARCABOOT` (§4 do PRD).
 ///
 /// E o arquivo em que a receita e gravada a cada operacao, e e o unico arquivo
-/// de que a maquina depende para bootar. Quem o devolve ao estado inerte e
+/// de que o computador depende para bootar. Quem o devolve ao estado inerte e
 /// [`crate::desarme`]; quem sabe as duas operacoes inversas sobre o texto dele
 /// e [`crate::grub`].
 pub const RECEITA_NO_GRUB: &str = r"boot\grub\grub.cfg";
@@ -202,7 +202,7 @@ pub fn encontrar(discos: &dyn Discos) -> Resultado<Dispositivo> {
 /// O prefixo e comparado com `str::get`, e nunca com `&rotulo[..5]`: num
 /// rotulo como `ARCAÉ` o `É` ocupa o quinto e o sexto byte, e num como `ARC`
 /// o quinto byte nem existe. A fatia entraria em panico nos dois, e todo
-/// volume desta maquina passa por aqui — um pendrive com acento no nome
+/// volume deste computador passa por aqui — um pendrive com acento no nome
 /// derrubaria qualquer comando. `get` responde `None`, e `None` nao e boot.
 pub fn e_rotulo_de_boot(rotulo: &str) -> bool {
     rotulo.eq_ignore_ascii_case(ARCABOOT)
@@ -603,7 +603,7 @@ mod testes {
 
     #[test]
     fn o_grub_cfg_mora_no_arcaboot_e_so_la() {
-        // E o arquivo em que a receita e gravada, e o unico de que a maquina
+        // E o arquivo em que a receita e gravada, e o unico de que o computador
         // depende para bootar. Sem `ARCABOOT` nao ha caminho nenhum — e e por
         // isso que desarmar exige a particao que `arca list` dispensa.
         let dispositivo = encontrar(&DiscosDeMentira::com_dispositivo()).unwrap();

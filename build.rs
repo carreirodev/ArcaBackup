@@ -43,7 +43,7 @@
 //! ele *é*. Dizer `arvore suja` é a mesma escolha de `NaoSeSabe` em C-14 —
 //! deixar de afirmar em vez de afirmar o tranquilizador.
 //!
-//! Sem `git` na máquina, ou fora de um clone, o carimbo diz `sem git` e a
+//! Sem `git` no computador, ou fora de um clone, o carimbo diz `sem git` e a
 //! compilação segue. O carimbo nunca falha um build: um carimbo ausente é
 //! informação a menos, e derrubar a compilação por causa dele seria pior do que
 //! o problema que ele resolve.

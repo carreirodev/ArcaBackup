@@ -22,8 +22,8 @@
 //! propósito, dizendo que o lugar era aqui, porque nenhuma captura mostrava a
 //! criação — só a migração.
 //!
-//! Medido à mão em 23/08/2026, e **há original**: a entrada `ARCA` desta
-//! máquina é, campo a campo, uma cópia do `{bootmgr}` com `device`, `path` e
+//! Medido à mão em 23/08/2026, e **há original**: a entrada `ARCA` deste
+//! computador é, campo a campo, uma cópia do `{bootmgr}` com `device`, `path` e
 //! `description` trocados. Criá-la é `bcdedit /copy {bootmgr} /d ARCA` seguido
 //! de dois `/set`, e o resultado sai **idêntico** à que já existia — conferido
 //! lado a lado, com a entrada de medição apagada no fim e o firmware voltando
@@ -46,7 +46,7 @@
 //! foi assim que o marco de 22/08 rodou.
 //!
 //! **E não é o `/remove` que o ADR-0013 descartou.** Lá o problema era
-//! *"acertar quais entradas tirar"* — uma pergunta que esta máquina já
+//! *"acertar quais entradas tirar"* — uma pergunta que este computador já
 //! respondeu errado uma vez. Aqui o alvo é a entrada que o próprio comando
 //! acabou de criar, com o GUID em mãos, na mesma execução. Não há dedução
 //! nenhuma.
@@ -321,7 +321,7 @@ pub fn executar(
     Ok(())
 }
 
-/// O que o `--dispositivo` do disco de sistema desta máquina responde.
+/// O que o `--dispositivo` do disco de sistema deste computador responde.
 ///
 /// `None` quando o `%SystemDrive%` não diz nada de útil — e "não sei" não vira
 /// "não é este disco": as outras seis defesas continuam valendo, e o `IsSystem`
@@ -412,7 +412,7 @@ fn escolher_o_disco(contexto: &Contexto, discos: &[DiscoParaPreparar]) -> Result
 /// `[1]` é o que se digita **aqui**; `disco 1` é o índice do Windows — o que o
 /// `Get-Disk` mostra e o que o `--dispositivo` recebe. **Eles não são o mesmo
 /// número**, e a lista os separa em vez de deixar a coincidência ensinar
-/// errado: numa máquina onde o disco 0 é o do Windows, o primeiro candidato é
+/// errado: num computador onde o disco 0 é o do Windows, o primeiro candidato é
 /// o `[1] disco 1` e os dois batem por acidente; conectado um segundo SSD, o
 /// `[1]` passa a ser o `disco 2` e quem aprendeu a ler o número da esquerda
 /// como índice erra.
@@ -1573,7 +1573,7 @@ pub fn montar_as_particoes(feitas: &ParticoesFeitas) -> String {
 ///
 /// WPC-670, 08/12/2026: a tela diz só o que aconteceu e o que fazer; o porquê
 /// mora aqui. Reusar é C-4 na letra — uma entrada, e não uma por dispositivo,
-/// para a máquina não ficar com duas formas de bootar no Clonezilla —, e a
+/// para o computador não ficar com duas formas de bootar no Clonezilla —, e a
 /// consequência é que ela deixa de apontar para o dispositivo anterior. Não é
 /// perda: o `arca backup` reescreve o `device` a cada armar e relê (C-6), e o
 /// dispositivo antigo volta a ser alcançável no instante em que alguém armar
@@ -5454,7 +5454,7 @@ mod testes {
 
     #[test]
     fn o_fim_manda_remover_o_dispositivo_quando_a_ordem_tem_uma_entrada_sem_alvo() {
-        // **P-28.** A promessa é sobre onde a máquina vai bootar, e quem
+        // **P-28.** A promessa é sobre onde o computador vai bootar, e quem
         // decide isso é o que **ficou** na ordem permanente — não o que saiu
         // dela. As entradas que o firmware acrescenta no POST não declaram
         // alvo, e uma delas à frente do `{bootmgr}` deixa o ARCA sem poder
@@ -5510,7 +5510,7 @@ mod testes {
         // cobrava que a tela dissesse `blkdev.list`, `nvme1n1`, o §4.5 e o
         // P-26; quem opera o comando decidiu que aquilo é coisa de
         // desenvolvimento. A tela diz **o que fazer** e **o que vai
-        // acontecer** — ele reinicia a máquina. O resto é registro de
+        // acontecer** — ele reinicia o computador. O resto é registro de
         // projeto, e mora no §4.5 e no ADR-0019.
         let saida = montar_o_fim(true);
 
@@ -5788,7 +5788,7 @@ mod testes {
 
     #[test]
     fn sem_candidato_nenhum_a_recusa_conta_os_recusados() {
-        // Uma maquina com o disco do Windows so. "Nenhum disco pode ser
+        // Um computador com o disco do Windows so. "Nenhum disco pode ser
         // preparado" sozinho parece defeito do ARCA para quem esta vendo um
         // disco na mesa; a lista com o motivo, acima, e o que faz a recusa ser
         // resposta.

@@ -13,12 +13,12 @@
 //! 1. **`estado.json` primeiro.** E o unico lugar onde fica escrito **qual**
 //!    job foi armado — o selo, o nome, o disco. Falhando aqui, nada foi
 //!    armado. A ordem inversa e que e cara: uma receita armada sem estado
-//!    gravado faria a maquina reiniciar, rodar o backup e escrever um
+//!    gravado faria o computador reiniciar, rodar o backup e escrever um
 //!    `arca-fim.txt` com um selo que **ninguem anotou**, e a colheita da E8
 //!    nao teria com o que casar. O desfecho existiria e seria inalcancavel.
 //!
 //! 2. **`grub.cfg` depois.** Feito isto, o dispositivo esta armado no sentido
-//!    que importa a quem bootar nele por F12 — e so nesse. A maquina continua
+//!    que importa a quem bootar nele por F12 — e so nesse. O computador continua
 //!    bootando no Windows, porque nada no firmware mudou ainda.
 //!
 //! 3. **`bootsequence` por ultimo.** E a unica das tres que muda o que
@@ -31,7 +31,7 @@
 //! - estado gravado, `grub.cfg` inerte: `arca status` mostra job pendente com
 //!   boot unico nao armado, o dispositivo esta inerte e nada roda. O proximo
 //!   `arca backup` sobrescreve o estado.
-//! - estado e `grub.cfg` armados, sem marca: a maquina reinicia no Windows e
+//! - estado e `grub.cfg` armados, sem marca: o computador reinicia no Windows e
 //!   o dispositivo fica com uma receita esperando quem bootar nele por F12.
 //!   E o mesmo estado que o [`crate::desarme`] nomeia na direcao inversa, e
 //!   `arca desarmar` o resolve.
@@ -81,7 +81,7 @@ pub enum Entrada {
 
     /// Chamava-se `Clonezilla` e foi **renomeada**, nunca duplicada. O parser
     /// da E2 distingue as duas por [`Procedencia`], e criar outra ao lado
-    /// deixaria a maquina com duas formas de bootar no Clonezilla — uma delas
+    /// deixaria o computador com duas formas de bootar no Clonezilla — uma delas
     /// sem ninguem olhando.
     MigradaDaLegada { de: String },
 }
@@ -173,7 +173,7 @@ pub fn executar(
 
     // C-4 e C-6, nesta ordem, antes das tres gravacoes. Nenhuma das duas arma
     // coisa alguma — renomear uma descricao e acertar para onde uma entrada
-    // aponta nao mudam o que a maquina faz no proximo reinicio —, e falhar
+    // aponta nao mudam o que o computador faz no proximo reinicio —, e falhar
     // aqui deixa o dispositivo como estava.
     let (identificador, entrada) = migrar_a_entrada(ferramenta)?;
     let alvo = apontar_para_o_arcaboot(ferramenta, &identificador, &alvo_desejado)?;
@@ -206,10 +206,10 @@ pub fn executar(
     };
     estado::gravar(arquivos, &caminho_do_estado, &estado_do_job)?;
 
-    // 2. O que a maquina executa se bootar no dispositivo.
+    // 2. O que o computador executa se bootar no dispositivo.
     arquivos.escrever_atomico(&caminho_do_grub, &armado)?;
 
-    // 3. O que faz a maquina bootar no dispositivo sozinha.
+    // 3. O que faz o computador bootar no dispositivo sozinho.
     marcar_o_boot_unico(ferramenta, &identificador, &gerenciador_antes)?;
 
     Ok(Armado {
@@ -229,7 +229,7 @@ pub fn executar(
 /// # Isto nasceu de uma operação que foi desligada no meio
 ///
 /// Em 23/08/2026, na E11, uma verificação armada foi disparada e **não
-/// aconteceu**: a máquina reiniciou, o menu do Clonezilla apareceu, e quem
+/// aconteceu**: o computador reiniciou, o menu do Clonezilla apareceu, e quem
 /// estava na frente da tela viu que não era o Windows e desligou. Não havia
 /// defeito nenhum — era o funcionamento normal, e a tela do ARCA não dizia
 /// isso.
@@ -379,7 +379,7 @@ pub fn montar_as_linhas(armado: &Armado) -> String {
 
 /// C-4: acha a entrada do ARCA e, sendo a legada, renomeia-a.
 ///
-/// Renomeia, e nao cria outra. A entrada desta maquina ja tem o `.efi` certo,
+/// Renomeia, e nao cria outra. A entrada deste computador ja tem o `.efi` certo,
 /// o `device` certo e um GUID que o firmware conhece; o que ela nao tinha era
 /// o nome. Criar uma segunda deixaria duas entradas apontando para o mesmo
 /// lugar, e a ordem de boot passaria a ter uma que o ARCA nao gerencia.
@@ -477,11 +477,11 @@ fn apontar_para_o_arcaboot(
 ///
 /// # O ARCA nao poe a entrada na ordem de boot, e isso e C-5
 ///
-/// Medido em 22/08/2026, nesta maquina, com o `displayorder` do `{fwbootmgr}`
+/// Medido em 22/08/2026, neste computador, com o `displayorder` do `{fwbootmgr}`
 /// trazendo **so** o `{bootmgr}`: o `bcdedit` aceita `bootsequence` para uma
 /// entrada que nao esta nele — set, releitura, e la esta ela. Pôr a entrada na
 /// ordem para "garantir" que o boot funcione seria exatamente o que C-5
-/// proibe, e e permanente: desfeito o job, a maquina continuaria com um
+/// proibe, e e permanente: desfeito o job, o computador continuaria com um
 /// caminho a mais para bootar no dispositivo.
 ///
 /// **E o firmware honra a marca assim**, o que aquela medicao nao alcancava. O
@@ -521,7 +521,7 @@ fn marcar_o_boot_unico(
 
     // C-5 antes do resto: uma ordem permanente alterada e falha mesmo que o
     // boot unico tenha pegado. Conferir depois deixaria o ARCA relatar exito
-    // sobre uma maquina cuja configuracao de boot ele mudou para sempre.
+    // sobre um computador cuja configuracao de boot ele mudou para sempre.
     if depois.ordem_permanente != antes.ordem_permanente {
         return Err(Erro::OrdemPermanenteAlterada {
             antes: antes.ordem_permanente.join(", "),
@@ -531,7 +531,7 @@ fn marcar_o_boot_unico(
 
     // A marca tem de existir **e** apontar para esta entrada. "Ha algum boot
     // unico" nao basta: um `bootsequence` deixado por outra coisa faria o ARCA
-    // dizer que armou enquanto a maquina bootaria noutro lugar.
+    // dizer que armou enquanto o computador bootaria noutro lugar.
     if !depois
         .boot_unico
         .iter()
@@ -562,8 +562,8 @@ fn marcar_o_boot_unico(
     // duas em disco. **Que o slot troque de dono nesse intervalo, sem
     // reinicio, nao foi medido** — nas seis releituras do marco nada mudou. A
     // defesa esta aqui porque custa uma leitura que a funcao vizinha ja sabe
-    // fazer, e porque o modo de falha e o pior deste comando: reiniciar a
-    // maquina para uma entrada que nao e a do ARCA, tendo dito que armou.
+    // fazer, e porque o modo de falha e o pior deste comando: reiniciar o
+    // computador para uma entrada que nao e a do ARCA, tendo dito que armou.
     //
     // A identidade e a **descricao**, que e por onde `Leitura::entrada_do_arca`
     // sempre achou a entrada. Ver `firmware::e_descricao_do_arca`.
@@ -615,7 +615,7 @@ mod testes {
     fn o_aviso_da_espera_diz_o_tempo_do_timeout_do_grub_deste_dispositivo() {
         // O número não é escolhido: é o `set timeout` do `grub.cfg` que está no
         // dispositivo. Se ele mudar, o aviso passa a mentir — e o modo de falha
-        // é alguém desligar a máquina durante uma espera que a tela disse ser
+        // é alguém desligar o computador durante uma espera que a tela disse ser
         // mais curta do que é.
         let timeout = INERTE
             .lines()
@@ -802,7 +802,7 @@ mod testes {
     const BYTES: [u8; 8] = [0xa3, 0xf1, 0xc9, 0xe0, 0x7b, 0x2d, 0x48, 0x56];
     const SELO: &str = "a3f1c9e07b2d4856";
 
-    /// Um `{fwbootmgr}` como o `bcdedit` desta maquina o enumera.
+    /// Um `{fwbootmgr}` como o `bcdedit` deste computador o enumera.
     ///
     /// A ordem permanente e a **medida**: so o `{bootmgr}`. A entrada do ARCA
     /// nao esta nela, e e sobre essa configuracao que o boot unico tem de
@@ -825,8 +825,8 @@ mod testes {
         dispositivo::encontrar(&DiscosDeMentira::com_dispositivo()).unwrap()
     }
 
-    /// O firmware desta maquina: entrada `ARCA`, sem boot unico.
-    fn firmware_desta_maquina() -> FirmwareDeMentira {
+    /// O firmware deste computador: entrada `ARCA`, sem boot unico.
+    fn firmware_deste_computador() -> FirmwareDeMentira {
         FirmwareDeMentira::novo()
             .respondendo(FIRMWARE, PT)
             .respondendo(FWBOOTMGR, &fwbootmgr(None))
@@ -866,7 +866,7 @@ mod testes {
         // deu boot, e ela tem de ser a mesma do `estado.json` — e a que o
         // `arca resultado` nomeia como quem armou.
         let arquivos = arquivos();
-        armar_com(&arquivos, &firmware_desta_maquina()).expect("arma");
+        armar_com(&arquivos, &firmware_deste_computador()).expect("arma");
 
         let estado = arquivos.conteudo_de(ESTADO).expect("estado gravado");
         assert!(
@@ -890,7 +890,7 @@ mod testes {
     #[test]
     fn armar_grava_as_tres_coisas_e_confere_o_boot_unico() {
         let arquivos = arquivos();
-        let ferramenta = firmware_desta_maquina();
+        let ferramenta = firmware_deste_computador();
 
         let armado = armar_com(&arquivos, &ferramenta).expect("arma");
 
@@ -952,7 +952,7 @@ mod testes {
         // slot `Boot####` da NVRAM, e o firmware reescreve os slots.
         //
         // Sem esta conferencia o ARCA armaria o slot, veria o proprio GUID no
-        // `bootsequence`, e relataria exito — com a maquina reiniciando para
+        // `bootsequence`, e relataria exito — com o computador reiniciando para
         // uma entrada que nao e a dele. A marca esta la; o dono e outro.
         let ferramenta = FirmwareDeMentira::novo()
             .respondendo(FWBOOTMGR, &fwbootmgr(Some(GUID)))
@@ -1048,7 +1048,7 @@ mod testes {
         // O que a E7 escreve, a E4 desfaz. Se algum dia o bloco derivado
         // deixar de ser removivel, e aqui que aparece.
         let arquivos = arquivos();
-        armar_com(&arquivos, &firmware_desta_maquina()).expect("arma");
+        armar_com(&arquivos, &firmware_deste_computador()).expect("arma");
 
         let armado = arquivos.conteudo_de(GRUB).unwrap();
         assert_eq!(grub::desarmar(&armado).expect("desarma").texto, INERTE);
@@ -1187,8 +1187,8 @@ mod testes {
     #[test]
     fn a_marca_que_nao_pega_e_falha_com_o_grub_ja_armado() {
         // O terceiro dos tres estados intermediarios, e o que o cabecalho
-        // deste modulo descreve: estado e receita gravados, marca nao. A
-        // maquina reinicia no Windows, e `arca desarmar` resolve. O que **nao**
+        // deste modulo descreve: estado e receita gravados, marca nao. O
+        // computador reinicia no Windows, e `arca desarmar` resolve. O que **nao**
         // pode acontecer e o comando seguir para o reinicio.
         let arquivos = arquivos();
         let ferramenta = FirmwareDeMentira::novo()
@@ -1216,7 +1216,7 @@ mod testes {
     #[test]
     fn uma_marca_apontando_para_outra_entrada_nao_passa_por_armada() {
         // "Ha algum boot unico" nao basta. Um `bootsequence` deixado por outra
-        // coisa faria o ARCA dizer que armou enquanto a maquina bootaria em
+        // coisa faria o ARCA dizer que armou enquanto o computador bootaria em
         // outro lugar — e o reinicio viria logo depois.
         let arquivos = arquivos();
         let ferramenta = FirmwareDeMentira::novo()
@@ -1235,7 +1235,7 @@ mod testes {
         // C-5. A conferencia vem **antes** da do boot unico de proposito: uma
         // ordem permanente alterada e falha ainda que a marca tenha pegado, e
         // relatar exito ali seria o ARCA dizer que fez o certo depois de mudar
-        // para sempre a configuracao de boot da maquina.
+        // para sempre a configuracao de boot do computador.
         let arquivos = arquivos();
         let ferramenta = FirmwareDeMentira::novo()
             .respondendo(FIRMWARE, PT)
@@ -1299,7 +1299,7 @@ mod testes {
         // O "Acesso negado" do teste acima continua sendo recusa: la nao ha
         // listagem nenhuma. Aqui ha, e ela responde.
         let arquivos = arquivos();
-        let ferramenta = firmware_desta_maquina()
+        let ferramenta = firmware_deste_computador()
             .listando_e_recusando_no_fim(1, "Foi especificado um dispositivo inexistente.");
 
         let armado = armar_com(&arquivos, &ferramenta).expect("a listagem veio inteira");
@@ -1324,7 +1324,7 @@ mod testes {
         let arquivos = ArquivosEmMemoria::novo().com(GRUB, armada);
 
         assert!(matches!(
-            armar_com(&arquivos, &firmware_desta_maquina()).unwrap_err(),
+            armar_com(&arquivos, &firmware_deste_computador()).unwrap_err(),
             Erro::GrubRecusado(grub::RecusaDoGrub::JaArmado)
         ));
         assert_eq!(arquivos.conteudo_de(GRUB).as_deref(), Some(armada));
@@ -1339,7 +1339,7 @@ mod testes {
 
         let erro = executar(
             &arquivos,
-            &firmware_desta_maquina(),
+            &firmware_deste_computador(),
             &EntropiaDeMentira::recusando(),
             &RelogioParado::em("2026-08-22T19:14:03"),
             &Pedir {
@@ -1361,7 +1361,7 @@ mod testes {
         // verdade — e nao um `Estado` montado por teste. E o unico jeito de o
         // campo novo da E8 nao passar despercebido aqui.
         let arquivos = arquivos();
-        let armado = armar_com(&arquivos, &firmware_desta_maquina()).expect("arma");
+        let armado = armar_com(&arquivos, &firmware_deste_computador()).expect("arma");
 
         let lido = estado::ler(&arquivos, &armado.caminho_do_estado).expect("relê");
         assert_eq!(lido.selo, armado.selo);

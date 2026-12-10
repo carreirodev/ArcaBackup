@@ -86,7 +86,7 @@ pub enum Comando {
 
         /// Instala o Clonezilla deste arquivo, sem baixar nada.
         //
-        // PR-2. E o que salva quando a maquina que precisa preparar o
+        // PR-2. E o que salva quando o computador que precisa preparar o
         // dispositivo e justamente a que esta sem Windows — e sem rede.
         #[arg(long, value_name = "CAMINHO")]
         iso: Option<PathBuf>,
@@ -137,8 +137,8 @@ pub enum Comando {
     // # Por que ele nao tem argumento nenhum
     //
     // Os outros tres comandos que armam nomeiam uma imagem. A sondagem nao
-    // opera sobre imagem nenhuma — ela pergunta *"que discos ha nesta
-    // maquina?"* —, e ela existe justamente para o dispositivo que **ainda
+    // opera sobre imagem nenhuma — ela pergunta *"que discos ha neste
+    // computador?"* —, e ela existe justamente para o dispositivo que **ainda
     // nao tem imagem** (§4.5, P-26). Um argumento aqui seria um valor que
     // receita nenhuma usa.
     Sondar,
@@ -350,7 +350,7 @@ mod testes {
     #[test]
     fn sondar_nao_aceita_argumento_nenhum() {
         // A sondagem nao opera sobre imagem nenhuma — ela pergunta *"que discos
-        // ha nesta maquina?"* —, e ela existe justamente para o dispositivo que
+        // ha neste computador?"* —, e ela existe justamente para o dispositivo que
         // ainda nao tem imagem. Um nome aqui seria um valor que receita nenhuma
         // usa, e a superficie o recusa em vez de ignorar em silencio.
         assert_eq!(analisar(&["arca", "sondar"]).comando, Comando::Sondar);

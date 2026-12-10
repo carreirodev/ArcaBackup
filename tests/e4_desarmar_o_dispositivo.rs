@@ -3,7 +3,7 @@
 //! Os testes de `src/grub.rs` provam que o desarmar devolve o inerte a partir
 //! das copias preservadas em `recursos/capturas/`. Este arquivo prova a outra
 //! metade: que aquelas copias **continuam sendo** o que esta no dispositivo, e
-//! que o `grub.cfg` que a maquina boota hoje e de fato o inerte que a E4
+//! que o `grub.cfg` que o computador boota hoje e de fato o inerte que a E4
 //! reproduz.
 //!
 //! Sao coisas diferentes, e a segunda envelhece sozinha: uma atualizacao do
@@ -20,7 +20,7 @@
 //!
 //! # Nenhum teste daqui escreve
 //!
-//! O `grub.cfg` e o arquivo de que a maquina depende para bootar, e um teste
+//! O `grub.cfg` e o arquivo de que o computador depende para bootar, e um teste
 //! nao e lugar de descobrir isso. Quem escreve nele e o `arca desarmar`, com
 //! o dispositivo conectado e alguem olhando. Aqui so se lê e se compara.
 

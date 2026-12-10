@@ -192,7 +192,7 @@ fn o_msft_disk_bate_byte_a_byte_com_a_gpt_de_dentro_da_imagem() {
     //
     // Desde o ADR-0030 o dispositivo carrega imagens de varios computadores, e
     // um dispositivo so com imagens de outro e um estado normal: nenhum disco
-    // desta maquina casa com elas, e o teste nao tem o que conferir. Separar
+    // deste computador casa com elas, e o teste nao tem o que conferir. Separar
     // as imagens pela placa do `Info-dmi.txt` mantem a defesa do `assert` do
     // fim: se **ha** imagem deste computador e nenhum disco casou, falha.
     let (Some(discos), todas) = (discos(), origens()) else {
@@ -220,7 +220,7 @@ fn o_msft_disk_bate_byte_a_byte_com_a_gpt_de_dentro_da_imagem() {
             .iter()
             .find(|disco| blkdev::mesmo_modelo(&disco.modelo, &origem.modelo))
         else {
-            eprintln!("pulado: `{}` nao esta nesta maquina", origem.modelo);
+            eprintln!("pulado: `{}` nao esta neste computador", origem.modelo);
             continue;
         };
         let Some(medida) = disco.medida else {
@@ -249,14 +249,14 @@ fn o_msft_disk_bate_byte_a_byte_com_a_gpt_de_dentro_da_imagem() {
 
     assert!(
         conferidos > 0,
-        "nenhum disco desta maquina casou com imagem nenhuma — o teste nao exercitou nada"
+        "nenhum disco deste computador casou com imagem nenhuma — o teste nao exercitou nada"
     );
 }
 
 #[test]
 fn o_win32_diskdrive_nao_bate_e_a_diferenca_e_o_truncamento_chs() {
     // O outro lado da mesma medicao, e ele tem de continuar falso. Um dia em
-    // que os dois numeros coincidirem nesta maquina, o teste acima passaria a
+    // que os dois numeros coincidirem neste computador, o teste acima passaria a
     // provar menos do que diz — e este avisa.
     let (Some(discos), origens) = (discos(), origens()) else {
         return;
@@ -300,7 +300,7 @@ fn o_win32_diskdrive_nao_bate_e_a_diferenca_e_o_truncamento_chs() {
 }
 
 #[test]
-fn o_disco_desta_maquina_cabe_em_si_mesmo_pela_regua_certa() {
+fn o_disco_deste_computador_cabe_em_si_mesmo_pela_regua_certa() {
     // O caso mais simples da restauracao, e o que a regua errada quebraria:
     // restaurar a imagem de volta no disco de que ela veio.
     let (Some(discos), origens) = (discos(), origens()) else {
@@ -380,7 +380,7 @@ fn a_mesa_diz_se_o_dispositivo_e_menor_que_a_origem() {
 #[test]
 fn o_help_do_ocs_sr_continua_dizendo_que_o_destino_menor_e_recusado() {
     // P-17, fechada na E9 contra o original. O `ocs-sr-help.txt` e o help
-    // **desta** versao, tirado desta maquina — e ele diz o contrario do que
+    // **desta** versao, tirado deste computador — e ele diz o contrario do que
     // R-7 supunha: o Clonezilla confere e **desiste**, em vez de corromper.
     //
     // A recusa do ARCA continua valendo, e por outro motivo: a do Clonezilla
@@ -429,7 +429,7 @@ fn o_help_do_ocs_sr_continua_dizendo_que_o_destino_menor_e_recusado() {
 fn o_desfecho_da_restauracao_e_julgado_como_operacao_concluida() {
     // **As duas pontas do selo, e cada uma escrita de um lado do reinicio.**
     //
-    // O `estado.json` saiu do Windows, do `arca restore`, antes de a maquina
+    // O `estado.json` saiu do Windows, do `arca restore`, antes de o computador
     // desligar. O `arca-fim.txt` saiu do `bash` do live, do outro lado, e o
     // Windows que o le agora nem e o mesmo — ele veio de dentro da imagem.
     // Entre um e outro o disco inteiro foi apagado e reescrito.
@@ -608,7 +608,7 @@ fn depois_da_restauracao_nenhuma_entrada_da_ordem_leva_ao_dispositivo() {
     // A entrada `{687478f2}` `UEFI OS` sumiu **inteira**, e nao so da ordem.
     // Ela e a que o firmware criou durante o boot do backup, e o `bcdedit` a
     // lista como `Aplicativo de Firmware` — o que ele mostra para uma entrada
-    // que nao e objeto do BCD. Foi por ela que a maquina bootou em 22/08.
+    // que nao e objeto do BCD. Foi por ela que o computador bootou em 22/08.
     assert!(
         ANTES.contains("687478f2") && !DEPOIS.contains("687478f2"),
         "a entrada que o firmware criou nao e a que separa as duas leituras"

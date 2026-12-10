@@ -484,7 +484,7 @@ mod testes {
     use crate::portas::TipoDeMidia;
     use crate::preparacao::TIPO_GPT_DADOS_BASICOS;
 
-    /// A resposta desta máquina em 23/08/2026, com os três discos na mesa.
+    /// A resposta deste computador em 23/08/2026, com os três discos na mesa.
     const DESTA_MESA: &str = concat!(
         r#"[{"Indice":1,"Modelo":"JMicron Generic","ModeloWmi":"JMicron Generic SCSI Disk Device","#,
         r#""Tamanho":480103981056,"Barramento":"USB","Midia":"External hard disk media","#,

@@ -106,7 +106,7 @@ pub enum Erro {
     /// identificador.
     ///
     /// Zero é o `bcdedit` tendo recusado sem dizer; mais de um não diz qual
-    /// vale, e escolher o errado apontaria o boot da máquina para outro lugar.
+    /// vale, e escolher o errado apontaria o boot do computador para outro lugar.
     ///
     /// A resposta do `bcdedit` saiu da tela na WPC-670 (08/12/2026) e
     /// continua no `arca.log`, que registra o erro inteiro.
@@ -179,7 +179,7 @@ pub enum Erro {
     /// so o proprio dispositivo.
     ///
     /// Sem ele nao ha o que clonar, e nao ha como calcular o espaco de B-4.
-    /// **Nao se supoe que e o disco 0**: numa maquina com dois discos isso
+    /// **Nao se supoe que e o disco 0**: num computador com dois discos isso
     /// daria a origem errada, e a origem errada e o que a receita nomeia.
     #[error("o disco do Windows nao foi encontrado, e sem ele nao ha o que copiar")]
     OrigemDesconhecida,
@@ -308,7 +308,7 @@ pub enum Erro {
     /// C-3 do lado de armar: mandou-se marcar o boot unico e a releitura nao
     /// mostra a marca, ou mostra uma apontando para outra entrada.
     ///
-    /// O dispositivo fica com receita gravada e a maquina reinicia no Windows.
+    /// O dispositivo fica com receita gravada e o computador reinicia no Windows.
     /// O que este erro impede e o reinicio: um ARCA que reiniciasse aqui
     /// dispararia o reinicio sem saber se armou.
     #[error("o boot unico nao foi armado, e o computador nao foi reiniciado. Rode: arca desarmar")]
@@ -332,7 +332,7 @@ pub enum Erro {
     ///
     /// Sem esta conferencia, um slot que trocasse de dono entre a leitura e a
     /// escrita faria o ARCA armar **outra entrada**, ver o proprio GUID no
-    /// `bootsequence`, e relatar exito — com a maquina reiniciando para o
+    /// `bootsequence`, e relatar exito — com o computador reiniciando para o
     /// lugar errado. E exatamente o modo de falha que o comentario de
     /// `marcar_o_boot_unico` ja nomeava, e contra o qual o GUID sozinho nao
     /// bastava.
@@ -444,7 +444,7 @@ pub enum Erro {
     /// E o modo de falha medido do `bcdedit` desde a E2 — responder "êxito"
     /// sem ter escrito —, e por isso quem responde e sempre o `/enum` (C-3).
     /// A consequencia de deixar passar e concreta: quem lesse a tela acharia
-    /// que a maquina volta ao Windows, e ela continuaria bootando no
+    /// que o computador volta ao Windows, e ela continuaria bootando no
     /// dispositivo a cada reinicio.
     #[error(
         "o Windows nao voltou para o topo da ordem de boot. Remova o dispositivo antes de religar"

@@ -2,7 +2,7 @@
 //!
 //! # O que o WMI resolve, e que tres coisas separadas dependiam dele
 //!
-//! Medido em 22/08/2026, nesta maquina, **sem elevacao e sem abrir handle
+//! Medido em 22/08/2026, neste computador, **sem elevacao e sem abrir handle
 //! nenhum**:
 //!
 //! ```text
@@ -47,7 +47,7 @@
 //!
 //! **1. O CLIXML vai para o stderr.** Com `-EncodedCommand`, o PowerShell
 //! despeja registros de progresso em CLIXML no **stderr** — 628 bytes de
-//! `#< CLIXML ... Preparando modulos para primeiro uso` nesta maquina. O
+//! `#< CLIXML ... Preparando modulos para primeiro uso` neste computador. O
 //! stdout sai limpo. Isto importa porque
 //! [`crate::adaptadores::windows::firmware::Bcdedit`] **concatena stdout e
 //! stderr**, e copiar aquele padrao para ca colaria XML antes do JSON. Aqui
@@ -500,8 +500,8 @@ mod testes {
         assert!(erro.to_string().contains("UUID="), "{erro}");
     }
 
-    /// A resposta desta maquina, copiada da execucao de 22/08/2026.
-    const DESTA_MAQUINA: &str = concat!(
+    /// A resposta deste computador, copiada da execucao de 22/08/2026.
+    const DESTE_COMPUTADOR: &str = concat!(
         r#"[{"Index":0,"Model":"KINGSTON SNV3S500G","Size":500105249280,"#,
         r#""Letras":["C:"],"Livre":387131686912},"#,
         r#"{"Index":1,"Model":"KGSSE100 256 SCSI Disk Device","Size":256052966400,"#,
@@ -509,8 +509,8 @@ mod testes {
     );
 
     #[test]
-    fn os_dois_discos_desta_maquina_sao_lidos() {
-        let discos = ler(DESTA_MAQUINA).expect("o JSON desta maquina se lê");
+    fn os_dois_discos_deste_computador_sao_lidos() {
+        let discos = ler(DESTE_COMPUTADOR).expect("o JSON deste computador se lê");
         assert_eq!(discos.len(), 2);
 
         assert_eq!(discos[0].indice, 0);
@@ -551,7 +551,7 @@ mod testes {
     #[test]
     fn os_dois_rotulos_estao_no_mesmo_disco_fisico() {
         // A prova que fecha a pendencia de `Dispositivo::boot`.
-        let discos = ler(DESTA_MAQUINA).unwrap();
+        let discos = ler(DESTE_COMPUTADOR).unwrap();
         let com_os_dois = discos
             .iter()
             .find(|disco| disco.tem_a_letra('E') && disco.tem_a_letra('R'))
@@ -565,7 +565,7 @@ mod testes {
         // O disco 0 tem quatro particoes e so o `C:` tem letra. As outras tres
         // somam ~1,3 GB que a soma por volume ignoraria — e o
         // `Win32_DiskPartition` nem enxerga a MSR.
-        let discos = ler(DESTA_MAQUINA).unwrap();
+        let discos = ler(DESTE_COMPUTADOR).unwrap();
         assert_eq!(discos[0].em_uso_bytes, 500_105_249_280 - 387_131_686_912);
 
         // E o numero e maior do que o "em uso no `C:`" que o `Win32_LogicalDisk`
@@ -657,7 +657,7 @@ mod testes {
 
     #[test]
     fn a_lista_vazia_nao_e_erro() {
-        // Uma maquina sem disco enumeravel e absurda, e ainda assim: lista
+        // Um computador sem disco enumeravel e absurda, e ainda assim: lista
         // vazia e uma resposta, e quem decide o que fazer com ela e o pre-voo.
         assert!(ler("[]").unwrap().is_empty());
     }

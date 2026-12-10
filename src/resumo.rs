@@ -242,7 +242,7 @@ mod testes {
 
     /// A resposta de `certutil -hashfile D:\2026-08-22_Apps\disk MD5`,
     /// transcrita da medicao de 23/08/2026. As linhas 0 e 2 estao **em
-    /// portugues**, que e como esta maquina responde.
+    /// portugues**, que e como este computador responde.
     const CERTUTIL_MD5: &str = concat!(
         "MD5 hash de D:\\2026-08-22_Apps\\disk:\r\n",
         "abfcd722bf8588a8377df1f5df0726b3\r\n",
@@ -270,7 +270,7 @@ mod testes {
     }
 
     #[test]
-    fn o_md5_sai_da_resposta_medida_nesta_maquina() {
+    fn o_md5_sai_da_resposta_medida_neste_computador() {
         let resumo = do_certutil(&saida(0, CERTUTIL_MD5), Algoritmo::Md5).unwrap();
         assert_eq!(resumo.como_texto(), "abfcd722bf8588a8377df1f5df0726b3");
 

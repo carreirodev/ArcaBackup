@@ -28,7 +28,7 @@
 //!
 //! # A regua, e o que ela custou descobrir
 //!
-//! Medido nesta maquina em 23/08/2026, para o **mesmo** disco:
+//! Medido neste computador em 23/08/2026, para o **mesmo** disco:
 //!
 //! | Fonte | Bytes | Setores |
 //! |---|---|---|
@@ -112,8 +112,8 @@ pub enum SemMedida {
     /// **Exigido, e nao opcional.** A primeira versao deste modulo deixava o
     /// modelo cair para cadeia vazia, e o vazio viajava: a conferencia de R-2
     /// comparava `blkdev.list` contra `""` e recusava uma imagem coerente por
-    /// "as fontes discordam"; a busca do destino dizia "nenhum disco desta
-    /// maquina tem o modelo ``"; e a tela do §6.1 imprimia
+    /// "as fontes discordam"; a busca do destino dizia "nenhum disco deste
+    /// computador tem o modelo ``"; e a tela do §6.1 imprimia
     /// `Origem da imagem:  · nvme0n1`. E o mesmo raciocinio do leitor do WMI,
     /// que exige o `Model` em vez de supor: **o modelo e a identidade do
     /// disco**, e uma identidade vazia casa com tudo ou com nada, conforme o
@@ -256,8 +256,8 @@ mod testes {
     }
 
     #[test]
-    fn a_medida_da_imagem_bate_com_o_msft_disk_desta_maquina() {
-        // O numero do `Get-Disk` desta maquina, medido em 23/08/2026. E o
+    fn a_medida_da_imagem_bate_com_o_msft_disk_deste_computador() {
+        // O numero do `Get-Disk` deste computador, medido em 23/08/2026. E o
         // ponto inteiro do ADR-0010: as duas pontas da comparacao de R-7 tem
         // de sair da mesma regua, e saem.
         assert_eq!(desta_imagem().bytes(), 500_107_862_016);
@@ -350,7 +350,7 @@ mod testes {
         // disco, e uma identidade vazia casa com tudo ou com nada conforme o
         // lado de que se olha: a conferencia de R-2 recusaria uma imagem
         // coerente por "as fontes discordam", e a busca do destino diria
-        // "nenhum disco desta maquina tem o modelo ``".
+        // "nenhum disco deste computador tem o modelo ``".
         let texto = "Disk /dev/sda: 500103450 sectors, 238.5 GiB\nSector size (logical/physical): 512/512 bytes\n";
         assert_eq!(
             ler("sda-gpt.sgdisk", texto),

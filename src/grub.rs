@@ -26,12 +26,12 @@
 //!
 //! Este achado nao esta no PRD nem no plano, e passou tres etapas sem
 //! aparecer. Inserir o `menuentry` do ARCA **nao arma nada**: ele vira mais
-//! uma linha no menu, e a maquina continua esperando trinta segundos e
+//! uma linha no menu, e o computador continua esperando trinta segundos e
 //! bootando no Clonezilla normal. Quem faz o boot ser desatendido e o
 //! `set default` apontar para o id do ARCA. As tres capturas provam os dois
 //! lados: `grub-backup-arca-teste-02.cfg` e
 //! `grub-restauracao-arca-teste-02.cfg` tem o `menuentry` e **nao** tem o
-//! `set default` — nesse estado a maquina nao executaria receita nenhuma.
+//! `set default` — nesse estado o computador nao executaria receita nenhuma.
 //!
 //! Dai a ordem de importancia do desarmar: devolver o `set default` e o que
 //! torna o dispositivo inerte; tirar o bloco e higiene. As duas acontecem na
@@ -82,7 +82,7 @@ const SET_DEFAULT: &str = "set default";
 pub enum RecusaDoGrub {
     /// Achou o `menuentry` do ARCA e nao achou a chave que o fecha. Remover
     /// ate o fim do arquivo truncaria o `grub.cfg`, e um `grub.cfg` truncado
-    /// e uma maquina que nao boota.
+    /// e um computador que nao boota.
     BlocoSemFechamento { linha: usize },
 
     /// Nao ha linha `set default` nenhuma. Sem ela o `grub` boota o indice 0,
@@ -579,7 +579,7 @@ mod testes {
     fn o_set_default_e_devolvido_mesmo_sem_bloco_para_remover() {
         // As capturas `teste-02` tem o bloco e **nao** tem o `set default`
         // apontando para ele. O caso simetrico — `set default` apontando para
-        // o ARCA sem bloco nenhum — e uma maquina que reinicia e para num
+        // o ARCA sem bloco nenhum — e um computador que reinicia e para num
         // menuentry inexistente. Desarmar cobre os dois.
         let so_o_default = INERTE.replace(
             &format!("{SET_DEFAULT}=\"{ID_INERTE}\""),
@@ -670,7 +670,7 @@ mod testes {
     fn as_outras_copias_estao_meio_armadas_e_a_diferenca_e_so_o_set_default() {
         // O achado desta etapa, virado teste. Tres das quatro copias tem o
         // `menuentry` do ARCA e o `{SET_DEFAULT}` ainda em `live-default`.
-        // Nesse estado a maquina espera trinta segundos e boota no menu
+        // Nesse estado o computador espera trinta segundos e boota no menu
         // normal do Clonezilla — **nao executa receita nenhuma**. Rearmadas,
         // elas diferem da copia numa linha so, e e essa linha que separa
         // "aparece no menu" de "roda sozinho".
@@ -738,7 +738,7 @@ mod testes {
     #[test]
     fn armar_sobre_um_grub_cfg_ja_armado_e_recusado() {
         // Quem arma desarma antes (C-1). Dois blocos com o mesmo `--id` seriam
-        // ambiguidade gravada num arquivo de que a maquina depende para
+        // ambiguidade gravada num arquivo de que o computador depende para
         // bootar.
         let armada = armar(INERTE, &bloco_de_exemplo()).expect("arma");
         assert_eq!(
@@ -752,7 +752,7 @@ mod testes {
     #[test]
     fn bloco_sem_chave_de_fechamento_e_recusa_e_nao_truncamento() {
         // O modo de falha mais caro que este modulo poderia ter: remover ate
-        // o fim do arquivo. Um `grub.cfg` truncado e uma maquina que nao
+        // o fim do arquivo. Um `grub.cfg` truncado e um computador que nao
         // boota, e um `grub.cfg` armado ainda boota — entao recusar e melhor.
         let quebrada = format!(
             "set default=\"{ID_INERTE}\"\nmenuentry \"x\" --id {ID_DO_ARCA} {{\n  search\nmenuentry \"y\" --id {ID_INERTE} {{\n"
@@ -990,7 +990,7 @@ mod testes {
     fn o_arquivo_em_crlf_continua_em_crlf() {
         // O `grub.cfg` deste dispositivo e LF, e o `.gitattributes` o mantem
         // assim. Um checkout com outra configuracao, ou um dispositivo
-        // preparado noutra maquina, nao pode fazer o desarmar reescrever o
+        // preparado noutro computador, nao pode fazer o desarmar reescrever o
         // arquivo inteiro com outras quebras de linha.
         let armada_crlf = ARMADAS[2].1.replace('\n', "\r\n");
         let inerte_crlf = INERTE.replace('\n', "\r\n");

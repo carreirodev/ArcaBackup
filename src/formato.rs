@@ -69,7 +69,7 @@ pub fn dia_e_mes(momento: Option<DateTime<Local>>) -> String {
 /// mesmo dia nao tem nome nenhum que as separe — a pasta e fixa e a segunda
 /// substitui a primeira. Sem a hora, `lido da sondagem de 23/08` nao distingue
 /// a medicao de cinco minutos atras da de manhã, e e justamente essa distancia
-/// que decide se ela ainda descreve esta maquina.
+/// que decide se ela ainda descreve este computador.
 ///
 /// **Continua sendo informativo**: nada compara este valor com nada (S-6).
 ///

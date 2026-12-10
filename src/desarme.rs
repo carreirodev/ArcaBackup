@@ -19,7 +19,7 @@
 //!
 //! # O `bcdedit` chama de erro nao ter o que apagar
 //!
-//! Medido em 22/08/2026, nesta maquina, com o `{fwbootmgr}` sem
+//! Medido em 22/08/2026, neste computador, com o `{fwbootmgr}` sem
 //! `bootsequence`:
 //!
 //! ```text
@@ -94,7 +94,7 @@ pub struct Desarme {
     /// `grub.cfg` que ja estava inerte sai da transformacao byte a byte igual
     /// ao que entrou, e regrava-lo nao mudaria nada — so abriria de novo a
     /// janela em que um desligamento pega o arquivo entre o temporario e a
-    /// renomeacao, num arquivo de que a maquina depende para bootar.
+    /// renomeacao, num arquivo de que o computador depende para bootar.
     pub grub_regravado: bool,
 
     pub boot_unico: MarcaDeBootUnico,
@@ -150,10 +150,10 @@ pub fn linha_do_desarme(desarme: Option<&Desarme>) -> String {
 /// Uma das duas metades pode falhar depois de a outra ter passado, e as duas
 /// ordens deixam estados diferentes:
 ///
-/// - `grub.cfg` inerte com a marca ainda no firmware: a maquina reinicia no
+/// - `grub.cfg` inerte com a marca ainda no firmware: o computador reinicia no
 ///   dispositivo e **para no menu normal do Clonezilla**. E o §6.4 do PRD,
 ///   sem nada de mais.
-/// - `grub.cfg` armado com a marca ja limpa: a maquina reinicia no Windows,
+/// - `grub.cfg` armado com a marca ja limpa: o computador reinicia no Windows,
 ///   e o dispositivo fica com uma receita esperando quem bootar nele por F12.
 ///
 /// O primeiro se resolve olhando uma tela; o segundo fica guardado. Dai o
@@ -370,7 +370,7 @@ mod testes {
     #[test]
     fn a_marca_que_sobrevive_a_escrita_e_falha() {
         // C-3: o sucesso do `bcdedit` nunca e prova. Um `bcdedit` que
-        // respondesse "êxito" e mantivesse a marca deixaria a maquina com boot
+        // respondesse "êxito" e mantivesse a marca deixaria o computador com boot
         // unico pendente e o ARCA dizendo que desarmou.
         let arquivos = ArquivosEmMemoria::novo().com(GRUB, INERTE);
         let ferramenta = FirmwareDeMentira::novo().respondendo(FWBOOTMGR, &fwbootmgr(Some(ALVO)));
@@ -444,7 +444,7 @@ mod testes {
     #[test]
     fn o_bcdedit_que_lista_e_recusa_no_fim_ainda_desarma() {
         // **C-15, medido em 27/08/2026.** Com a entrada `ARCA` apontando para
-        // uma particao que nao existe mais, todo `/enum` desta maquina lista
+        // uma particao que nao existe mais, todo `/enum` deste computador lista
         // tudo e sai com codigo 1. O desarmar le o `{fwbootmgr}` antes e
         // depois do `/deletevalue`; as duas leituras vieram inteiras, e e a
         // listagem que responde — nao o codigo. Um desarmar que morresse aqui
@@ -472,7 +472,7 @@ mod testes {
 
     #[test]
     fn o_grub_cfg_que_nao_da_para_entender_e_recusado_sem_ser_gravado() {
-        // Um `grub.cfg` truncado e uma maquina que nao boota; um armado ainda
+        // Um `grub.cfg` truncado e um computador que nao boota; um armado ainda
         // boota. Na duvida, nao gravar.
         let quebrado = format!(
             "set default=\"{ID_INERTE}\"\nmenuentry \"x\" --id {ID_DO_ARCA} {{\n  sem fechamento\n"

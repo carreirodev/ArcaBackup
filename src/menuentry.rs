@@ -13,7 +13,7 @@
 //! dispositivo e **daquela** versao do Clonezilla: `hostname=cl-3.3.3-15`, as
 //! blacklists de driver, `scsi_mod.use_blk_mq=0`, `nvme.poll_queues=1`.
 //! Escrever por cima um bloco fixo descartaria tudo isso em silencio, e o
-//! modo de falha e o Clonezilla nao subir na maquina de quem trocar de
+//! modo de falha e o Clonezilla nao subir no computador de quem trocar de
 //! dispositivo.
 //!
 //! # O modelo e o `live-toram`, e nao o `live-default`
@@ -68,7 +68,7 @@
 //! `scsi_mod.use_blk_mq=0` e `nvme.poll_queues=1`.
 //!
 //! A ultima e a que dói: a unica copia que provavelmente rodou desatendida e
-//! a que perdeu o parametro de NVMe, numa maquina cujo disco de origem e
+//! a que perdeu o parametro de NVMe, num computador cujo disco de origem e
 //! NVMe. Isso nao e argumento para transcrever a `teste-03` — e o contrario.
 //! Ela mostra o que acontece quando o bloco e montado a mao a partir de
 //! memoria em vez de derivado do arquivo, e ha teste fixando o achado.
@@ -121,7 +121,7 @@ pub enum RecusaDoMenuentry {
     /// Um `grub.cfg` de outra versao do Clonezilla pode nomear as entradas de
     /// outro jeito. Montar um bloco do zero seria escrever a linha de comando
     /// do kernel por conta propria, para um hardware que este binario nao
-    /// conhece — e o modo de falha e a maquina nao bootar.
+    /// conhece — e o modo de falha e o computador nao bootar.
     SemModelo,
 
     /// O bloco existe e nao tem linha `$linux_cmd`. Nao ha onde pôr a receita.
@@ -316,8 +316,8 @@ mod testes {
     #[test]
     fn derivar_do_inerte_produz_o_bloco_que_rodou_em_hardware() {
         // O oraculo desta etapa. O alvo nao e um bloco que este teste montou:
-        // e o `menuentry` que estava no `grub.cfg` do dispositivo quando a
-        // maquina bootou nele e gravou `ARCA-TESTE-02` sozinha.
+        // e o `menuentry` que estava no `grub.cfg` do dispositivo quando o
+        // computador bootou nele e gravou `ARCA-TESTE-02` sozinho.
         let derivado = derivar(INERTE, &parametros_da_teste_02()).expect("deriva");
         let que_rodou = grub::bloco_do_arca(TESTE_02).expect("a teste-02 tem bloco");
 
@@ -386,7 +386,7 @@ mod testes {
     fn a_teste_03_perdeu_nove_coisas_que_a_derivacao_preserva() {
         // A copia que provavelmente rodou desatendida — a unica com
         // `set default="arca-backup"` — e a que perdeu mais. A ultima da lista
-        // e a que dói: `nvme.poll_queues=1` sumiu numa maquina cujo disco de
+        // e a que dói: `nvme.poll_queues=1` sumiu num computador cujo disco de
         // origem e NVMe.
         //
         // Isto nao e argumento para transcrever a `teste-03`: e o que mostra o

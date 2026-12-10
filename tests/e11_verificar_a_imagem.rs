@@ -232,7 +232,7 @@ fn a_pasta_da_imagem_tem_arquivos_que_o_md5sums_nao_lista_e_isso_e_normal() {
 }
 
 #[test]
-fn o_certutil_desta_maquina_confirma_o_md5_que_o_clonezilla_registrou() {
+fn o_certutil_deste_computador_confirma_o_md5_que_o_clonezilla_registrou() {
     // **As duas pontas da comparacao, no hardware.** De um lado o `md5sum` do
     // Linux, que escreveu o `MD5SUMS` em 22/08; do outro o `certutil` do
     // Windows, lendo os mesmos bytes hoje. Duas ferramentas, dois sistemas
@@ -287,7 +287,7 @@ fn a_verificacao_de_uma_imagem_intacta_aprova() {
 
     // A mais leve, para o `cargo test` nao levar minutos. As tres desta mesa
     // passam dos 30 GB, e por isso a conferencia inteira e do comando, e nao
-    // daqui — ver `o_certutil_desta_maquina_confirma...`.
+    // daqui — ver `o_certutil_deste_computador_confirma...`.
     let Some((nome, caminho)) = imagens
         .into_iter()
         .min_by_key(|(_, caminho)| tamanho_da_pasta(caminho))

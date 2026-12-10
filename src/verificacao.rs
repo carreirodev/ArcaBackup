@@ -21,7 +21,7 @@
 //! | V-2, `--completo` | `ocs-chkimg` descomprime | **5 min 12 s** | 1 |
 //!
 //! O reinicio e o que separa as duas na pratica, e nao os dois minutos: V-2
-//! desliga a maquina, e quem esta trabalhando nela para de trabalhar.
+//! desliga o computador, e quem esta trabalhando nele para de trabalhar.
 //!
 //! # O que se pode achar, e a diferenca entre ausente e ilegivel
 //!

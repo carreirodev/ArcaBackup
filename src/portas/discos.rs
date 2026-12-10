@@ -50,7 +50,7 @@ pub struct Volume {
 ///
 /// # Por que este campo existe ao lado de `tamanho_bytes`
 ///
-/// Sao dois numeros do **mesmo** disco, e eles nao batem. Medido nesta maquina
+/// Sao dois numeros do **mesmo** disco, e eles nao batem. Medido neste computador
 /// em 23/08/2026, para o `KINGSTON SNV3S500G`:
 ///
 /// | Fonte | Bytes |
@@ -110,7 +110,7 @@ pub struct DiscoFisico {
     ///
     /// Contado como `tamanho do disco menos o livre nos volumes com letra`, e
     /// nao como a soma do que os volumes com letra usam. A diferenca importa
-    /// e foi medida: o disco desta maquina tem quatro particoes e so o `C:`
+    /// e foi medida: o disco deste computador tem quatro particoes e so o `C:`
     /// tem letra. As outras tres — ESP de 300 M, MSR de 16 M e recuperacao de
     /// 1 G — somam cerca de 1,3 GB que a soma por volume simplesmente ignora.
     /// Pior, o `Win32_DiskPartition` nem enxerga a MSR.
@@ -147,7 +147,7 @@ pub trait Discos {
 
     /// Os discos fisicos e o que mora em cada um.
     ///
-    /// Custa uma consulta ao WMI, que leva cerca de dois segundos nesta
-    /// maquina — por isso quem so precisa listar imagens nao chama.
+    /// Custa uma consulta ao WMI, que leva cerca de dois segundos neste
+    /// computador — por isso quem so precisa listar imagens nao chama.
     fn discos_fisicos(&self) -> Resultado<Vec<DiscoFisico>>;
 }

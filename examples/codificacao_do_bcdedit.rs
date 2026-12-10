@@ -5,7 +5,7 @@
 //! `String::from_utf8_lossy` sobre os bytes que o `bcdedit` devolveu. Se o
 //! `bcdedit` escreve numa pagina de codigo OEM — 850 num Windows em portugues
 //! —, cada acento vira `U+FFFD` em silencio. E este e o unico parser do
-//! sistema cuja leitura errada leva a maquina a bootar no lugar errado com uma
+//! sistema cuja leitura errada leva o computador a bootar no lugar errado com uma
 //! receita armada.
 //!
 //! Este exemplo respondeu medindo. Roda o `bcdedit` pelo mesmo caminho que o
@@ -16,14 +16,14 @@
 //!
 //! Mede tambem se a pagina de codigo do **console de quem chama** muda a
 //! resposta. Ela importa porque o ARCA elevado nao herda o console de onde foi
-//! digitado: o UAC lhe da uma janela nova, com a pagina de codigo padrao da
-//! maquina.
+//! digitado: o UAC lhe do uma janela nova, com a pagina de codigo padrao da
+//! computador.
 //!
 //! # O que ele mediu, em 22/08/2026
 //!
 //! | console de quem chama | o `bcdedit` escreveu | `from_utf8_lossy` |
 //! |---|---|---|
-//! | 850 (`GetOEMCP` desta maquina) | CP850 | 6 caracteres perdidos |
+//! | 850 (`GetOEMCP` deste computador) | CP850 | 6 caracteres perdidos |
 //! | 65001 | UTF-8 | nenhum |
 //!
 //! A pagina **nao e fixa**: e a do console de quem chamou, e o filho a herda

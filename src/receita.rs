@@ -124,7 +124,7 @@ const FRASE_OUTRO_COMPUTADOR: &str =
 ///   system will honor '-b', too."* Fecha P-15.
 /// - **`-p true` presente, e B-8 nao o listava.** Nao e enfeite: o help diz
 ///   que o padrao de `-p|--postaction` e **`reboot`**. Sem `-p true` o
-///   `ocs-sr` reiniciaria a maquina assim que terminasse de gravar, e o
+///   `ocs-sr` reiniciaria o computador assim que terminasse de gravar, e o
 ///   `ocs-chkimg` que B-9 exige nunca chegaria a rodar. Quem desliga e o
 ///   `poweroff` do fim da receita.
 /// - **`-scs` ausente, e B-8 o pedia sempre.** `-scs` e
@@ -162,7 +162,7 @@ const FLAGS_DE_BACKUP: &str = "-q2 -j2 -z9p -i 4096 -gm -sfsck -senc -batch -p t
 ///
 /// A restauracao validada terminava no proprio `ocs-sr`, com `-p poweroff`.
 /// Nao ha mais como fazer isso: S-4 e R-5 exigem escrever o desfecho **depois**
-/// de o `ocs-sr` sair, e com `-p poweroff` a maquina desliga antes de o `echo`
+/// de o `ocs-sr` sair, e com `-p poweroff` o computador desliga antes de o `echo`
 /// acontecer. `-p true` e o mesmo que a receita de backup usou, pelo mesmo
 /// motivo — deixar a receita continuar —, e quem desliga e o `poweroff` do
 /// fim.
@@ -247,7 +247,7 @@ use crate::blkdev::ARQUIVO as ARQUIVO_DA_SONDAGEM;
 /// E o tamanho maximo da linha que o `grub` entrega ao kernel. Estourar nao
 /// da erro: a linha e **truncada em silencio** — e uma receita truncada e uma
 /// string invalida, que o Clonezilla descarta para abrir o menu interativo
-/// (§3.2). O modo de falha e a maquina reiniciar e ficar parada num menu em
+/// (§3.2). O modo de falha e o computador reiniciar e ficar parado num menu em
 /// ingles tecnico, esperando alguem que ja saiu de perto.
 const TETO_DA_LINHA_DE_COMANDO: usize = 2048;
 
@@ -872,7 +872,7 @@ impl Receita {
         // pronta: ela cabe no que o kernel aceita? Estourar nao da erro em
         // lugar nenhum — a linha e truncada em silencio, e o Clonezilla abre
         // o menu. Recusar aqui e a diferenca entre um nome recusado no
-        // Windows e uma maquina parada esperando alguem.
+        // Windows e um computador parado esperando alguem.
         let ocupa = receita.parametros_do_grub().chars().count();
         if ocupa > TETO_DOS_PARAMETROS {
             return Err(RecusaDaReceita::LinhaLongaDemais {
@@ -947,8 +947,8 @@ impl Receita {
 ///
 /// O que se perdia la era o desfecho de **outro job**, sobre outra pergunta,
 /// que ninguem mais ia reproduzir. O que se perde aqui e a **medicao anterior
-/// da mesma pergunta** — *que discos ha nesta maquina?* —, e a resposta mais
-/// recente e a que vale: uma sondagem velha descrevendo uma maquina que mudou
+/// da mesma pergunta** — *que discos ha neste computador?* —, e a resposta mais
+/// recente e a que vale: uma sondagem velha descrevendo um computador que mudou
 /// e pior do que nenhuma. Ela e barata de refazer, ao contrario de um backup.
 ///
 /// O que isto custa esta dito e e o mesmo das outras tres com o mesmo nome:
@@ -992,7 +992,7 @@ fn arquivo_do_desfecho(operacao: Operacao, sujeito: Sujeito<'_>) -> String {
 ///
 /// O `poweroff` nao interrompe o shell: ele pede o desligamento e o bash
 /// segue para o proximo passo. Uma trava que fosse `poweroff` seguido do resto
-/// da receita poria o `ocs-sr` para rodar com a maquina desligando.
+/// da receita poria o `ocs-sr` para rodar com o computador desligando.
 ///
 /// # A trava 1 procura o selo, e nao o `ARCA_FIM`
 ///
@@ -1578,7 +1578,7 @@ mod testes {
     fn o_ocs_sr_da_restauracao_muda_so_o_p_do_que_rodou() {
         // A unica divergencia deliberada com a restauracao validada:
         // `-p poweroff` vira `-p true`, porque S-4 e R-5 exigem escrever o
-        // desfecho depois de o `ocs-sr` sair — e com `-p poweroff` a maquina
+        // desfecho depois de o `ocs-sr` sair — e com `-p poweroff` o computador
         // desliga antes do `echo`.
         let original = receita_da_captura(RESTAURACAO_02);
         let que_rodou = "ocs-sr -e1 auto -e2 -batch -j2 -k0 -iefi -p poweroff restoredisk ARCA-TESTE-02 nvme0n1";
@@ -2567,8 +2567,8 @@ mod testes {
     /// as duas receitas num bash de verdade com o Clonezilla substituido por
     /// comandos falsos, e confere o rastro de cada desfecho.
     ///
-    /// Ele mora fora do `cargo test` porque precisa de bash, que nem toda
-    /// maquina Windows tem. O preco disso e ele poder ficar para tras quando
+    /// Ele mora fora do `cargo test` porque precisa de bash, que nem todo
+    /// computador Windows tem. O preco disso e ele poder ficar para tras quando
     /// a receita mudar — e e esse preco que este teste paga: se as strings
     /// divergirem, o ensaio esta ensaiando outra coisa.
     const ENSAIO: &str = include_str!("../recursos/ensaio-da-receita.sh");
@@ -2725,7 +2725,7 @@ mod testes {
 
     #[test]
     fn os_discos_reais_passam() {
-        // `nvme0n1` e o disco desta maquina, nomeado nas tres capturas.
+        // `nvme0n1` e o disco deste computador, nomeado nas tres capturas.
         for bruto in ["nvme0n1", "sda", "sdb", "hda", "mmcblk0"] {
             assert!(Disco::novo(bruto).is_ok(), "`{bruto}` foi recusado");
         }

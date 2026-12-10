@@ -594,7 +594,7 @@ fn a_entrada_criada_sai_identica_a_que_ja_existia() {
     // captura mostra a forma". Esta captura mostra.
     //
     // A entrada criada por `/copy {bootmgr}` mais dois `/set` é, campo a
-    // campo, a entrada `ARCA` que esta máquina já tinha. As duas só divergem
+    // campo, a entrada `ARCA` que este computador já tinha. As duas só divergem
     // no `identificador` e na `description`.
     let criada = bloco_do_bcdedit(CRIACAO, "### RELEITURA (C-3) — a entrada pronta");
     let existente = bloco_do_bcdedit(CRIACAO, "### A entrada ARCA que ja existia, para comparar");
@@ -691,7 +691,7 @@ fn o_remove_tira_da_ordem_e_a_entrada_sobrevive() {
 
 #[test]
 fn o_firmware_voltou_ao_que_era_depois_da_medicao() {
-    // A medição criou uma entrada de boot nesta máquina e a apagou. Este teste
+    // A medição criou uma entrada de boot neste computador e a apagou. Este teste
     // é o que atesta que ela não sobrou — e é o mesmo cuidado que o ADR-0013
     // teve ao medir `/addfirst` e conferir a NVRAM byte a byte no fim.
     assert!(CRIACAO.contains("a entrada de medicao sumiu: True"));
@@ -890,7 +890,7 @@ fn a_entrada_criada_pelo_arca_saiu_da_ordem_permanente() {
 #[test]
 fn a_entrada_que_o_arca_criou_e_igual_a_que_havia_antes() {
     // A entrada `{f4057bd3}` que o ARCA criou tem de ser, campo a campo, a
-    // `{f4057bd0}` que esta máquina tinha desde antes do projeto — a menos do
+    // `{f4057bd0}` que este computador tinha desde antes do projeto — a menos do
     // identificador. Se divergisse, o dispositivo bootaria por uma entrada
     // diferente da que rodou os quatro marcos anteriores.
     let depois = FIRMWARE_DO_MARCO
@@ -923,7 +923,7 @@ fn a_entrada_que_o_arca_criou_e_igual_a_que_havia_antes() {
 
 #[test]
 fn o_iso_local_de_pr_2_rodou_e_nao_baixou_nada() {
-    // PR-2 existe para o caso em que a máquina que precisa preparar o
+    // PR-2 existe para o caso em que o computador que precisa preparar o
     // dispositivo é justamente a que está sem Windows — e sem rede. O marco
     // com `--iso` conferiu o mesmo SHA256 sem passar pelo `curl`.
     assert!(

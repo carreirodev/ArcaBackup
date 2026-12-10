@@ -11,7 +11,7 @@
 //! # As duas estimativas dizem coisas diferentes, e por isso ha as duas
 //!
 //! `maior imagem × 1,3` e um numero **medido neste dispositivo, para este
-//! computador**: e o tamanho que uma imagem desta maquina de fato ocupou, com
+//! computador**: e o tamanho que uma imagem deste computador de fato ocupou, com
 //! folga. Ele so existe depois do primeiro backup deste computador neste
 //! dispositivo.
 //!
@@ -30,7 +30,7 @@
 //! backup que enche o dispositivo no meio deixa um residuo de dezenas de
 //! gigabytes que o usuario tem de apagar a mao (B-10).
 //!
-//! # Medido em 22/08/2026, nesta maquina
+//! # Medido em 22/08/2026, neste computador
 //!
 //! | | |
 //! |---|---|
@@ -43,7 +43,7 @@
 //! | Folga | 3,47× |
 //!
 //! As duas estimativas caem a menos de 1% uma da outra, o que e um bom sinal
-//! sobre as duas — e coincidencia desta maquina, nao propriedade da regra.
+//! sobre as duas — e coincidencia deste computador, nao propriedade da regra.
 
 use crate::formato::tamanho;
 use std::fmt;
@@ -165,7 +165,7 @@ mod testes {
     const LIVRE: u64 = 176_291_147_776;
 
     #[test]
-    fn os_numeros_desta_maquina_dao_espaco_suficiente() {
+    fn os_numeros_deste_computador_dao_espaco_suficiente() {
         let estimativa = avaliar(MAIOR_IMAGEM, EM_USO, LIVRE);
 
         assert_eq!(estimativa.pela_maior_imagem, 50_470_957_747);

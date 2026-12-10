@@ -23,7 +23,7 @@
 //! **O que ficou de fora: derivar do `BusType` e do `Index`.** O WMI responde
 //! `NVMe` e `0`, e `NVMe + indice N -> nvmeNn1` e plausivel. Nao entrou porque
 //! **nao e medido**: o indice do Windows nao e o do Linux por construcao, e
-//! aqui os dois coincidem por acaso — esta maquina tem um NVMe so. Numa com
+//! aqui os dois coincidem por acaso — este computador tem um NVMe so. Numa com
 //! dois, um `nvme1n1` viraria `nvme0n1` e a receita nomearia o disco errado.
 //!
 //! Este projeto ja documentou tres vezes como fundacao validada algo que veio
@@ -47,7 +47,7 @@
 //! | sufixo `SCSI Disk Device` | `KGSSE100 256 SCSI Disk Device` | `KGSSE100256` | 22/08/2026 |
 //! | prefixo `NVMe` | `NVMe EG6 KIOXIA 1024GB` | `EG6 KIOXIA 1024GB` | 31/08/2026 |
 //!
-//! O prefixo custou um `arca backup` recusado numa maquina que estava inteira:
+//! O prefixo custou um `arca backup` recusado num computador que estava inteiro:
 //! dispositivo preparado, sondagem colhida, e `POR DETERMINAR` na linha do
 //! disco de origem. Que o disco desta mesa (`KINGSTON SNV3S500G`) nao tenha o
 //! prefixo e propriedade **do disco**, e nao da regra — quem o poe e a
@@ -274,10 +274,10 @@ pub enum Origem {
         /// Ate a WPC-670 a data saia tambem na tela do pre-voo; desde
         /// 08/12/2026 ela fica no `arca.log`, junto da fonte do nome.
         ///
-        /// Uma sondagem descreve a maquina do instante em que rodou. Sem a
+        /// Uma sondagem descreve o computador do instante em que rodou. Sem a
         /// data, `lido da sondagem` nao distingue a de cinco minutos atras da
         /// de um mês, e a segunda pode estar descrevendo um disco que nao esta
-        /// mais na maquina.
+        /// mais no computador.
         ///
         /// **E informativo, nunca comparado** (S-6): quem julga se o disco
         /// achado e o certo continua sendo o **modelo**, e nao o tempo. Este
@@ -303,8 +303,8 @@ pub enum Origem {
         /// O que as imagens diziam do mesmo modelo, quando elas dizem outra
         /// coisa (SD-5).
         ///
-        /// A sondagem ganha — ela descreve a maquina de **agora**, e a imagem
-        /// descreve a de quando o backup foi feito —, e a divergencia e
+        /// A sondagem ganha — ela descreve o computador de **agora**, e a imagem
+        /// descreve o de quando o backup foi feito —, e a divergencia e
         /// **dita**, nunca resolvida em silencio. `None` e o caso normal: ou
         /// nao ha imagem, ou as duas concordam.
         divergencia: Option<Divergencia>,
@@ -471,7 +471,7 @@ pub enum Fonte {
 /// # A sondagem ganha das imagens, e a divergencia e dita (SD-5)
 ///
 /// As duas fontes respondem a mesma pergunta sobre instantes diferentes: a
-/// sondagem descreve a maquina de **agora**, e a imagem descreve a de quando o
+/// sondagem descreve o computador de **agora**, e a imagem descreve o de quando o
 /// backup foi feito. Um disco trocado entre as duas faz a imagem responder o
 /// nome de um disco que nao esta mais la.
 ///
@@ -486,7 +486,7 @@ pub enum Fonte {
 /// [`SemNome::ModeloNaoCasa`], que e recusa e nao palpite.
 /// # E `SemOraculo` e a **unica** recusa da sondagem que deixa as imagens falar
 ///
-/// As outras tres sao afirmacoes sobre a maquina de agora, e nao a ausencia de
+/// As outras tres sao afirmacoes sobre o computador de agora, e nao a ausencia de
 /// uma. `ModeloAmbiguo` diz *"ha dois discos deste modelo aqui, neste
 /// instante"* — resolver isso por um `blkdev.list` de um backup antigo e
 /// exatamente o chute que aquela recusa existe para nao dar. Entao ela vence,
@@ -615,7 +615,7 @@ fn procurar(
             }
         }
         // Dois nomes Linux diferentes com o mesmo modelo: dois discos iguais
-        // na mesma maquina. Escolher seria nomear um disco no chute.
+        // no mesmo computador. Escolher seria nomear um disco no chute.
         quantos => Err(SemNome::ModeloAmbiguo {
             modelo: modelo_do_windows.to_string(),
             quantos,
@@ -811,14 +811,14 @@ mod testes {
         assert_eq!(achado.disco.como_texto(), "sda");
     }
 
-    /// A sondagem da maquina `SCI-3403`, colhida em 30/08/2026 as 16:03, e
+    /// A sondagem do computador `SCI-3403`, colhida em 30/08/2026 as 16:03, e
     /// copiada de `D:\ARCA-LOGS\sondagem\blkdev.list` sem retoque. As larguras
     /// de coluna sao as do arquivo.
     ///
     /// O que ela tem de diferente do dispositivo desta mesa e o unico ponto:
     /// o disco de origem e um KIOXIA, e o `Win32_DiskDrive.Model` dele vem com
     /// o prefixo `NVMe`.
-    const DA_OUTRA_MAQUINA: &str = concat!(
+    const DO_OUTRO_COMPUTADOR: &str = concat!(
         "KNAME     NAME          SIZE TYPE FSTYPE   MOUNTPOINT                           MODEL\n",
         "loop0     loop0       466.2M loop squashfs /run/live/rootfs/filesystem.squashfs \n",
         "sda       sda         447.1G disk                                               Maxtor Z1 SSD 480GB\n",
@@ -833,12 +833,15 @@ mod testes {
 
     #[test]
     fn o_prefixo_nvme_do_windows_nao_impede_o_casamento() {
-        // Medido em 31/08/2026, na maquina `SCI-3403`: o WMI escreve
+        // Medido em 31/08/2026, no computador `SCI-3403`: o WMI escreve
         // `NVMe EG6 KIOXIA 1024GB` e o `lsblk` escreve `EG6 KIOXIA 1024GB`. E
-        // o mesmo disco, e sem tirar o prefixo o `arca backup` daquela maquina
+        // o mesmo disco, e sem tirar o prefixo o `arca backup` daquele computador
         // parava em `POR DETERMINAR` com uma sondagem boa no dispositivo.
-        let achado = nome_do_disco("NVMe EG6 KIOXIA 1024GB", &[da_sondagem(DA_OUTRA_MAQUINA)])
-            .expect("casa");
+        let achado = nome_do_disco(
+            "NVMe EG6 KIOXIA 1024GB",
+            &[da_sondagem(DO_OUTRO_COMPUTADOR)],
+        )
+        .expect("casa");
         assert_eq!(achado.disco.como_texto(), "nvme0n1");
     }
 
@@ -852,7 +855,7 @@ mod testes {
         assert_eq!(
             nome_do_disco(
                 "JMicron Generic SCSI Disk Device",
-                &[da_sondagem(DA_OUTRA_MAQUINA)]
+                &[da_sondagem(DO_OUTRO_COMPUTADOR)]
             ),
             Err(SemNome::ModeloNaoCasa {
                 modelo: "JMicron Generic SCSI Disk Device".to_string()
@@ -984,7 +987,7 @@ mod testes {
         // | recusa | `arca sondar` resolve? |
         // |---|---|
         // | `SemOraculo` — nao ha `blkdev.list` nenhum | **sim**, e e para isso que ele existe |
-        // | `ModeloNaoCasa` — o que ha descreve outra maquina | **sim**: a sondagem descreve esta |
+        // | `ModeloNaoCasa` — o que ha descreve outro computador | **sim**: a sondagem descreve este |
         // | `NomeInvalido` — o arquivo traz nome torto | **sim**: ele grava um novo |
         // | `ModeloAmbiguo` — dois discos do mesmo modelo | **nao**: sondar de novo veria os dois outra vez |
         //
@@ -1059,7 +1062,7 @@ mod testes {
 
     // ─────────── a segunda fonte, e a precedencia (E12, SD-5) ───────────
 
-    /// O que a sondagem veria nesta maquina hoje: o mesmo par nome-modelo do
+    /// O que a sondagem veria neste computador hoje: o mesmo par nome-modelo do
     /// `blkdev.list` das imagens.
     const DA_SONDAGEM: &str = concat!(
         "KNAME     NAME          SIZE TYPE FSTYPE   MOUNTPOINT                           MODEL\n",
@@ -1091,7 +1094,7 @@ mod testes {
         // mais importa.
         //
         // E a **hora** vai junto porque uma sondagem de um mês atras pode estar
-        // descrevendo um disco que nao esta mais na maquina.
+        // descrevendo um disco que nao esta mais no computador.
         let dito = nome_do_disco("KINGSTON SNV3S500G", &[da_sondagem(DA_SONDAGEM)])
             .unwrap()
             .to_string();
@@ -1107,7 +1110,7 @@ mod testes {
 
     #[test]
     fn com_as_duas_fontes_concordando_a_sondagem_e_a_que_responde() {
-        // A sondagem descreve a maquina de **agora**; a imagem descreve a de
+        // A sondagem descreve o computador de **agora**; a imagem descreve o de
         // quando o backup foi feito. Concordando, o nome e o mesmo — e quem o
         // respondeu importa para a tela, que diz de onde ele veio.
         let listas = vec![
@@ -1232,8 +1235,8 @@ mod testes {
         // dois motivos, nesta ordem:
         //
         // 1. **A sondagem ganha por ser sondagem**, e nao por ser nova: ela
-        //    descreve a maquina de agora **por construcao**, e uma imagem
-        //    gravada cinco minutos atras continua descrevendo a maquina de
+        //    descreve o computador de agora **por construcao**, e uma imagem
+        //    gravada cinco minutos atras continua descrevendo o computador de
         //    quando aquele backup rodou.
         // 2. As duas datas viriam do `mtime` — e o `mtime` de uma imagem foi
         //    escrito pelo Clonezilla, que roda 3 h adiantado (P-7). Compara-las
@@ -1327,7 +1330,7 @@ mod testes {
         assert_eq!(achado.sobra.as_deref(), Some("zfs_member"));
 
         // A sondagem de depois de a sobra sair ganha da imagem reprovada de
-        // antes, que ainda traz a linha velha: e a maquina de agora que conta.
+        // antes, que ainda traz a linha velha: e o computador de agora que conta.
         let limpa = COM_SOBRA_NO_DISCO.replace("zfs_member", "          ");
         let achado = nome_do_disco(
             "SAMSUNG MZVLW256HEHP-000L2",

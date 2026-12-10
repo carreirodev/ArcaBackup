@@ -249,7 +249,7 @@ mod testes {
     fn o_set_default_sozinho_nao_e_relatado_como_receita_armada() {
         // Achado da execucao real da E4: com o `grub.cfg` que o Clonezilla
         // entrega — `set default="0"`, sem `menuentry` do ARCA nenhum — a
-        // saida dizia "havia receita armada", e quem lia achava que a maquina
+        // saida dizia "havia receita armada", e quem lia achava que o computador
         // estava a um reinicio de rodar um backup. A linha curta diz que
         // desarmou e nao fala de receita.
         let so_o_default = Desarme {

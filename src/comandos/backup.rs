@@ -157,7 +157,7 @@ pub fn executar(contexto: &Contexto, nome_bruto: &str) -> Resultado<()> {
     let disco = descobrir_o_disco(contexto.arquivos, &raiz_do_vault, &pastas, &placa, origem);
 
     // B-5 e B-6, nesta ordem: a leitura do registro e instantanea, e o
-    // `chkdsk /scan` leva dezesseis segundos nesta maquina. Quem for recusado
+    // `chkdsk /scan` leva dezesseis segundos neste computador. Quem for recusado
     // por qualquer coisa acima nao espera por ele.
     let inicializacao_rapida =
         InicializacaoRapida::do_registro(contexto.sistema.inicializacao_rapida()?);
@@ -216,7 +216,7 @@ pub fn executar(contexto: &Contexto, nome_bruto: &str) -> Resultado<()> {
 ///
 /// O 5 depois do 3 e o que separa este comando de um que dispararia o reinicio
 /// sem saber se armou: a releitura de C-3 mora dentro do passo 3, e um erro
-/// ali sobe antes de a maquina ir a lugar nenhum.
+/// ali sobe antes de o computador ir a lugar nenhum.
 ///
 /// O 4 antes do 5 e C-9 na letra. Depois do reinicio nao ha tela.
 fn armar_e_reiniciar(
@@ -292,7 +292,7 @@ fn armar_e_reiniciar(
     print!("{}", montar_o_armado(&armado));
 
     // C-9, e so entao o reinicio. Um erro do `shutdown` chega aqui com o
-    // dispositivo **armado**, e a mensagem tem de dizer isso: a maquina
+    // dispositivo **armado**, e a mensagem tem de dizer isso: o computador
     // continua no Windows e o proximo reinicio, venha de onde vier, vai para o
     // dispositivo.
     contexto.sistema.reiniciar().inspect_err(|_| {
@@ -344,8 +344,8 @@ pub fn montar_o_armado(armado: &armar::Armado) -> String {
 /// O disco onde o Windows mora — o que a receita vai clonar.
 ///
 /// Achado pela letra do volume do sistema, e nao pelo indice: **o disco 0 nao
-/// e necessariamente o do Windows**, e supor que e daria a origem errada numa
-/// maquina com dois discos.
+/// e necessariamente o do Windows**, e supor que e daria a origem errada num
+/// computador com dois discos.
 pub(crate) fn disco_de_origem<'a>(
     discos: &'a [DiscoFisico],
     dispositivo: &Dispositivo,
@@ -433,7 +433,7 @@ fn descobrir_o_disco(
 /// parecida: e ela que resolve o nome do disco de destino (R-2) e o do proprio
 /// dispositivo, na recusa que a revisao da E9 achou. Duas listas montadas em
 /// lugares diferentes divergiriam — e a divergencia apareceria como um comando
-/// achando o disco que o outro nao acha, sobre a mesma maquina.
+/// achando o disco que o outro nao acha, sobre o mesmo computador.
 pub fn fontes_do_oraculo(
     arquivos: &dyn Arquivos,
     raiz_do_vault: &Path,
@@ -898,11 +898,11 @@ mod testes {
 
     const GRUB_INERTE: &str = include_str!("../../recursos/capturas/grub-inerte-arcaboot.cfg");
 
-    /// O `bcdedit` desta maquina: entrada `ARCA`, sem boot unico antes do
+    /// O `bcdedit` deste computador: entrada `ARCA`, sem boot unico antes do
     /// armar e com ele depois.
     const FIRMWARE_PT: &str = include_str!("../../recursos/capturas/bcdedit-enum-firmware-pt.txt");
 
-    /// O `bcdedit` desta maquina, **modelado**: o comando desarma e depois
+    /// O `bcdedit` deste computador, **modelado**: o comando desarma e depois
     /// arma, e as duas escritas caem no mesmo `{fwbootmgr}`.
     ///
     /// A ordem permanente e a medida em 22/08/2026 — so o `{bootmgr}`, com a
@@ -925,7 +925,7 @@ mod testes {
     #[test]
     fn sem_confirmacao_digitada_nada_e_armado() {
         // S-2. O caminho que **nao** pode existir: o pre-voo passa, a pessoa
-        // nao digita o nome, e a maquina reinicia mesmo assim. Aqui ninguem
+        // nao digita o nome, e o computador reinicia mesmo assim. Aqui ninguem
         // digitou nada, que e o que um `stdin` fechado produz.
         let bancada = bancada_completa();
 
@@ -1103,7 +1103,7 @@ mod testes {
     fn um_armar_que_falha_no_meio_nao_reinicia() {
         // O que separa este comando de um que dispara o reinicio sem saber se
         // armou. Aqui o `bcdedit` responde "êxito" e a releitura mostra que a
-        // marca nao pegou — e a maquina fica onde esta.
+        // marca nao pegou — e o computador fica onde esta.
         let bancada = Bancada::com(
             DiscosDeMentira::com_dispositivo(),
             vault_com_as_imagens().com(r"R:\boot\grub\grub.cfg", GRUB_INERTE),
@@ -1666,7 +1666,7 @@ mod testes {
 
     #[test]
     fn a_origem_nao_e_o_disco_zero_por_suposicao() {
-        // Numa maquina em que o dispositivo ARCA fosse o disco 0 e o Windows o
+        // Num computador em que o dispositivo ARCA fosse o disco 0 e o Windows o
         // disco 1, supor "a origem e o indice 0" faria a receita clonar o
         // proprio dispositivo de backup.
         use crate::portas::DiscoFisico;

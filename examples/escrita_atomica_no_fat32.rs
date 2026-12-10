@@ -3,9 +3,9 @@
 //!
 //! A duvida e da etapa E4, e ela e cara. `escrever_atomico` esta no contrato
 //! da porta desde a E0 e **nunca rodou em producao**: o unico teste dele
-//! escreve no `TEMP`, que nesta maquina e NTFS. A E4 e a primeira etapa que
+//! escreve no `TEMP`, que neste computador e NTFS. A E4 e a primeira etapa que
 //! escreve, e o primeiro arquivo que ela escreve e o `grub.cfg` do
-//! `ARCABOOT` — FAT32, e o arquivo de que depende a maquina bootar.
+//! `ARCABOOT` — FAT32, e o arquivo de que depende o computador bootar.
 //!
 //! A escrita atomica e temporario mais renomeacao. No Windows quem renomeia e
 //! o `MoveFileEx` com `MOVEFILE_REPLACE_EXISTING`, e a documentacao dele fala
@@ -16,7 +16,7 @@
 //! Este exemplo mede em vez de supor. Ele **nao toca no `grub.cfg`**: escreve
 //! num arquivo proprio, ao lado, e confere byte a byte.
 //!
-//! # O que ele mediu, em 22/08/2026, contra o `ARCABOOT` desta maquina
+//! # O que ele mediu, em 22/08/2026, contra o `ARCABOOT` deste computador
 //!
 //! | Pergunta | Resposta |
 //! |---|---|
@@ -30,7 +30,7 @@
 //! sequencia funciona e nao deixa resto. A janela em que um desligamento
 //! deixaria o arquivo antigo no lugar continua existindo — e e por isso que a
 //! E4 grava o `grub.cfg` **desarmado**, que e o estado seguro: interrompida
-//! no meio, a maquina continua com o que havia antes, e o que havia antes ou
+//! no meio, o computador continua com o que havia antes, e o que havia antes ou
 //! ja era o inerte, ou era um armado que a proxima passada desarma de novo.
 //!
 //! Roda sem privilegio administrativo: o `ARCABOOT` e escrivel pelo usuario.
@@ -90,7 +90,7 @@ fn main() {
 
     // Ao lado do `grub.cfg`, para medir no mesmo diretorio e no mesmo volume
     // em que a E4 vai escrever — e com outro nome, porque esta medicao nao
-    // tem nada a ver com o arquivo de que a maquina depende para bootar.
+    // tem nada a ver com o arquivo de que o computador depende para bootar.
     let alvo = raiz.join(r"boot\grub\arca-medicao-fat32.cfg");
     println!("medindo em {}\n", alvo.display());
 
@@ -128,7 +128,7 @@ fn main() {
 
     conferir(&arquivos, &alvo, segundo, "4. conteudo depois da segunda");
 
-    // O temporario nao pode ficar para tras num dispositivo que a maquina
+    // O temporario nao pode ficar para tras num dispositivo que o computador
     // boota: o `grub` lê o diretorio inteiro.
     let temporario = raiz.join(r"boot\grub\arca-medicao-fat32.cfg.arca-tmp");
     println!(

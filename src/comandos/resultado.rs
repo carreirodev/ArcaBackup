@@ -134,7 +134,7 @@ pub struct Colheita<'a> {
 /// # Uma linha, e so quando houve conserto
 ///
 /// Dizer "ja era o primeiro" sempre treinaria quem le a pular a linha, e ela e
-/// a resposta a um incomodo concreto: ate a E9 a maquina passava a bootar no
+/// a resposta a um incomodo concreto: ate a E9 o computador passava a bootar no
 /// dispositivo a cada religada depois de um backup. Ate a WPC-670 eram uma
 /// linha dizendo o que estava na frente — com o GUID da entrada — e um
 /// conselho abaixo dizendo o que isso muda. Desde 08/12/2026 o valor e o
@@ -616,7 +616,7 @@ fn conselho_da_limpeza(colheita: &Colheita) -> String {
 /// proximo comando.
 ///
 /// Ela nao produz imagem e nao tem veredito: o que ela produz e o nome que o
-/// **Linux** da ao disco desta maquina, e o valor disso e o `arca backup`, que
+/// **Linux** da ao disco deste computador, e o valor disso e o `arca backup`, que
 /// recusava, passar a funcionar. Ate a WPC-670 a tela dizia tambem onde a
 /// lista ficou e sugeria um `--dry-run`; desde 08/12/2026 diz so o passo
 /// seguinte.
@@ -953,7 +953,7 @@ fn ja_colhido(contexto: &Contexto, dispositivo: &Dispositivo, estado: &Estado) -
     // duas vezes é o que alguém faz quando quer conferir. O ADR-0008 decidiu
     // que colher não se repete, e isso continua valendo para o job — mas a
     // ordem de boot não é o job, e recusar-se a arrumá-la porque o desfecho já
-    // foi lido seria deixar a máquina bootando no dispositivo por um motivo
+    // foi lido seria deixar o computador bootando no dispositivo por um motivo
     // que não tem nada que ver.
     let ordem = ordem::devolver_o_windows(contexto.firmware)?;
 
@@ -1973,7 +1973,7 @@ mod testes {
     #[test]
     fn a_colheita_de_uma_sondagem_diz_os_discos_e_manda_seguir() {
         // O que a sondagem entrega não é um veredito sobre imagem: é o nome
-        // que o **Linux** dá ao disco desta máquina. Sem esta linha, quem
+        // que o **Linux** dá ao disco deste computador. Sem esta linha, quem
         // colhesse leria `ARCA_PROBE=OK` e não saberia o que fazer com aquilo.
         let discos = crate::blkdev::ler(concat!(
             "KNAME     NAME          SIZE TYPE FSTYPE MOUNTPOINT MODEL\n",
@@ -2081,7 +2081,7 @@ mod testes {
         assert!(saida.contains("arca backup"), "o proximo comando: {saida}");
         assert!(
             saida.contains("liga no Windows"),
-            "o que muda para quem religa a maquina: {saida}"
+            "o que muda para quem religa o computador: {saida}"
         );
     }
 

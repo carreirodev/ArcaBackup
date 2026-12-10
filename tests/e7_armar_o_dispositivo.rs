@@ -2,12 +2,12 @@
 //!
 //! Os testes de `src/menuentry.rs` e `src/armar.rs` provam a derivacao e a
 //! ordem das tres gravacoes contra capturas e duplos. Este arquivo prova a
-//! outra metade — que aquelas capturas continuam descrevendo **esta** maquina
+//! outra metade — que aquelas capturas continuam descrevendo **este** computador
 //! — e fixa os tres achados de medicao da etapa.
 //!
 //! # Nenhum teste daqui escreve
 //!
-//! Nem no `grub.cfg`, nem no firmware. Um teste que armasse deixaria a maquina
+//! Nem no `grub.cfg`, nem no firmware. Um teste que armasse deixaria o computador
 //! de quem o roda com boot unico pendente, e o proximo reinicio — venha de
 //! onde vier — bootaria no dispositivo. Quem arma e `arca backup`, com alguem
 //! olhando e depois de uma confirmacao digitada.
@@ -60,7 +60,7 @@ fn caminho_do_grub() -> Option<PathBuf> {
     }
 }
 
-/// A leitura do `{fwbootmgr}` desta maquina, ou nada.
+/// A leitura do `{fwbootmgr}` deste computador, ou nada.
 ///
 /// Sem elevacao o `bcdedit` sai com codigo 1, e o adaptador transforma isso em
 /// erro — a mesma razao pela qual os testes da E2 se pulam sozinhos.
@@ -139,7 +139,7 @@ fn o_bloco_deriva_do_grub_cfg_que_esta_no_dispositivo_agora() {
 
 #[test]
 fn armar_e_desarmar_o_dispositivo_de_verdade_se_cancelam() {
-    // A ida e a volta sobre o arquivo que a maquina boota, sem escrever nele.
+    // A ida e a volta sobre o arquivo que o computador boota, sem escrever nele.
     // Se algum dia o bloco derivado deixar de ser removivel, e aqui que
     // aparece — e antes de o `arca backup` grava-lo.
     let Some(caminho) = caminho_do_grub() else {
@@ -164,8 +164,8 @@ fn armar_e_desarmar_o_dispositivo_de_verdade_se_cancelam() {
 }
 
 #[test]
-fn a_entrada_do_arca_desta_maquina_e_a_propria_e_aponta_para_algum_lugar() {
-    // C-4 medido: a entrada desta maquina ja se chamava `ARCA` — ela foi
+fn a_entrada_do_arca_deste_computador_e_a_propria_e_aponta_para_algum_lugar() {
+    // C-4 medido: a entrada deste computador ja se chamava `ARCA` — ela foi
     // migrada a mao em 22/08, e a captura de 20/08 preserva o estado anterior.
     // O caso "ha a legada `Clonezilla`" continua coberto por aquela captura,
     // em `src/armar.rs`, com duplos.
@@ -174,7 +174,7 @@ fn a_entrada_do_arca_desta_maquina_e_a_propria_e_aponta_para_algum_lugar() {
     //
     // Ate 25/08/2026 este teste exigia que a entrada existisse, e isso o fazia
     // afirmar uma coisa sobre **a mesa** em vez de sobre o codigo. Naquele dia
-    // o Windows desta maquina foi reinstalado e a NVRAM voltou a ter uma
+    // o Windows deste computador foi reinstalado e a NVRAM voltou a ter uma
     // entrada so, o `{bootmgr}` — medido na Etapa 1 do marco em GPT. O teste
     // passou a falhar por um fato do mundo, e um vermelho que nao acusa
     // defeito nenhum e' pior do que nenhum teste: ele treina quem le a suite a
@@ -196,7 +196,7 @@ fn a_entrada_do_arca_desta_maquina_e_a_propria_e_aponta_para_algum_lugar() {
     let leitura = firmware::ler(&texto);
     let Some(achado) = leitura.entrada_do_arca() else {
         eprintln!(
-            "pulado: esta maquina nao tem entrada `ARCA` nem `Clonezilla`, entao nao ha \
+            "pulado: este computador nao tem entrada `ARCA` nem `Clonezilla`, entao nao ha \
              dispositivo preparado na mesa. Rode `arca prepare` para este teste voltar a medir \
              alguma coisa"
         );
@@ -206,7 +206,7 @@ fn a_entrada_do_arca_desta_maquina_e_a_propria_e_aponta_para_algum_lugar() {
     assert_eq!(
         achado.procedencia,
         Procedencia::Propria,
-        "a entrada desta maquina se chama `{}`, e o `arca prepare` devia te-la migrado para `ARCA` (C-4)",
+        "a entrada deste computador se chama `{}`, e o `arca prepare` devia te-la migrado para `ARCA` (C-4)",
         achado.descricao
     );
     assert!(
@@ -244,8 +244,8 @@ fn o_dispositivo_a_frente_da_ordem_permanente_exige_o_dispositivo_inerte() {
     // a suite vermelha acusando um perigo que nao existe.
     //
     // E a pergunta e sobre **o dispositivo**, e nao sobre a entrada chamada
-    // `ARCA`: esta maquina tem duas entradas em `partition=R:` desde o marco, e
-    // foi pela que o firmware criou que ela bootou. Quem decide o boot e para
+    // `ARCA`: este computador tem duas entradas em `partition=R:` desde o marco, e
+    // foi pela que o firmware criou que ele bootou. Quem decide o boot e para
     // onde a entrada aponta.
     let Some(leitura) = gerenciador() else {
         return;
@@ -279,7 +279,7 @@ fn o_dispositivo_a_frente_da_ordem_permanente_exige_o_dispositivo_inerte() {
 
     if posicao != Some(0) {
         // A configuracao de ate 22/08 (fora da ordem) e a de um dispositivo
-        // atras do Windows. Nas duas, quem leva a maquina ao dispositivo e o
+        // atras do Windows. Nas duas, quem leva o computador ao dispositivo e o
         // boot unico — e ele e o que o proprio ARCA arma e desarma.
         return;
     }
@@ -314,7 +314,7 @@ fn o_dispositivo_a_frente_da_ordem_permanente_exige_o_dispositivo_inerte() {
 fn a_invariante_do_teste_acima_reprovaria_um_dispositivo_armado() {
     // O teste acima so reprova quando o dispositivo esta **a frente da ordem e
     // armado**, e o segundo termo depende de uma condicao que nenhum teste
-    // pode montar sem armar a maquina de quem o roda. Sem isto, a asserção que
+    // pode montar sem armar o computador de quem o roda. Sem isto, a asserção que
     // importa nunca teria sido vista disparar — e uma asserção que nunca
     // disparou e uma suposicao com sintaxe de teste.
     //
@@ -348,7 +348,7 @@ fn a_captura_do_live_mostra_o_boot_unico_funcionando_sobre_uma_entrada_de_tras()
     //
     // O `efibootmgr` que o Clonezilla roda sozinho ao salvar uma imagem
     // escreveu, **durante** o boot de 22/08/2026: `BootCurrent: 0001` com
-    // `BootOrder: 0000,0001`. A maquina bootou pela entrada `0001` estando a
+    // `BootOrder: 0000,0001`. O computador bootou pela entrada `0001` estando a
     // `0000` a frente. Nenhuma ordem permanente explica isso — o
     // `bootsequence` explica, e e a metade de P-18 que so o hardware
     // respondia.
@@ -397,7 +397,7 @@ fn a_captura_do_live_mostra_o_boot_unico_funcionando_sobre_uma_entrada_de_tras()
 }
 
 #[test]
-fn nao_ha_boot_unico_pendente_nesta_maquina() {
+fn nao_ha_boot_unico_pendente_neste_computador() {
     // O estado normal, e o que este arquivo inteiro pressupoe. Um
     // `bootsequence` sobrando aqui seria um job armado que ninguem colheu — ou
     // um teste que escreveu onde nao devia.
@@ -512,6 +512,6 @@ fn todo_comando_que_arma_avisa_o_que_vem_depois_do_reinicio() {
     );
     assert!(
         !prepare.contains("sistema.reiniciar()"),
-        "`arca prepare` passou a reiniciar a maquina, e a tela dele nao diz o que vem depois"
+        "`arca prepare` passou a reiniciar o computador, e a tela dele nao diz o que vem depois"
     );
 }

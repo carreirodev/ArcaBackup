@@ -173,7 +173,7 @@ struct EntradaCopiada {
     descricao: String,
 }
 
-/// Um bloco de entrada de boot como o `bcdedit` desta máquina o escreve, só
+/// Um bloco de entrada de boot como o `bcdedit` deste computador o escreve, só
 /// com os campos que o ARCA lê: identificador, `device`, `path` e
 /// `description`.
 pub fn bloco_de_entrada(identificador: &str, descricao: &str, device: &str, path: &str) -> String {
@@ -202,11 +202,11 @@ pub const BOOTMGR: &str = "{bootmgr}";
 /// O alvo do `/enum` que traz as entradas de firmware.
 pub const FIRMWARE: &str = "firmware";
 
-/// O identificador da entrada `ARCA` desta maquina, como o `bcdedit` o
+/// O identificador da entrada `ARCA` deste computador, como o `bcdedit` o
 /// escreveu na captura.
 pub const GUID_DA_ENTRADA: &str = "{f4057bd0-65a4-11f1-b0f1-aa4ed9bd2b34}";
 
-/// A mensagem com que o `bcdedit` desta maquina fechou toda listagem em
+/// A mensagem com que o `bcdedit` deste computador fechou toda listagem em
 /// 27/08/2026.
 pub const DISPOSITIVO_INEXISTENTE: &str = "Foi especificado um dispositivo inexistente.";
 
@@ -236,7 +236,7 @@ struct Fwbootmgr {
 }
 
 impl Fwbootmgr {
-    /// Como o `bcdedit` desta maquina enumera o gerenciador de firmware.
+    /// Como o `bcdedit` deste computador enumera o gerenciador de firmware.
     fn como_o_bcdedit_escreve(&self) -> String {
         let mut saida = String::from(
             "\r\nGerenciador de Inicialização de Firmware\r\n\
@@ -316,7 +316,7 @@ impl FirmwareDeMentira {
     ///
     /// - a resposta traz o identificador entre chaves, que é por onde o ARCA o
     ///   acha (`entrada_de_firmware`);
-    /// - a entrada nasce copiada do `{bootmgr}` da captura desta máquina —
+    /// - a entrada nasce copiada do `{bootmgr}` da captura deste computador —
     ///   `device` e `path` do Windows — com a descrição pedida;
     /// - e **entra sozinha no fim da ordem permanente**, se ela estiver
     ///   modelada. É o achado da medição, e o que C-5 manda desfazer.
@@ -689,7 +689,7 @@ impl DiscosDeMentira {
     }
 }
 
-/// Os dois discos desta maquina, medidos pelo WMI em 22/08/2026, com a medida
+/// Os dois discos deste computador, medidos pelo WMI em 22/08/2026, com a medida
 /// do `MSFT_Disk` acrescentada em 23/08/2026.
 ///
 /// Numeros de verdade, e nao redondos: um teste que passe com
@@ -1192,7 +1192,7 @@ pub const NOME_DO_WPC_NO_DISPOSITIVO: &str =
 /// nunca viu o dispositivo.
 ///
 /// Recortada da captura, e nao escrita a mao: o resto do texto continua sendo
-/// o que o `bcdedit` desta maquina escreveu.
+/// o que o `bcdedit` deste computador escreveu.
 pub fn firmware_sem_a_entrada() -> String {
     let captura = include_str!("../recursos/capturas/bcdedit-enum-firmware-pt.txt");
     let inicio_da_arca = captura
@@ -1241,8 +1241,8 @@ pub fn inertes_conhecidos() -> Vec<(&'static str, String)> {
 /// Um sistema de mentira: responde o que lhe ensinaram sobre a Inicializacao
 /// Rapida e sobre o `chkdsk`.
 ///
-/// O padrao — `HiberbootEnabled = 0` e `chkdsk` com codigo 0 — e o que esta
-/// maquina respondeu em 22/08/2026: e o caso normal, e nao o caso conveniente.
+/// O padrao — `HiberbootEnabled = 0` e `chkdsk` com codigo 0 — e o que este
+/// computador respondeu em 22/08/2026: e o caso normal, e nao o caso conveniente.
 pub struct SistemaDeMentira {
     pub inicializacao_rapida: Resultado<Option<u32>>,
     pub chkdsk: Resultado<SaidaDeFerramenta>,

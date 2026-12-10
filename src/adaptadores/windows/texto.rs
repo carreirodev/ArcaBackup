@@ -21,7 +21,7 @@ pub fn de_utf16(largo: &[u16]) -> String {
 /// # Medido, e nao suposto
 ///
 /// `examples/codificacao_do_bcdedit.rs` roda o `bcdedit` pelo mesmo caminho do
-/// adaptador e olha os bytes crus. O resultado, nesta maquina:
+/// adaptador e olha os bytes crus. O resultado, neste computador:
 ///
 /// | console de quem chama | o que o `bcdedit` escreveu |
 /// |---|---|
@@ -32,8 +32,8 @@ pub fn de_utf16(largo: &[u16]) -> String {
 /// herda junto do console. Fixar 850 quebraria numa sessao em UTF-8, e fixar
 /// 65001 quebra na janela elevada — que e o caso normal do ARCA.
 ///
-/// Sem console, `GetConsoleOutputCP` responde zero. Ai vale a pagina OEM da
-/// maquina, que e o que a CRT usa quando nao ha console a consultar.
+/// Sem console, `GetConsoleOutputCP` responde zero. Ai vale a pagina OEM do
+/// computador, que e o que a CRT usa quando nao ha console a consultar.
 pub fn pagina_do_console() -> u32 {
     use windows_sys::Win32::Globalization::GetOEMCP;
     use windows_sys::Win32::System::Console::GetConsoleOutputCP;
@@ -74,7 +74,7 @@ pub fn de_pagina_de_codigo(bytes: &[u8], pagina: u32) -> String {
         )
     };
     if largura <= 0 {
-        // A pagina de codigo nao existe nesta maquina. Nao ha o que fazer
+        // A pagina de codigo nao existe neste computador. Nao ha o que fazer
         // alem de ler como UTF-8 e marcar o que nao couber — que e o
         // comportamento que este modulo veio corrigir, agora restrito a um
         // caso que nao deveria acontecer.
@@ -125,7 +125,7 @@ mod testes {
         assert_eq!(volta, "restauracão");
     }
 
-    /// O cabecalho que o `bcdedit` desta maquina escreveu, em CP850. Os dois
+    /// O cabecalho que o `bcdedit` deste computador escreveu, em CP850. Os dois
     /// bytes que nao sao ASCII sao o `ç` (0x87) e o `ã` (0xC6).
     const CABECALHO_EM_850: &[u8] = &[
         b'I', b'n', b'i', b'c', b'i', b'a', b'l', b'i', b'z', b'a', 0x87, 0xC6, b'o',

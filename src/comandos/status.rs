@@ -8,7 +8,7 @@
 //! E o comando que se roda **antes** de armar, e o que se roda quando alguma
 //! coisa nao esta como se esperava. Por isso ele nomeia o que esta errado em
 //! vez de so descrever o que encontrou: uma entrada de firmware apontando para
-//! o volume errado e a diferenca entre a maquina bootar no Clonezilla e bootar
+//! o volume errado e a diferenca entre o computador bootar no Clonezilla e bootar
 //! no Windows com um job armado esperando.
 
 use crate::app::Contexto;
@@ -378,7 +378,7 @@ pub fn alcance(entrada: &firmware::EntradaDeFirmware, dispositivo: &Dispositivo)
 /// # Por que isto e uma funcao publica, e nao um `if` repetido
 ///
 /// A E9 precisa da mesma pergunta que a E8 ja fazia: antes de reiniciar para
-/// uma **restauracao**, o aviso de que a maquina boota no dispositivo sozinha
+/// uma **restauracao**, o aviso de que o computador boota no dispositivo sozinho
 /// deixa de ser chateacao e passa a ser "religar apaga o disco de novo". Duas
 /// versoes da mesma regra divergem na primeira mudanca — foi por isso que o
 /// `arca resultado` reusa `list::montar` em vez de formatar de novo, e e por
@@ -393,7 +393,7 @@ pub struct LugarNaOrdem {
     pub posicao: Option<usize>,
 
     /// Quantas entradas da ordem levam a ele. Desde o marco de 22/08 sao
-    /// **duas** nesta maquina — a `{f4057bd0}` do ARCA e a `{687478f2}`
+    /// **duas** neste computador — a `{f4057bd0}` do ARCA e a `{687478f2}`
     /// `UEFI OS` que o firmware criou —, e e por isso que a pergunta e sobre o
     /// alvo e nunca sobre o nome.
     pub quantas: usize,
@@ -401,8 +401,8 @@ pub struct LugarNaOrdem {
     /// O nome da primeira entrada **a frente** do dispositivo que nao diz para
     /// onde aponta — ou de qualquer uma da ordem, quando ele nao esta nela.
     ///
-    /// `None` quando toda entrada a frente declara alvo, que e o caso desta
-    /// maquina enquanto o `{bootmgr}` estiver em primeiro. E P-28.
+    /// `None` quando toda entrada a frente declara alvo, que e o caso deste
+    /// computador enquanto o `{bootmgr}` estiver em primeiro. E P-28.
     pub sem_alvo_a_frente: Option<String>,
 }
 
@@ -471,7 +471,7 @@ const AVISO_DA_ENTRADA_SEM_ALVO: &str =
 const AVISO_DO_DISPOSITIVO_EM_PRIMEIRO: &str =
     "  Remova o dispositivo antes de religar: senao o computador boota nele.\n";
 
-/// Por onde a maquina boota quando ninguem pede nada, e o que isso muda no
+/// Por onde o computador boota quando ninguem pede nada, e o que isso muda no
 /// proximo reinicio.
 ///
 /// **Le, e nunca escreve.** C-5 proibe o ARCA de mexer na ordem permanente, e
@@ -489,10 +489,10 @@ const AVISO_DO_DISPOSITIVO_EM_PRIMEIRO: &str =
 /// # A pergunta e sobre o dispositivo, e nao sobre a entrada do ARCA
 ///
 /// A primeira versao desta funcao procurava **a entrada chamada `ARCA`** na
-/// ordem, e a revisao pegou o furo com a captura desta propria maquina: o
+/// ordem, e a revisao pegou o furo com a captura deste proprio computador: o
 /// `bcdedit-enum-firmware-2026-08-22-pos-marco.txt` tem **duas** entradas em
 /// `partition=R:` — a `{f4057bd0}` do ARCA e a `{687478f2}` `UEFI OS` que o
-/// firmware criou —, e foi pela segunda que a maquina bootou (`Boot0001* UEFI
+/// firmware criou —, e foi pela segunda que o computador bootou (`Boot0001* UEFI
 /// OS`, no `nvram-live-2026-08-22.txt`). Com a `{687478f2}` em primeiro e a do
 /// ARCA em segundo, aquela versao diria `2o de 3 · o Windows vem antes` e
 /// engoliria o aviso, enquanto todo reinicio com o SSD conectado continuaria
@@ -557,7 +557,7 @@ fn secao_da_ordem_de_boot(leitura: &Leitura, dispositivo: &Dispositivo) -> Strin
 ///
 /// Esta e a pergunta que o `status` existe para responder. A entrada guarda uma
 /// letra, e letra muda de uma conexao para outra: uma entrada apontando para a
-/// letra de ontem manda a maquina bootar em outra coisa — ou em nada. Armar
+/// letra de ontem manda o computador bootar em outra coisa — ou em nada. Armar
 /// reaponta a entrada (C-6), e por isso a tela so diz o que viu.
 fn confere_com_o_arcaboot(alvo: &Alvo, dispositivo: &Dispositivo) -> String {
     let Some(boot) = &dispositivo.boot else {
@@ -652,7 +652,7 @@ mod testes {
     const PT: &str = include_str!("../../recursos/capturas/bcdedit-enum-firmware-pt.txt");
     const LEGADO: &str =
         include_str!("../../recursos/capturas/bcdedit-enum-firmware-legado-pt.txt");
-    /// O firmware desta maquina **depois** do primeiro backup do ARCA, com a
+    /// O firmware deste computador **depois** do primeiro backup do ARCA, com a
     /// entrada de volta na ordem permanente e em primeiro (ADR-0009).
     const POS_MARCO: &str =
         include_str!("../../recursos/capturas/bcdedit-enum-firmware-2026-08-22-pos-marco.txt");
@@ -800,7 +800,7 @@ mod testes {
     #[test]
     fn a_entrada_que_aponta_para_outra_letra_e_denunciada() {
         // Letra muda de uma conexao para outra. Uma entrada apontando para a
-        // letra de ontem manda a maquina bootar em outra coisa, e o status
+        // letra de ontem manda o computador bootar em outra coisa, e o status
         // existe para dizer isso.
         let dispositivo = Dispositivo {
             boot: Some(volume(
@@ -848,7 +848,7 @@ mod testes {
 
     #[test]
     fn o_boot_unico_armado_aparece() {
-        // Job armado e a diferenca entre a maquina reiniciar no Windows e
+        // Job armado e a diferenca entre o computador reiniciar no Windows e
         // reiniciar no Clonezilla com uma receita esperando. A linha diz
         // `armado`; o GUID para onde a marca aponta fica fora da tela.
         let texto = concat!(
@@ -882,7 +882,7 @@ mod testes {
 
     #[test]
     fn sem_entrada_do_dispositivo_na_ordem_nao_ha_o_que_avisar() {
-        // A configuracao desta maquina **antes** do marco: `displayorder` com
+        // A configuracao deste computador **antes** do marco: `displayorder` com
         // so o `{bootmgr}`. E o caso em que nao ha nada a avisar.
         let saida = montar_com(&dispositivo_conectado(), PT);
         assert!(
@@ -898,7 +898,7 @@ mod testes {
     #[test]
     fn o_dispositivo_em_primeiro_na_ordem_pede_para_remover_o_dispositivo() {
         // **O caso que motivou a linha, e ele nao e construido: e a captura do
-        // firmware desta maquina depois do primeiro backup** (ADR-0009). Um
+        // firmware deste computador depois do primeiro backup** (ADR-0009). Um
         // caso montado a mao aqui provaria que sei montar `displayorder`.
         //
         // Ela tras **duas** entradas em `partition=R:` — a `{f4057bd0}` do
@@ -967,10 +967,10 @@ mod testes {
     #[test]
     fn a_entrada_que_o_firmware_criou_sozinho_a_frente_tambem_dispara_o_aviso() {
         // **O furo que a revisao pegou, fixado.** A primeira versao desta
-        // secao procurava a entrada chamada `ARCA` na ordem; a captura desta
-        // maquina tem uma **segunda** entrada para o mesmo `partition=R:`, a
+        // secao procurava a entrada chamada `ARCA` na ordem; a captura deste
+        // computador tem uma **segunda** entrada para o mesmo `partition=R:`, a
         // `{687478f2}` `UEFI OS`, criada pelo firmware — e e por ela que o
-        // `nvram-live-2026-08-22.txt` mostra a maquina tendo bootado.
+        // `nvram-live-2026-08-22.txt` mostra o computador tendo bootado.
         //
         // Com a `{687478f2}` em primeiro e a do ARCA depois do Windows, aquela
         // versao diria "o Windows vem antes" e engoliria o aviso, enquanto todo
@@ -1034,7 +1034,7 @@ mod testes {
     }
 
     #[test]
-    fn a_ordem_desta_maquina_com_as_tres_do_firmware_nao_ganha_aviso_nenhum() {
+    fn a_ordem_deste_computador_com_as_tres_do_firmware_nao_ganha_aviso_nenhum() {
         // **O caso que decide se a regra de P-28 e util ou ruido.** As tres
         // `UEFI:*` estao na ordem desde o religar de 24/08, atras do Windows e
         // do dispositivo — e um aviso que sai aqui sairia em toda tela, que e

@@ -104,7 +104,7 @@ pub struct DiscoParaPreparar {
     /// O disco onde o Windows está. Recusa dura, sem opção de forçar.
     pub e_do_sistema: bool,
 
-    /// O disco por onde a máquina bootou. Recusa dura.
+    /// O disco por onde o computador bootou. Recusa dura.
     pub e_de_boot: bool,
 
     pub somente_leitura: bool,

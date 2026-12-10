@@ -16,7 +16,7 @@
 //! registrados no `estado.json` e no `arca.log`.
 //!
 //! **Reproducao nao e captura.** Ela prova o que o codigo de hoje gera, e nao
-//! o que a maquina bootou — a diferenca que este projeto ja pagou caro para
+//! o que o computador bootou — a diferenca que este projeto ja pagou caro para
 //! nomear (ADR-0003, ADR-0004, P-16). O que atesta que a linha reproduzida e a
 //! que rodou e outra coisa, e ela e um original: o
 //! `recursos/capturas/ocs-sr-linha-de-comando-2026-08-22.txt`, que o proprio

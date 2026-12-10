@@ -87,7 +87,7 @@ pub enum RecusaDaPreparacao {
     /// vira `DiscoFixo` por padrão.
     MidiaNaoRemovivel { modelo: String, tipo: TipoDeMidia },
 
-    /// Defesa 2: é o disco onde o Windows mora, ou por onde a máquina bootou.
+    /// Defesa 2: é o disco onde o Windows mora, ou por onde o computador bootou.
     DiscoDoSistema {
         modelo: String,
         e_do_sistema: bool,
@@ -98,7 +98,7 @@ pub enum RecusaDaPreparacao {
     ///
     /// O `IsSystem` e o `IsBoot` do `MSFT_Disk` respondem sobre **este** boot.
     /// A letra do `%SystemDrive%` responde sobre onde o Windows que está
-    /// rodando mora. Numa máquina com dois Windows as duas perguntas divergem,
+    /// rodando mora. Num computador com dois Windows as duas perguntas divergem,
     /// e as duas recusam.
     CarregaOSystemDrive { modelo: String, letra: char },
 
@@ -112,7 +112,7 @@ pub enum RecusaDaPreparacao {
         precisa: u64,
     },
 
-    /// Nenhum disco desta máquina passa pelas defesas, e não há o que oferecer.
+    /// Nenhum disco deste computador passa pelas defesas, e não há o que oferecer.
     ///
     /// É a recusa do menu, e ela conta os recusados em vez de calar: uma tela
     /// que diz "nenhum disco" para quem está vendo dois discos na mesa parece
@@ -272,7 +272,7 @@ pub fn julgar(
     }
 
     // 3. O mesmo perigo pelo outro canal. O `IsSystem` fala do boot corrente; a
-    //    letra fala de onde este Windows mora. Numa maquina com dois Windows as
+    //    letra fala de onde este Windows mora. Num computador com dois Windows as
     //    duas divergem, e nenhuma das duas sozinha cobre a outra.
     if let Some(letra) = letra_do_sistema
         && disco
@@ -368,7 +368,7 @@ pub fn julgar(
 /// no script.
 const ALINHAMENTO_BYTES: u64 = 1_400_832;
 
-/// Os discos desta máquina repartidos entre o que se pode preparar e o que
+/// Os discos deste computador repartidos entre o que se pode preparar e o que
 /// não, cada recusa com o motivo que [`julgar`] deu.
 ///
 /// # Por que ela não mede nem consulta nada de novo
@@ -639,7 +639,7 @@ mod testes {
         }
     }
 
-    /// O `KINGSTON SNV3S500G`, que é o disco do Windows desta máquina.
+    /// O `KINGSTON SNV3S500G`, que é o disco do Windows deste computador.
     fn o_disco_do_windows() -> DiscoParaPreparar {
         DiscoParaPreparar {
             indice: 0,
@@ -756,7 +756,7 @@ mod testes {
 
     #[test]
     fn a_recusa_do_disco_do_sistema_vem_antes_da_de_tamanho() {
-        // A licao de R-8, aplicada aqui. O disco do Windows desta maquina
+        // A licao de R-8, aplicada aqui. O disco do Windows deste computador
         // tambem passaria pela defesa de tamanho; se a ordem mudasse, alguem
         // leria "o disco e pequeno demais" sobre o disco do proprio Windows e
         // trocaria por um maior.
@@ -772,7 +772,7 @@ mod testes {
     #[test]
     fn o_disco_que_carrega_o_system_drive_e_recusado_mesmo_sem_issystem() {
         // O outro canal de identidade. Um disco que o `MSFT_Disk` nao marcou
-        // como do sistema — porque a maquina bootou de outro — e que carrega o
+        // como do sistema — porque o computador bootou de outro — e que carrega o
         // `C:` deste Windows tem de ser recusado do mesmo jeito.
         //
         // Dois canais porque o vao entre eles e onde este projeto ja errou: a
@@ -1063,7 +1063,7 @@ mod testes {
 
     #[test]
     fn sem_candidato_nenhum_nao_ha_o_que_escolher() {
-        // Uma maquina com um disco so, o do Windows. Nada a oferecer, e
+        // Um computador com um disco so, o do Windows. Nada a oferecer, e
         // nenhum numero escolhe coisa alguma.
         let discos = vec![o_disco_do_windows()];
         let oferta = Oferta::de(&discos, Some('C'));
@@ -1105,7 +1105,7 @@ mod testes {
     #[test]
     fn a_letra_do_sistema_tira_o_disco_da_lista_em_vez_de_deixa_lo_passar() {
         // A defesa 3 vale dentro do menu como vale fora dele. Um externo que
-        // carregue o `%SystemDrive%` — a maquina com dois Windows — sai da
+        // carregue o `%SystemDrive%` — o computador com dois Windows — sai da
         // lista com o motivo dito, e nao entra como candidato.
         let discos = vec![o_ssd_da_mesa()];
 

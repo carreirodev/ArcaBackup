@@ -3,8 +3,8 @@
 //! O nome que o usuario digita atravessa tres mundos: vira pasta no NTFS do
 //! `ARCAVAULT`, vira diretorio no Linux do Clonezilla, e vira **palavra dentro
 //! de uma string de shell** que o `grub` passa adiante. Um nome que passe nos
-//! dois primeiros e quebre no terceiro faz a maquina reiniciar, abrir um menu
-//! em ingles tecnico e ficar parada esperando alguem que ja saiu de perto.
+//! dois primeiros e quebre no terceiro faz o computador reiniciar, abrir um menu
+//! em ingles tecnico e ficar parado esperando alguem que ja saiu de perto.
 //!
 //! # Por lista de permissao, e nao de recusa
 //!
@@ -26,7 +26,7 @@ use std::fmt;
 /// backup, e cada caractere a mais custava dez na linha do `grub.cfg`. Medido:
 /// um nome de 13 caracteres gera 921; um de 64 gera 1431, contra os 1536 que
 /// `crate::receita::TETO_DOS_PARAMETROS` orca — 105 de folga, para uma falha
-/// que acontece em silencio e so aparece com a maquina parada num menu.
+/// que acontece em silencio e so aparece com o computador parado num menu.
 ///
 /// Com 48, a receita mais longa ficava em 1271 e sobravam 265 do orcamento,
 /// mais os 143 que a reserva do `menuentry` ja tem de sobra. Os nomes de

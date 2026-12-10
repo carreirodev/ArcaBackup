@@ -7,7 +7,7 @@
 //! # A decodificacao e parte da fronteira, nao detalhe dela
 //!
 //! O `bcdedit` nao escreve UTF-8. Ele escreve na pagina de codigo do console
-//! de quem o chamou — 850 na janela que o UAC abre nesta maquina —, e ler
+//! de quem o chamou — 850 na janela que o UAC abre neste computador —, e ler
 //! esses bytes como UTF-8 troca cada acento por `U+FFFD` sem erro nenhum. Foi
 //! medido: `examples/codificacao_do_bcdedit.rs`.
 //!

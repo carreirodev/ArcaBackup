@@ -45,7 +45,7 @@ fn leitura() -> Option<Leitura> {
 #[test]
 fn o_texto_que_chega_do_bcdedit_nao_tem_caractere_perdido() {
     // Este e o teste que a etapa existe para ter. O `bcdedit` escreve na pagina
-    // de codigo do console — 850 na janela que o UAC abre nesta maquina —, e
+    // de codigo do console — 850 na janela que o UAC abre neste computador —, e
     // lê-lo como UTF-8 troca cada acento por `U+FFFD` sem levantar erro nenhum.
     // Medido em `examples/codificacao_do_bcdedit.rs`; corrigido em
     // `adaptadores::windows::texto`.
@@ -59,7 +59,7 @@ fn o_texto_que_chega_do_bcdedit_nao_tem_caractere_perdido() {
 }
 
 #[test]
-fn a_enumeracao_desta_maquina_tem_entradas_de_boot() {
+fn a_enumeracao_deste_computador_tem_entradas_de_boot() {
     let Some(leitura) = leitura() else { return };
 
     assert!(
@@ -80,13 +80,13 @@ fn a_enumeracao_desta_maquina_tem_entradas_de_boot() {
 }
 
 #[test]
-fn a_entrada_do_arca_existe_nesta_maquina_e_aponta_para_algum_lugar() {
+fn a_entrada_do_arca_existe_neste_computador_e_aponta_para_algum_lugar() {
     let Some(leitura) = leitura() else { return };
 
     let Some(achado) = leitura.entrada_do_arca() else {
-        // Nao e falha: uma maquina sem entrada nenhuma e o estado antes da E7.
-        // Mas nesta aqui ha uma, e dizer isso alto ajuda quem rodar noutra.
-        eprintln!("esta maquina nao tem entrada ARCA nem Clonezilla no firmware");
+        // Nao e falha: um computador sem entrada nenhuma e o estado antes da E7.
+        // Mas neste aqui ha uma, e dizer isso alto ajuda quem rodar noutra.
+        eprintln!("este computador nao tem entrada ARCA nem Clonezilla no firmware");
         return;
     };
 
@@ -127,7 +127,7 @@ fn ler_o_firmware_duas_vezes_da_o_mesmo_resultado() {
 
 #[test]
 fn a_captura_do_repositorio_ainda_descreve_este_firmware() {
-    // Nao compara texto: compara o que o parser extrai. O BCD desta maquina
+    // Nao compara texto: compara o que o parser extrai. O BCD deste computador
     // muda — a entrada foi renomeada entre 20/08 e 22/08 —, e uma fixture que
     // exigisse igualdade byte a byte quebraria a cada mudanca sem indicar nada
     // de util.
@@ -170,7 +170,7 @@ fn a_captura_do_repositorio_ainda_descreve_este_firmware() {
 
 #[test]
 fn a_leitura_do_firmware_nao_arma_nada() {
-    // C-5, do lado da leitura: `arca status` nao pode deixar a maquina com boot
+    // C-5, do lado da leitura: `arca status` nao pode deixar o computador com boot
     // unico pendente. Nada neste caminho escreve, e este teste e o que cobra
     // isso contra o firmware de verdade.
     let Some(leitura) = leitura() else { return };

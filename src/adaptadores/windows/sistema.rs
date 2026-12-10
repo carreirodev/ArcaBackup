@@ -7,7 +7,7 @@
 //!   traducao; a saida do `powercfg /a` tem, e ela nem separa "desativada" de
 //!   "indisponivel".
 //! - **B-6 roda o `chkdsk` e olha o codigo de saida**, nunca o texto. Medido
-//!   nesta maquina: `chkdsk C: /scan` elevado sai com **codigo 0** em 16,3 s,
+//!   neste computador: `chkdsk C: /scan` elevado sai com **codigo 0** em 16,3 s,
 //!   e o texto vem em **CP850** mesmo chamado de um console em UTF-8 — o mesmo
 //!   caso do `bcdedit` da E2, e `de_pagina_de_codigo` resolve.
 
@@ -211,7 +211,7 @@ impl Sistema for SistemaDoWindows {
             })?;
 
         // A mesma decodificacao do `chkdsk`: a resposta vem na pagina de
-        // codigo do console, e nao em UTF-8. Medido nesta maquina, em
+        // codigo do console, e nao em UTF-8. Medido neste computador, em
         // portugues: `MD5 hash de ...:` e `comando concluido com exito`.
         let pagina = pagina_do_console();
         let mut texto = de_pagina_de_codigo(&saida.stdout, pagina);
@@ -400,7 +400,7 @@ impl Sistema for SistemaDoWindows {
             // erro: o `shutdown` nao usa o codigo de saida para relatar
             // achados, so para dizer que nao conseguiu. E um reinicio que nao
             // aconteceu com o dispositivo armado nao pode passar por feito —
-            // quem lê precisa saber que a maquina continua no Windows com uma
+            // quem lê precisa saber que o computador continua no Windows com uma
             // receita esperando.
             let pagina = pagina_do_console();
             let mut texto = de_pagina_de_codigo(&saida.stdout, pagina);
@@ -476,8 +476,8 @@ mod testes {
     use super::*;
 
     #[test]
-    fn a_inicializacao_rapida_desta_maquina_responde() {
-        // Nao se cobra o **valor** — ele muda de maquina para maquina e o
+    fn a_inicializacao_rapida_deste_computador_responde() {
+        // Nao se cobra o **valor** — ele muda de computador para computador e o
         // usuario pode altera-lo. Cobra-se que a leitura funcione e devolva um
         // numero, que e o que separa esta implementacao de uma que interpreta
         // frase traduzida.
@@ -487,7 +487,7 @@ mod testes {
 
         assert!(
             lida.is_some(),
-            "o valor `{VALOR_DA_INICIALIZACAO_RAPIDA}` nao esta no registro desta maquina"
+            "o valor `{VALOR_DA_INICIALIZACAO_RAPIDA}` nao esta no registro deste computador"
         );
     }
 
@@ -522,7 +522,7 @@ mod testes {
         // instalado, `tar` no `PATH` e o GNU tar 1.35, que nao abre zip. O
         // campo que separa os dois sem ambiguidade e o `OriginalFilename`.
         //
-        // Este teste roda contra a maquina de verdade, e e o unico que pegaria
+        // Este teste roda contra o computador de verdade, e e o unico que pegaria
         // uma futura versao do Windows trocando a ferramenta.
         let saida = Command::new(FERRAMENTAS.bsdtar)
             .arg("--version")
@@ -541,7 +541,7 @@ mod testes {
     fn as_ferramentas_novas_sao_chamadas_por_caminho_absoluto() {
         // O que este teste guarda nao e o caminho — e a **ausencia de
         // dependencia do `PATH`**. Trocar por `Command::new("tar")` faria o
-        // `arca prepare` falhar na maquina de quem tem Git instalado, e falhar
+        // `arca prepare` falhar no computador de quem tem Git instalado, e falhar
         // depois de o disco ja ter sido apagado.
         for ferramenta in [FERRAMENTAS.curl, FERRAMENTAS.bsdtar] {
             assert!(
@@ -550,7 +550,7 @@ mod testes {
             );
             assert!(
                 Path::new(ferramenta).exists(),
-                "`{ferramenta}` nao existe nesta maquina"
+                "`{ferramenta}` nao existe neste computador"
             );
         }
     }
@@ -566,7 +566,7 @@ mod testes {
         assert!(texto.starts_with("curl "), "veio: {texto}");
     }
 
-    // ─────────── o download contra servidores desta maquina (PR-7) ───────────
+    // ─────────── o download contra servidores deste computador (PR-7) ───────────
     //
     // O `curl` de verdade, contra um servidor HTTP em `127.0.0.1` que faz o
     // que cada teste pede. E o que mede o adaptador sem depender da internet:

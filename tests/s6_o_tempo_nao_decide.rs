@@ -28,7 +28,7 @@
 //! sondagem pôs um `DateTime` dentro de `Origem` — a hora em que ela rodou, que
 //! a tela imprime. A regra que se escreve sem pensar seria *"a fonte mais
 //! recente ganha"*, e ela seria errada duas vezes: a sondagem ganha **por ser
-//! sondagem** (ela descreve a maquina de agora por construcao), e comparar o
+//! sondagem** (ela descreve o computador de agora por construcao), e comparar o
 //! `mtime` de uma imagem com o de uma sondagem seria comparar uma data escrita
 //! pelo Clonezilla — 3 h adiantada, P-7 — com uma escrita pelo Windows.
 //!

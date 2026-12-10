@@ -733,7 +733,7 @@ mod testes {
 
     const GRUB_INERTE: &str = include_str!("../../recursos/capturas/grub-inerte-arcaboot.cfg");
 
-    /// O `bcdedit` desta maquina, com o `{fwbootmgr}` modelado: o comando
+    /// O `bcdedit` deste computador, com o `{fwbootmgr}` modelado: o comando
     /// desarma e depois arma, e as duas escritas caem no mesmo lugar.
     const FIRMWARE_PT: &str = include_str!("../../recursos/capturas/bcdedit-enum-firmware-pt.txt");
 

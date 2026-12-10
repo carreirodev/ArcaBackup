@@ -7,7 +7,7 @@
 //! [ADR-0009](../docs/adr/0009-a-ordem-permanente-muda-no-ciclo-de-boot.md). O
 //! ARCA nao a poe: C-5 proibe, e tanto o armar quanto o desarme releem para
 //! conferir. Mas depois de um backup ela esta la, **em primeiro**, e a partir
-//! dai ligar a maquina com o dispositivo conectado boota nele.
+//! dai ligar o computador com o dispositivo conectado boota nele.
 //!
 //! O dispositivo esta inerte, entao isso para no menu do Clonezilla e espera
 //! alguem. Nao ha risco; ha friccao, e ela e paga em **todo** boot ate alguem
@@ -21,7 +21,7 @@
 //! # O que separa isto de violar C-5
 //!
 //! C-5 foi escrito contra o ARCA **acrescentar** um caminho permanente para o
-//! dispositivo — "desfeito o job, a maquina continuaria com um caminho a
+//! dispositivo — "desfeito o job, o computador continuaria com um caminho a
 //! mais". Isto nao acrescenta caminho nenhum: poe o Windows na frente dos que
 //! ja existem, e **nao remove nada**. Depois de armar, a ordem continua sendo
 //! exatamente a que o ARCA encontrou; o que muda e quem esta em primeiro.
@@ -44,7 +44,7 @@
 //! O `/remove` faria a ordem voltar **literalmente** ao que era antes de o ARCA
 //! existir, e mesmo assim ficou de fora. A razao e o modo de falha: `/remove`
 //! precisa acertar **quais** entradas tirar, e "quais levam ao dispositivo" e
-//! uma pergunta que esta maquina ja respondeu errado uma vez — a revisao do
+//! uma pergunta que este computador ja respondeu errado uma vez — a revisao do
 //! marco da E8 pegou a linha do `arca status` procurando pela entrada chamada
 //! `ARCA` enquanto quem levava ao dispositivo era a `{687478f2}` `UEFI OS`,
 //! que o firmware criou.
@@ -108,7 +108,7 @@ pub enum OrdemDevolvida {
     Devolvida { estava_na_frente: String },
     /// Nao havia ordem permanente nenhuma, e agora ha uma com o Windows.
     ///
-    /// Nunca observado nesta maquina. Existe porque um `{fwbootmgr}` sem
+    /// Nunca observado neste computador. Existe porque um `{fwbootmgr}` sem
     /// `displayorder` e representavel, e chamar isso de "ja estava na frente"
     /// afirmaria que o Windows estava em primeiro quando nao havia primeiro.
     NaoHaviaOrdem,
@@ -208,7 +208,7 @@ mod testes {
         FirmwareDeMentira::novo().modelando_o_fwbootmgr(ordem)
     }
 
-    /// O `{fwbootmgr}` como o `bcdedit` desta maquina o enumera.
+    /// O `{fwbootmgr}` como o `bcdedit` deste computador o enumera.
     ///
     /// Existe porque os dois testes de C-3 abaixo precisam de um firmware que
     /// **nao** obedece, e o modelo do duplo obedece sempre. O primeiro
@@ -302,7 +302,7 @@ mod testes {
     fn a_entrada_do_dispositivo_nao_e_removida_da_ordem() {
         // **`/addfirst` move, e nao remove** — medido em 23/08/2026. Isto e
         // deliberado e nao efeito colateral: remover exigiria acertar quais
-        // entradas levam ao dispositivo, que e a pergunta que esta maquina ja
+        // entradas levam ao dispositivo, que e a pergunta que este computador ja
         // respondeu errado uma vez.
         let ferramenta = firmware(&[UEFI_OS, ARCA, BOOTMGR]);
 
@@ -429,7 +429,7 @@ mod testes {
 
     #[test]
     fn sem_ordem_nenhuma_o_conserto_nao_afirma_que_o_windows_ja_estava_la() {
-        // Nunca observado nesta maquina, e representavel. Chamar isto de "ja
+        // Nunca observado neste computador, e representavel. Chamar isto de "ja
         // estava na frente" afirmaria que o Windows era o primeiro quando nao
         // havia primeiro — o mesmo tipo de afirmacao conveniente que o
         // ADR-0003 recusou para imagem sem veredito.

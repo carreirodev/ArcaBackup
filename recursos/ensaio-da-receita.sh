@@ -68,7 +68,7 @@ SONDAGEM='mkdir -p /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C
 # aquele teste, e e pego por outros tres —
 # `a_sondagem_poe_o_lsblk_dentro_de_um_if`,
 # `as_quatro_receitas_sao_o_miolo_de_antes_dentro_das_duas_travas` e o
-# `sd3_...` de `tests/e12_sondar_a_maquina.rs`.
+# `sd3_...` de `tests/e12_sondar_o_computador.rs`.
 SONDAGEM_COM_PONTO_E_VIRGULA='mkdir -p /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732; cd /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732; if grep -qs a3f1c9e07b2d4856 arca-fim.txt; then echo ARCA: este job ja rodou e nada foi feito agora. Rode arca resultado no Windows.; else echo ARCA_SELO=a3f1c9e07b2d4856 > arca-fim.txt; dmidecode -s system-uuid > arca-placa.txt 2>&1; if grep -qi 4C4C4544-0042-3510-8052-B4C04F4D3732 arca-placa.txt; then lsblk -i -o KNAME,NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL > /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/blkdev.list 2>&1; echo ARCA_PROBE=OK >> /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt; echo ARCA_FIM >> arca-fim.txt; sleep 20; reboot; exit; else echo ARCA_COMPUTADOR=OUTRO >> arca-fim.txt; echo ARCA: este job foi armado noutro computador e nada foi feito neste.; fi; echo ARCA_FIM >> arca-fim.txt; fi; sleep 20; poweroff'
 
 # A quinta, da WPC-677. Ela nao leva nome de imagem, como a sondagem, e
@@ -324,7 +324,7 @@ echo
 # SD-4 medido, e nao argumentado. A pasta da sondagem e uma POR COMPUTADOR — ela
 # nao tem nome de imagem —, entao a segunda sondagem do mesmo computador escreve
 # por cima da primeira. Aqui isso e o comportamento certo: a medicao mais
-# recente e a que vale, e uma sondagem velha descrevendo uma maquina que mudou
+# recente e a que vale, e uma sondagem velha descrevendo um computador que mudou
 # e pior do que nenhuma. A segunda e um job novo, com outro selo.
 echo "Sondagem: a segunda substitui a primeira, e o desfecho nao acumula"
 preparar 0 0 0; executar "$SONDAGEM"; executar "$(com_outro_selo "$SONDAGEM")"
@@ -339,7 +339,7 @@ echo "Trava 1: o job ja rodou, e o segundo boot nao faz nada"
 preparar 0 0 0; executar "$BACKUP"; executar "$BACKUP"
 conferir "o desfecho de verdade continua intacto" "$FIM_BACKUP" ARCA_SELO=a3f1c9e07b2d4856 ARCA_BACKUP=OK ARCA_FIM
 chamou   "o savedisk rodou uma vez so" ocs-sr 1
-chamou   "e a maquina desligou nas duas" poweroff 2
+chamou   "e o computador desligou nas duas" poweroff 2
 contem   "a tela diz por que" tela.txt "ARCA: este job ja rodou e nada foi feito agora. Rode arca resultado no Windows."
 echo
 
@@ -368,7 +368,7 @@ preparar 0 0 0 "$NO_NOTE"; executar "$RESTAURACAO"
 conferir "o desfecho e a recusa" "$FIM_RESTAURACAO" ARCA_SELO=a3f1c9e07b2d4856 ARCA_COMPUTADOR=OUTRO ARCA_FIM
 conferir "e diz onde deu boot" "$PLACA_RESTAURACAO" "$NO_NOTE"
 chamou   "o restoredisk nao rodou" ocs-sr 0
-chamou   "e a maquina desligou" poweroff 1
+chamou   "e o computador desligou" poweroff 1
 contem   "a tela diz por que" tela.txt "ARCA: este job foi armado noutro computador e nada foi feito neste."
 echo
 
