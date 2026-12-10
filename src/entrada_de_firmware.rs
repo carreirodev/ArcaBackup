@@ -232,7 +232,7 @@ pub fn criar_a_entrada(
     // exatamente a afirmação que ela não poderia fazer sem ter lido a ordem.
     let sobrou = firmware::enumerar(ferramenta, FIRMWARE)?;
     if !sobrou.viu_o_gerenciador {
-        return Err(Erro::FirmwareIlegivel { alvo: FWBOOTMGR });
+        return Err(Erro::FirmwareIlegivel { alvo: FIRMWARE });
     }
     let ordem_sem_alvo = sobrou.primeira_sem_alvo(sobrou.ordem_permanente.len());
 
@@ -588,6 +588,33 @@ mod testes {
             "{erro:?}"
         );
         assert!(erro.to_string().contains("nao foi renomeada"), "{erro}");
+    }
+
+    #[test]
+    fn a_ordem_que_sobrou_ilegivel_nomeia_o_enum_firmware() {
+        // A leitura da ordem que sobrou (P-28) e um `/enum firmware`, e ate
+        // 10/12/2026 (WPC-704) a recusa dizia `{fwbootmgr}`, mandando quem
+        // investiga o `arca.log` olhar a leitura errada — o mesmo furo que a
+        // WPC-664 fechou na releitura logo abaixo.
+        let antes = entrada_com(firmware::ARCA, "partition=X:", CAMINHO_DO_EFI);
+        let com_a_ordem = format!("{}{antes}", ordem_desta_mesa());
+        let leitura = firmware::ler(&com_a_ordem);
+        let ferramenta = FirmwareDeMentira::novo()
+            .respondendo(FWBOOTMGR, &ordem_desta_mesa())
+            .respondendo(FIRMWARE, &com_a_ordem)
+            .respondendo_depois(FIRMWARE, "texto de outro formato")
+            .respondendo(
+                GUID_DA_ENTRADA,
+                &entrada_com(firmware::ARCA, "partition=R:", CAMINHO_DO_EFI),
+            );
+
+        let erro = criar_a_entrada(&ferramenta, 'R', &leitura)
+            .expect_err("a ordem que sobrou nao se leu, e isso e recusa");
+
+        assert!(
+            matches!(erro, Erro::FirmwareIlegivel { alvo: FIRMWARE }),
+            "{erro:?}"
+        );
     }
 
     #[test]

@@ -11,15 +11,6 @@ pub type Resultado<T> = std::result::Result<T, Erro>;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Erro {
-    /// O comando existe na superficie da linha de comando, mas a etapa que o
-    /// entrega ainda nao foi construida. Nomear a etapa evita que isto seja
-    /// confundido com uma falha.
-    #[error("`arca {comando}` ainda nao esta disponivel")]
-    AindaNaoImplementado {
-        comando: &'static str,
-        etapa: &'static str,
-    },
-
     /// B-2: o nome que o usuario digitou nao serve. A recusa carrega o motivo
     /// proprio — quem digitou um nome com acento precisa ouvir "acento", e
     /// nao "nome invalido".
@@ -504,6 +495,22 @@ pub enum Erro {
         saida: String,
     },
 
+    /// A ferramenta saiu com exito e respondeu, e o que ela respondeu nao e o
+    /// que o leitor do ARCA conhece. Distinta de [`Erro::FerramentaRecusou`]:
+    /// ali quem disse nao foi a ferramenta, e ha um codigo de saida a mostrar;
+    /// aqui quem diz nao e o ARCA.
+    ///
+    /// Os leitores das respostas do PowerShell devolviam `FerramentaRecusou`
+    /// com `codigo: 0` ate 10/12/2026 (WPC-704), e a tela dizia "powershell
+    /// recusou (codigo 0)" — uma recusa que nao aconteceu, com o codigo do
+    /// exito. O `motivo` ja diz o que nao se entendeu e o que se perde sem
+    /// isso, e a tela o mostra sozinho.
+    #[error("{motivo}")]
+    RespostaNaoEntendida {
+        ferramenta: &'static str,
+        motivo: String,
+    },
+
     #[error("nao foi possivel saber se o ARCA roda como administrador: {0}")]
     ElevacaoIndeterminada(String),
 
@@ -601,7 +608,7 @@ impl Erro {
             // Nome recusado e uso incorreto, como o `clap` o entende: quem
             // chamou o ARCA de um script precisa distinguir "voce digitou um
             // nome invalido" de "alguma coisa falhou".
-            Erro::ElevacaoRecusada | Erro::AindaNaoImplementado { .. } | Erro::NomeRecusado(_) => 2,
+            Erro::ElevacaoRecusada | Erro::NomeRecusado(_) => 2,
             _ => 1,
         }
     }

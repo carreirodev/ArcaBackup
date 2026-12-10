@@ -118,20 +118,33 @@ impl Particionador for ParticionadorDoWindows {
         //
         // O `ler_o_que_saiu` já diz isso quando a resposta chega e não se
         // deixa ler; o que faltava era o caso em que ela **não chega**.
-        let saida =
-            rodar(&script_do_particionamento(plano)).map_err(|erro| Erro::FerramentaRecusou {
-                ferramenta: "powershell",
-                codigo: 0,
-                saida: format!(
-                    "o particionamento do disco {} falhou: {erro}. **O DISCO PODE JA TER SIDO \
-                     APAGADO** — o primeiro passo do script e o `Clear-Disk`, e ele e \
-                     irreversivel. Olhe o disco no Gerenciamento de Disco antes de concluir \
-                     qualquer coisa, e rode `arca prepare --dispositivo {} --dry-run` para ver \
-                     em que estado ele esta",
-                    plano.indice_do_disco, plano.indice_do_disco
-                ),
-            })?;
+        let saida = rodar(&script_do_particionamento(plano))
+            .map_err(|erro| falha_do_particionamento(plano.indice_do_disco, erro))?;
         ler_o_que_saiu(&saida)
+    }
+}
+
+/// A falha do script, dizendo que o disco pode ja ter sido apagado.
+///
+/// Leva o codigo de saida que o PowerShell deu, e o motivo dele sem o
+/// "powershell recusou" na frente. Ate 10/12/2026 (WPC-704) o embrulho dizia
+/// `codigo 0` por cima do codigo de dentro, e a tela repetia "powershell
+/// recusou" duas vezes na mesma frase. Sem codigo — o PowerShell nem rodou —
+/// fica `-1`, como em [`rodar`].
+fn falha_do_particionamento(indice: u32, erro: Erro) -> Erro {
+    let (codigo, motivo) = match erro {
+        Erro::FerramentaRecusou { codigo, saida, .. } => (codigo, saida),
+        outro => (-1, outro.to_string()),
+    };
+    Erro::FerramentaRecusou {
+        ferramenta: "powershell",
+        codigo,
+        saida: format!(
+            "o particionamento do disco {indice} falhou: {motivo}. **O DISCO PODE JA TER SIDO \
+             APAGADO** — o primeiro passo do script e o `Clear-Disk`, e ele e irreversivel. \
+             Olhe o disco no Gerenciamento de Disco antes de concluir qualquer coisa, e rode \
+             `arca prepare --dispositivo {indice} --dry-run` para ver em que estado ele esta"
+        ),
     }
 }
 
@@ -275,10 +288,9 @@ fn rodar(script: &str) -> Resultado<String> {
 /// leitor deste projeto — um `IsSystem` suposto `false` porque o campo não veio
 /// é a defesa 2 de PR-5 desligada em silêncio.
 pub fn ler(json: &str) -> Resultado<Vec<DiscoParaPreparar>> {
-    let recusar = |porque: &str| Erro::FerramentaRecusou {
+    let recusar = |porque: &str| Erro::RespostaNaoEntendida {
         ferramenta: "powershell",
-        codigo: 0,
-        saida: format!(
+        motivo: format!(
             "a consulta de discos do `arca prepare` respondeu algo que o ARCA nao entende \
              ({porque}). Sem ela nao da para saber qual disco e o do sistema, e o comando \
              que vem depois apaga um disco inteiro"
@@ -321,10 +333,9 @@ pub fn ler(json: &str) -> Resultado<Vec<DiscoParaPreparar>> {
 
 /// O que saiu do particionamento, relido do disco (C-3).
 fn ler_o_que_saiu(json: &str) -> Resultado<ParticoesFeitas> {
-    let recusar = |porque: String| Erro::FerramentaRecusou {
+    let recusar = |porque: String| Erro::RespostaNaoEntendida {
         ferramenta: "powershell",
-        codigo: 0,
-        saida: format!(
+        motivo: format!(
             "o disco foi particionado e a releitura nao respondeu o que se espera ({porque}). \
              O DISCO JA FOI APAGADO — o que estivesse nele nao esta mais. Rode \
              `arca prepare --dispositivo <indice>` de novo, ou olhe o disco no Gerenciamento \
@@ -489,6 +500,52 @@ mod testes {
     use super::*;
     use crate::portas::TipoDeMidia;
     use crate::preparacao::TIPO_GPT_DADOS_BASICOS;
+
+    #[test]
+    fn as_respostas_que_nao_se_entendem_nao_viram_recusa_com_codigo_de_exito() {
+        // As duas leituras recebem o que o PowerShell imprimiu ao sair com 0.
+        // Ate 10/12/2026 (WPC-704) a tela dizia "powershell recusou (codigo
+        // 0)" para uma resposta que so o ARCA recusou.
+        for erro in [
+            ler(r#"[{"Indice":0}]"#).unwrap_err(),
+            ler_o_que_saiu(r#"[{"Letra":"E"}]"#).unwrap_err(),
+        ] {
+            assert!(
+                matches!(
+                    erro,
+                    Erro::RespostaNaoEntendida {
+                        ferramenta: "powershell",
+                        ..
+                    }
+                ),
+                "{erro:?}"
+            );
+            assert!(!erro.to_string().contains("recusou"), "{erro}");
+        }
+    }
+
+    #[test]
+    fn a_falha_do_particionamento_leva_o_codigo_que_o_powershell_deu() {
+        // O embrulho dizia `codigo 0` por cima do `codigo 1` de dentro, e a
+        // tela saia com "powershell recusou" duas vezes (WPC-704).
+        let erro = falha_do_particionamento(
+            2,
+            Erro::FerramentaRecusou {
+                ferramenta: "powershell",
+                codigo: 1,
+                saida: "Clear-Disk : acesso negado".to_string(),
+            },
+        );
+
+        assert!(
+            matches!(erro, Erro::FerramentaRecusou { codigo: 1, .. }),
+            "{erro:?}"
+        );
+        let tela = erro.to_string();
+        assert_eq!(tela.matches("recusou").count(), 1, "{tela}");
+        assert!(tela.contains("Clear-Disk : acesso negado"), "{tela}");
+        assert!(tela.contains("PODE JA TER SIDO APAGADO"), "{tela}");
+    }
 
     /// A resposta deste computador em 23/08/2026, com os três discos na mesa.
     const DESTA_MESA: &str = concat!(

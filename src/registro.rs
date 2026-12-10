@@ -18,6 +18,31 @@ use std::path::{Path, PathBuf};
 /// bastam: o registro serve ao ultimo problema, nao ao historico.
 const LIMITE_DE_ROTACAO_BYTES: u64 = 1024 * 1024;
 
+/// A primeira linha de cada invocacao: a versao, se esta elevado e a linha de
+/// comando bruta.
+///
+/// # A versao e a carimbada, e nao a do pacote
+///
+/// O `arca.exe` mora em dois lugares, o `C:` e o `ARCABOOT`, e eles envelhecem
+/// em ritmos diferentes (ver [`crate::cli::VERSAO`]). Ate 10/12/2026 (WPC-704)
+/// esta linha gravava so o `CARGO_PKG_VERSION`, e um `arca.log` nao dizia qual
+/// dos dois binarios tinha rodado — os dois respondem `2.2.0`. O carimbo do
+/// commit e o mesmo do `--version`.
+///
+/// `elevado` e `None` quando o Windows nao deixou saber, e a linha diz isso em
+/// vez de escolher um lado.
+pub fn linha_de_abertura(elevado: Option<bool>, linha: &[String]) -> String {
+    format!(
+        "arca {} · elevado={} · linha={linha:?}",
+        crate::cli::VERSAO,
+        match elevado {
+            Some(true) => "sim",
+            Some(false) => "nao",
+            None => "indeterminado",
+        },
+    )
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Nivel {
     Info,
@@ -197,6 +222,24 @@ mod testes {
         assert!(diretorio.join("arca.log.anterior").exists());
 
         let _ = fs::remove_dir_all(&diretorio);
+    }
+
+    #[test]
+    fn a_linha_de_abertura_diz_de_qual_commit_e_o_binario() {
+        let linha = linha_de_abertura(Some(true), &["backup".to_string(), "n".to_string()]);
+
+        assert!(
+            linha.starts_with(&format!("arca {} · ", crate::cli::VERSAO)),
+            "a linha abre com a versao carimbada, a mesma do `--version`: `{linha}`"
+        );
+        assert!(linha.contains("elevado=sim"), "{linha}");
+        assert!(linha.ends_with(r#"linha=["backup", "n"]"#), "{linha}");
+    }
+
+    #[test]
+    fn sem_saber_se_esta_elevado_a_linha_diz_que_nao_sabe() {
+        let linha = linha_de_abertura(None, &[]);
+        assert!(linha.contains("elevado=indeterminado"), "{linha}");
     }
 
     #[test]

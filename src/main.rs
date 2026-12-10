@@ -51,15 +51,9 @@ fn executar(brutos: &[String]) -> Desfecho {
     let registro = Registro::padrao(Box::new(RelogioDoSistema));
 
     let privilegios = privilegios();
-    registro.info(format!(
-        "arca {} · elevado={} · linha={:?}",
-        env!("CARGO_PKG_VERSION"),
-        match privilegios.elevado() {
-            Ok(true) => "sim",
-            Ok(false) => "nao",
-            Err(_) => "indeterminado",
-        },
-        elevacao::argumentos_a_repassar(brutos)
+    registro.info(arca::registro::linha_de_abertura(
+        privilegios.elevado().ok(),
+        &elevacao::argumentos_a_repassar(brutos),
     ));
 
     // Analisar antes de elevar so poupa o UAC quando o manifesto nao vigora,

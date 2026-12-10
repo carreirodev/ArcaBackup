@@ -142,10 +142,9 @@ pub fn ler_o_computador(texto: &str) -> Resultado<DoWindows> {
             .lines()
             .find_map(|linha| linha.trim().strip_prefix(chave))
             .map(|resto| resto.trim().to_string())
-            .ok_or_else(|| Erro::FerramentaRecusou {
+            .ok_or_else(|| Erro::RespostaNaoEntendida {
                 ferramenta: "powershell",
-                codigo: 0,
-                saida: format!(
+                motivo: format!(
                     "a pergunta ao WMI pelo computador respondeu algo que o ARCA nao entende \
                      (falta a linha `{chave}`): {}",
                     texto.trim()
@@ -245,10 +244,9 @@ pub(super) fn base64_de_utf16(texto: &str) -> String {
 /// um disco com campos zerados — zero em `tamanho_bytes` faria a regra de B-4
 /// aprovar qualquer coisa.
 pub fn ler(json: &str) -> Resultado<Vec<DiscoFisico>> {
-    let recusar = |porque: &str| Erro::FerramentaRecusou {
+    let recusar = |porque: &str| Erro::RespostaNaoEntendida {
         ferramenta: "powershell",
-        codigo: 0,
-        saida: format!(
+        motivo: format!(
             "a consulta ao WMI respondeu algo que o ARCA nao entende ({porque}). Sem a \
              enumeracao de discos nao da para provar que o ARCAVAULT e o ARCABOOT sao do mesmo \
              dispositivo, nem para conferir o espaco de B-4"
@@ -462,6 +460,29 @@ fn depois_da_chave<'a>(objeto: &'a str, chave: &str) -> Option<&'a str> {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn uma_resposta_que_nao_se_entende_nao_vira_recusa_com_codigo_de_exito() {
+        // O PowerShell saiu com 0 e respondeu; quem nao entendeu foi o ARCA.
+        // Ate 10/12/2026 (WPC-704) a tela dizia "powershell recusou (codigo
+        // 0)": uma recusa que nao houve, com o codigo do exito.
+        for erro in [
+            ler(r#"[{"Index":0}]"#).unwrap_err(),
+            ler_o_computador("NOME=WPC\n").unwrap_err(),
+        ] {
+            assert!(
+                matches!(
+                    erro,
+                    Erro::RespostaNaoEntendida {
+                        ferramenta: "powershell",
+                        ..
+                    }
+                ),
+                "{erro:?}"
+            );
+            assert!(!erro.to_string().contains("recusou"), "{erro}");
+        }
+    }
 
     #[test]
     fn o_computador_desta_mesa_e_lido_das_duas_linhas() {

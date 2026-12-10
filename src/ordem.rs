@@ -181,7 +181,7 @@ pub fn precisa_devolver(ferramenta: &dyn Firmware) -> Resultado<bool> {
 fn ler_a_ordem(ferramenta: &dyn Firmware) -> Resultado<Leitura> {
     let leitura = firmware::enumerar(ferramenta, FIRMWARE)?;
     if !leitura.viu_o_gerenciador {
-        return Err(Erro::FirmwareIlegivel { alvo: FWBOOTMGR });
+        return Err(Erro::FirmwareIlegivel { alvo: FIRMWARE });
     }
     Ok(leitura)
 }
@@ -414,9 +414,12 @@ mod testes {
     fn o_ensaio_tambem_recusa_o_firmware_que_nao_se_deixa_entender() {
         let ferramenta = FirmwareDeMentira::novo().respondendo(FIRMWARE, "texto de outro formato");
 
+        // O alvo e o `/enum` que se leu, `firmware`, e nao o `{fwbootmgr}`:
+        // quem investiga o `arca.log` vai olhar a leitura que o alvo nomeia
+        // (WPC-704).
         assert!(matches!(
             precisa_devolver(&ferramenta),
-            Err(Erro::FirmwareIlegivel { .. })
+            Err(Erro::FirmwareIlegivel { alvo: FIRMWARE })
         ));
     }
 
@@ -429,7 +432,7 @@ mod testes {
         let erro = devolver_o_windows(&ferramenta).expect_err("tinha de recusar");
 
         assert!(
-            matches!(erro, Erro::FirmwareIlegivel { .. }),
+            matches!(erro, Erro::FirmwareIlegivel { alvo: FIRMWARE }),
             "uma leitura que nao se entende virou afirmacao de que esta tudo bem: {erro:?}"
         );
     }

@@ -228,6 +228,7 @@ mod testes {
         assert_eq!(analisar(&["arca", "restore"]).comando.nome(), "restore");
         assert_eq!(analisar(&["arca", "verify", "n"]).comando.nome(), "verify");
         assert_eq!(analisar(&["arca", "sondar"]).comando.nome(), "sondar");
+        assert_eq!(analisar(&["arca", "clean"]).comando.nome(), "clean");
         assert_eq!(analisar(&["arca", "status"]).comando.nome(), "status");
         assert_eq!(analisar(&["arca", "desarmar"]).comando.nome(), "desarmar");
     }

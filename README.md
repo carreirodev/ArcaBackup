@@ -2355,6 +2355,8 @@ O registro anota a linha de comando **bruta** de cada invocação — que é o q
 2026-08-22 15:42:24.996 INFO  [16744] ensaio de backup `2026-08-22_Apps` · disco nvme0n1 (suposto) · receita de 813 caracteres · validada por C-2
 ```
 
+Desde 10/12/2026 a primeira linha de cada invocação traz a versão com o carimbo do commit, a mesma do `arca --version`: `arca 2.2.0 (<commit> <data>) · elevado=sim · …`, ou com `, arvore suja` dentro dos parênteses quando o binário foi compilado de uma árvore com mudanças. É o que diz se quem rodou foi o binário do `C:` ou o do `ARCABOOT`.
+
 Nenhuma falha de escrita no registro interrompe uma operação: perder o registro é ruim, parar um backup por causa dele seria pior. Sem `%LOCALAPPDATA%`, ele cai no diretório temporário, e o pacote guardado vai junto. Com o pacote guardado é diferente: sem onde guardá-lo, o `arca prepare` sem `--iso` recusa no pré-voo, com o disco intacto.
 
 ### O que o ARCA nunca escreve

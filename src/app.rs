@@ -214,47 +214,22 @@ mod testes {
         }
     }
 
-    #[test]
-    fn nao_sobrou_comando_por_construir() {
-        // **Esta lista esvaziou na E10.** Ate aqui ela guardava os comandos
-        // que a superficie do `clap` aceitava e nenhuma etapa tinha entregue —
-        // e o `prepare` era o ultimo. `Erro::AindaNaoImplementado` continua no
-        // codigo para o proximo comando que nascer antes da etapa dele.
-        //
-        // O que este teste cobra e o §8 do PRD inteiro: todo comando de la
-        // **faz** alguma coisa. Um comando novo no `cli.rs` sem ramo no
-        // `match` nem compila, entao a cobranca util e a de baixo — nenhum
-        // deles responde `AindaNaoImplementado`.
-        let bancada = Bancada::nova("despacho");
-        let contexto = bancada.contexto();
-
-        for argumentos in [
-            vec!["arca", "prepare", "--dispositivo", "9"],
-            vec!["arca", "list"],
-            vec!["arca", "status"],
-            vec!["arca", "backup", "2026-08-22_Apps"],
-            vec!["arca", "resultado"],
-            vec!["arca", "restore"],
-            vec!["arca", "verify", "2026-08-22_Apps"],
-            vec!["arca", "sondar"],
-            vec!["arca", "desarmar"],
-        ] {
-            let saida = executar(&Cli::parse_from(&argumentos), &contexto);
-            assert!(
-                !matches!(saida, Err(Erro::AindaNaoImplementado { .. })),
-                "{argumentos:?} ainda diz que nao foi construido"
-            );
-        }
-    }
+    // `nao_sobrou_comando_por_construir` morava aqui ate 10/12/2026 (WPC-704):
+    // cobrava que nenhum comando respondesse `Erro::AindaNaoImplementado`, e a
+    // lista dele esvaziou na E10, com o `prepare`. A variante saiu junto com
+    // ele, porque nada a construia. O que ele protegia continua protegido pelo
+    // `match` exaustivo de `executar`: um comando novo do `cli.rs` sem ramo
+    // nao compila.
 
     #[test]
     fn os_comandos_do_dispositivo_recusam_pela_descoberta() {
         // `list` e `status` desde a E1 e a E2; `backup` entrou na E6, quando
         // deixou de responder "armar e a E7" para rodar o pre-voo do §5.2, e
         // passou a armar de verdade na **E7**. O `resultado` entrou na **E8**,
-        // o `restore` na **E9**, o `verify` na **E11** e o `sondar` na **E12**.
+        // o `restore` na **E9**, o `verify` na **E11**, o `sondar` na **E12** e o
+        // `clean` na WPC-677, que so entrou nesta lista em 10/12/2026 (WPC-704).
         //
-        // Sem dispositivo conectado, os oito devolvem a recusa da descoberta.
+        // Sem dispositivo conectado, todos devolvem a recusa da descoberta.
         // O `verify` esta aqui nas duas formas: sem `--completo` ele so lê, e
         // com ele arma, e as duas precisam do dispositivo antes de qualquer
         // outra coisa.
@@ -279,6 +254,7 @@ mod testes {
             vec!["arca", "verify", "2026-08-22_Apps"],
             vec!["arca", "verify", "2026-08-22_Apps", "--completo"],
             vec!["arca", "sondar"],
+            vec!["arca", "clean"],
         ] {
             let erro = executar(&Cli::parse_from(&argumentos), &contexto).unwrap_err();
             assert!(
