@@ -463,7 +463,7 @@ mod testes {
     use crate::duplos::{
         ArquivosEmMemoria, ConsoleDeMentira, DiscosDeMentira, EntropiaDeMentira, FirmwareDeMentira,
         PLACA_DO_NOTE, PLACA_DO_WPC, ParticionadorDeMentira, RelogioParado, SistemaDeMentira,
-        momento,
+        computador_apresentado, momento,
     };
     use crate::portas::DiscoFisico;
     use crate::prevoo::RecusaDoPreVoo;
@@ -485,17 +485,11 @@ mod testes {
     }
 
     fn wpc() -> Computador {
-        Computador {
-            placa: NumeroDaPlaca::novo(PLACA_DO_WPC).unwrap(),
-            nome: NomeDoComputador::novo("WPC").unwrap(),
-        }
+        computador_apresentado(PLACA_DO_WPC, "WPC")
     }
 
     fn note() -> Computador {
-        Computador {
-            placa: NumeroDaPlaca::novo(PLACA_DO_NOTE).unwrap(),
-            nome: NomeDoComputador::novo("NOTE-TRABALHO").unwrap(),
-        }
+        computador_apresentado(PLACA_DO_NOTE, "NOTE-TRABALHO")
     }
 
     /// O cabecalho do `WPC`, com os apresentados e a sondagem anterior dados.
