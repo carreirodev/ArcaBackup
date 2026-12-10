@@ -412,15 +412,6 @@ fn nao_ha_boot_unico_pendente_nesta_maquina() {
     );
 }
 
-/// O `grub.cfg` do **zip** do Clonezilla 3.3.3-15, que o `arca prepare`
-/// instala desde a E10.
-const DO_PACOTE: &str = include_str!("../recursos/capturas/grub-clonezilla-do-pacote-3.3.3-15.cfg");
-
-/// O `grub.cfg` do **zip** do Clonezilla 3.3.5-3, que o `arca prepare`
-/// instala desde a WPC-658.
-const DO_PACOTE_3_3_5_3: &str =
-    include_str!("../recursos/capturas/grub-clonezilla-do-pacote-3.3.5-3.cfg");
-
 #[test]
 fn o_grub_cfg_do_dispositivo_continua_inerte_e_e_um_dos_conhecidos() {
     // A E4 ja cobra isto, e a E7 o cobra de novo por um motivo proprio: ela e
@@ -441,33 +432,23 @@ fn o_grub_cfg_do_dispositivo_continua_inerte_e_e_um_dos_conhecidos() {
         .ler_texto(&caminho)
         .expect("o grub.cfg do dispositivo e legivel");
 
-    let do_pacote_inerte = arca::grub::desarmar(DO_PACOTE)
-        .expect("o grub.cfg do pacote se desarma")
-        .texto;
-
-    let do_pacote_3_3_5_3_inerte = arca::grub::desarmar(DO_PACOTE_3_3_5_3)
-        .expect("o grub.cfg do pacote 3.3.5-3 se desarma")
-        .texto;
-
-    let qual = if corrente == INERTE {
-        "o do ISO, preparado a mao"
-    } else if corrente == do_pacote_inerte {
-        "o do zip da 3.3.3-15, instalado pelo `arca prepare`"
-    } else if corrente == do_pacote_3_3_5_3_inerte {
-        "o do zip da 3.3.5-3, instalado pelo `arca prepare` (WPC-658)"
-    } else {
-        // A mensagem **não** despeja os dois arquivos: são 11 KB cada, e um
-        // `assert_eq!` aqui enche a tela de quem roda a suíte com algo que não
-        // se lê. O que importa é o veredito e o que fazer.
-        panic!(
-            "o grub.cfg de {} nao e nenhum dos tres inertes conhecidos. Se foi um \
-             `arca backup` que o armou, `arca desarmar` o devolve; se foi outra coisa, \
-             a copia precisa ser refeita antes de continuar valendo como evidencia. \
-             Para ver a diferenca: `diff` entre ele e \
-             recursos/capturas/grub-inerte-arcaboot.cfg",
-            caminho.display()
-        )
-    };
+    let qual = arca::duplos::inertes_conhecidos()
+        .into_iter()
+        .find(|(_, alvo)| corrente == *alvo)
+        .map(|(qual, _)| qual)
+        .unwrap_or_else(|| {
+            // A mensagem **não** despeja os dois arquivos: são 11 KB cada, e um
+            // `assert_eq!` aqui enche a tela de quem roda a suíte com algo que não
+            // se lê. O que importa é o veredito e o que fazer.
+            panic!(
+                "o grub.cfg de {} nao e nenhum dos tres inertes conhecidos. Se foi um \
+                 `arca backup` que o armou, `arca desarmar` o devolve; se foi outra coisa, \
+                 a copia precisa ser refeita antes de continuar valendo como evidencia. \
+                 Para ver a diferenca: `diff` entre ele e \
+                 recursos/capturas/grub-inerte-arcaboot.cfg",
+                caminho.display()
+            )
+        });
 
     eprintln!("  (o grub.cfg de {} e {qual})", caminho.display());
 }

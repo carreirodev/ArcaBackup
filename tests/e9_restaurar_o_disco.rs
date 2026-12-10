@@ -336,18 +336,7 @@ fn o_help_do_ocs_sr_continua_dizendo_que_o_destino_menor_e_recusado() {
     // Desde a WPC-658 vale para as duas versoes que um dispositivo pode ter:
     // a `3.3.3-15`, dos dispositivos preparados antes de 06/12/2026, e a
     // `3.3.5-3`, que o `arca prepare` instala.
-    const HELPS: [(&str, &str); 2] = [
-        (
-            "3.3.3-15",
-            include_str!("../recursos/capturas/ocs-sr-help.txt"),
-        ),
-        (
-            "3.3.5-3",
-            include_str!("../recursos/capturas/ocs-sr-help-3.3.5-3.txt"),
-        ),
-    ];
-
-    for (versao, help) in HELPS {
+    for (versao, help) in arca::receita::HELPS {
         assert!(
             help.contains(
                 "By default it will be checked and if the size is smaller than the source disk, quit"

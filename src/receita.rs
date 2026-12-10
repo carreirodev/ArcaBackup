@@ -1408,6 +1408,27 @@ pub fn validar(comando: &str) -> Result<(), RecusaDaReceita> {
     Ok(())
 }
 
+/// O `ocs-sr --help` de cada versao que um dispositivo pode ter.
+///
+/// A receita roda no Clonezilla que estiver no dispositivo, e nao no que
+/// este ARCA instalaria: um dispositivo preparado antes da WPC-658 continua
+/// com a `3.3.3-15`. Por isso o que a receita supoe do `ocs-sr` vale para
+/// as duas, e nao so para a mais nova.
+///
+/// O da `3.3.3-15` saiu do live, em 20/08/2026. O da `3.3.5-3` saiu do
+/// `filesystem.squashfs` do zip, rodado num chroot no WSL em 06/12/2026 —
+/// o mesmo metodo deu o da `3.3.3-15` byte a byte. Ver `PROVENIENCIA.md`.
+pub const HELPS: [(&str, &str); 2] = [
+    (
+        "3.3.3-15",
+        include_str!("../recursos/capturas/ocs-sr-help.txt"),
+    ),
+    (
+        "3.3.5-3",
+        include_str!("../recursos/capturas/ocs-sr-help-3.3.5-3.txt"),
+    ),
+];
+
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -1418,27 +1439,6 @@ mod testes {
     const BACKUP_03: &str = include_str!("../recursos/capturas/grub-backup-arca-teste-03.cfg");
     const RESTAURACAO_02: &str =
         include_str!("../recursos/capturas/grub-restauracao-arca-teste-02.cfg");
-    /// O `ocs-sr --help` de cada versao que um dispositivo pode ter.
-    ///
-    /// A receita roda no Clonezilla que estiver no dispositivo, e nao no que
-    /// este ARCA instalaria: um dispositivo preparado antes da WPC-658 continua
-    /// com a `3.3.3-15`. Por isso o que a receita supoe do `ocs-sr` vale para
-    /// as duas, e nao so para a mais nova.
-    ///
-    /// O da `3.3.3-15` saiu do live, em 20/08/2026. O da `3.3.5-3` saiu do
-    /// `filesystem.squashfs` do zip, rodado num chroot no WSL em 06/12/2026 —
-    /// o mesmo metodo deu o da `3.3.3-15` byte a byte. Ver `PROVENIENCIA.md`.
-    const HELPS: [(&str, &str); 2] = [
-        (
-            "3.3.3-15",
-            include_str!("../recursos/capturas/ocs-sr-help.txt"),
-        ),
-        (
-            "3.3.5-3",
-            include_str!("../recursos/capturas/ocs-sr-help-3.3.5-3.txt"),
-        ),
-    ];
-
     /// Se o help declara a opcao `flag`: numa linha de opcao, entre os nomes
     /// separados por virgula que vem antes da descricao — `-b, -batch,
     /// --batch      (DANGEROUS!) ...`.

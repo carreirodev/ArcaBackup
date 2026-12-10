@@ -33,9 +33,6 @@ use arca::grub;
 use arca::portas::Arquivos;
 use std::path::PathBuf;
 
-/// O `grub.cfg` inerte, como esta preservado no repositorio.
-const INERTE: &str = include_str!("../recursos/capturas/grub-inerte-arcaboot.cfg");
-
 /// O dispositivo conectado, ou nada.
 fn dispositivo() -> Option<Dispositivo> {
     match dispositivo::encontrar(&VolumesDoWindows) {
@@ -62,17 +59,6 @@ fn caminho_do_grub() -> Option<PathBuf> {
         }
     }
 }
-
-/// O `grub.cfg` de dentro do **zip** do Clonezilla 3.3.3-15, já desarmado.
-///
-/// É o que o `arca prepare` instala desde a E10, e é um segundo inerte
-/// legítimo — ver [`o_grub_cfg_do_dispositivo_e_um_inerte_conhecido`].
-const DO_PACOTE: &str = include_str!("../recursos/capturas/grub-clonezilla-do-pacote-3.3.3-15.cfg");
-
-/// O `grub.cfg` de dentro do **zip** do Clonezilla 3.3.5-3, que o `arca
-/// prepare` instala desde a WPC-658 — o terceiro inerte legítimo.
-const DO_PACOTE_3_3_5_3: &str =
-    include_str!("../recursos/capturas/grub-clonezilla-do-pacote-3.3.5-3.cfg");
 
 #[test]
 fn o_grub_cfg_do_dispositivo_e_um_inerte_conhecido() {
@@ -113,27 +99,9 @@ fn o_grub_cfg_do_dispositivo_e_um_inerte_conhecido() {
         .ler_texto(&caminho)
         .expect("o grub.cfg do dispositivo e legivel");
 
-    // O do pacote precisa passar pelo desarmar: ele vem com `set default="0"`,
-    // que **nao** e o estado inerte (§4.4, ADR-0005).
-    let do_pacote_inerte = grub::desarmar(DO_PACOTE)
-        .expect("o grub.cfg do pacote se desarma")
-        .texto;
-
-    let do_pacote_3_3_5_3_inerte = grub::desarmar(DO_PACOTE_3_3_5_3)
-        .expect("o grub.cfg do pacote 3.3.5-3 se desarma")
-        .texto;
-
-    let alvos = [
-        ("o do ISO, preparado a mao (E4)", INERTE),
-        (
-            "o do zip da 3.3.3-15, instalado pelo `arca prepare` (E10)",
-            &do_pacote_inerte[..],
-        ),
-        (
-            "o do zip da 3.3.5-3, instalado pelo `arca prepare` (WPC-658)",
-            &do_pacote_3_3_5_3_inerte[..],
-        ),
-    ];
+    // Os dois do pacote passam pelo desarmar dentro do duplo: vem com
+    // `set default="0"`, que **nao** e o estado inerte (§4.4, ADR-0005).
+    let alvos = arca::duplos::inertes_conhecidos();
 
     match alvos.iter().find(|(_, alvo)| corrente == *alvo) {
         Some((qual, _)) => eprintln!("  (o {} e {qual})", caminho.display()),

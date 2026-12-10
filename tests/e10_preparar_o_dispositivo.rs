@@ -35,6 +35,10 @@ const DO_PACOTE: &str = include_str!("../recursos/capturas/grub-clonezilla-do-pa
 const DO_PACOTE_3_3_5_3: &str =
     include_str!("../recursos/capturas/grub-clonezilla-do-pacote-3.3.5-3.cfg");
 
+/// Os dois pacotes que um dispositivo pode ter, com a versão que a mensagem de
+/// falha dos laços diz (WPC-656).
+const PACOTES: [(&str, &str); 2] = [("3.3.3-15", DO_PACOTE), ("3.3.5-3", DO_PACOTE_3_3_5_3)];
+
 /// O `grub.cfg` que o Clonezilla entrega, preservado do **dispositivo desta
 /// mesa** desde a E4.
 const DO_DISPOSITIVO: &str = include_str!("../recursos/capturas/grub-clonezilla-original.cfg");
@@ -159,7 +163,7 @@ fn o_pacote_traz_a_versao_que_o_arca_fixa() {
 // ─────────────── o desarmar sobre o pacote (§4.4, ADR-0005) ───────────────
 
 #[test]
-fn o_grub_do_pacote_nao_esta_inerte_e_o_desarmar_o_deixa() {
+fn o_grub_de_cada_pacote_nao_esta_inerte_e_o_desarmar_so_muda_o_set_default() {
     // **Uma peça nova encaixada numa peça antiga**, que é o padrão que este
     // projeto revisa a cada etapa. O `grub::desarmar` nasceu na E4 e nunca
     // tinha visto o `grub.cfg` do pacote — ele só conhecia o do dispositivo,
@@ -170,23 +174,61 @@ fn o_grub_do_pacote_nao_esta_inerte_e_o_desarmar_o_deixa() {
     // `live-default`. Um dispositivo entregue assim ficaria armado no instante
     // em que o primeiro `arca backup` inserisse o bloco, **sem que ninguém
     // tocasse no `set default`**.
-    assert!(
-        DO_PACOTE.contains(r#"set default="0""#),
-        "o pacote devia vir com o `set default` por posicao"
-    );
+    //
+    // O oráculo é o próprio arquivo capturado: desarmar tem de mudar **uma**
+    // linha, a do `set default`, e nenhuma outra — o resto do que o Clonezilla
+    // entrega, inclusive o que mudou entre as versões, passa intacto. Vale
+    // para as duas versões que um dispositivo pode ter (WPC-658); o laço
+    // existe para que a falha diga qual delas reprovou (WPC-656).
+    for (versao, pacote) in PACOTES {
+        assert!(
+            pacote.contains(r#"set default="0""#),
+            "{versao}: o pacote devia vir com o `set default` por posicao"
+        );
 
-    let desarmado = grub::desarmar(DO_PACOTE).expect("o grub.cfg do pacote se desarma");
+        let desarmado = grub::desarmar(pacote)
+            .unwrap_or_else(|erro| panic!("{versao}: o grub.cfg do pacote nao se desarma: {erro}"));
+        assert!(
+            desarmado.default_devolvido,
+            "{versao}: o desarmar tinha de mexer no `set default` deste arquivo"
+        );
+        assert_eq!(
+            desarmado.blocos_removidos, 0,
+            "{versao}: o pacote nao tem bloco do ARCA"
+        );
 
-    assert!(
-        desarmado.default_devolvido,
-        "o desarmar tinha de mexer no `set default` deste arquivo"
-    );
-    assert_eq!(
-        desarmado.blocos_removidos, 0,
-        "o pacote nao tem bloco do ARCA"
-    );
-    assert!(desarmado.texto.contains(r#"set default="live-default""#));
-    assert!(!desarmado.texto.contains(r#"set default="0""#));
+        let antes: Vec<&str> = pacote.lines().collect();
+        let depois: Vec<&str> = desarmado.texto.lines().collect();
+        assert_eq!(
+            antes.len(),
+            depois.len(),
+            "{versao}: o desarmar mudou o numero de linhas"
+        );
+        let mudadas: Vec<(&str, &str)> = antes
+            .iter()
+            .zip(&depois)
+            .filter(|(a, b)| a != b)
+            .map(|(a, b)| (*a, *b))
+            .collect();
+        assert_eq!(
+            mudadas,
+            vec![(r#"set default="0""#, r#"set default="live-default""#)],
+            "{versao}: o desarmar mexeu em mais do que o `set default`"
+        );
+
+        // C-1 sai de graça por reconstruir do arquivo corrente (ADR-0005), e
+        // vale aqui também: o `arca prepare` desarma uma vez, e um `arca
+        // backup` logo depois desarma de novo como primeiro passo.
+        let de_novo = grub::desarmar(&desarmado.texto).expect("desarma de novo");
+        assert_eq!(
+            de_novo.texto, desarmado.texto,
+            "{versao}: desarmar duas vezes mudou o texto"
+        );
+        assert!(
+            !de_novo.default_devolvido,
+            "{versao}: a segunda passada mexeu em algo"
+        );
+    }
 }
 
 #[test]
@@ -212,19 +254,7 @@ fn o_desarmar_do_pacote_produz_o_inerte_desta_mesa_menos_o_noeject() {
 }
 
 #[test]
-fn o_desarmar_do_pacote_e_idempotente() {
-    // C-1 sai de graça por reconstruir do arquivo corrente (ADR-0005), e vale
-    // aqui também: o `arca prepare` desarma uma vez, e um `arca backup` logo
-    // depois desarma de novo como primeiro passo.
-    let uma = grub::desarmar(DO_PACOTE).expect("desarma").texto;
-    let duas = grub::desarmar(&uma).expect("desarma de novo");
-
-    assert_eq!(duas.texto, uma);
-    assert!(!duas.default_devolvido, "a segunda passada mexeu em algo");
-}
-
-#[test]
-fn o_bloco_do_arca_deriva_do_live_toram_do_pacote() {
+fn o_bloco_do_arca_deriva_do_live_toram_de_cada_pacote() {
     // A outra peça antiga: `menuentry::derivar` (E7, ADR-0007) copia o
     // `menuentry --id live-toram` do arquivo corrente. Num dispositivo
     // preparado pelo `arca prepare`, o arquivo corrente é o do **pacote** — e
@@ -232,118 +262,13 @@ fn o_bloco_do_arca_deriva_do_live_toram_do_pacote() {
     //
     // É exatamente o argumento do ADR-0007 visto pelo outro lado: derivar em
     // vez de transcrever é o que faz o `noeject` viajar sem que ninguém
-    // precise saber que ele existe.
-    let inerte = grub::desarmar(DO_PACOTE).expect("desarma").texto;
-
-    // A receita de verdade, montada como o `arca backup` a monta — e não uma
-    // string inventada: o que se quer provar é que o caminho inteiro funciona
-    // sobre o `grub.cfg` do pacote.
-    let receita = Receita::montar(&Pedido {
-        computador: arca::duplos::placa_do_wpc(),
-        operacao: OperacaoPedida::Backup {
-            nome: Nome::novo("2026-08-23_Novo").expect("nome valido por B-2"),
-            disco: Disco::novo("nvme0n1").expect("nome de disco valido"),
-        },
-        selo: Selo::de_ensaio(),
-    })
-    .expect("a receita passa por C-2");
-
-    let bloco = menuentry::derivar(&inerte, receita.parametros())
-        .expect("o pacote tem o menuentry --id live-toram");
-
-    assert!(bloco.contains("--id arca-backup"), "{bloco}");
-    assert!(
-        bloco.contains("toram=live,syslinux,EFI,boot,.disk,utils"),
-        "{bloco}"
-    );
-    assert!(
-        bloco.contains("noeject"),
-        "o `noeject` do pacote tem de viajar para o bloco do ARCA:\n{bloco}"
-    );
-    assert!(
-        bloco.contains("hostname=cl-3.3.3-15"),
-        "a configuracao daquele dispositivo viaja junto:\n{bloco}"
-    );
-}
-
-#[test]
-fn o_noeject_cabe_no_orcamento_da_linha_do_kernel() {
-    // §10.2.3: o `COMMAND_LINE_SIZE` do x86_64 é 2048, e estourá-lo faz o
-    // kernel **truncar em silêncio** — o caso do §3.2, em que o Clonezilla
-    // descarta a receita e abre o menu.
+    // precise saber que ele existe. Na `3.3.5-3` viajam também o
+    // `pci=pcie_bus_perf` (Clonezilla 3.3.4-22) e o `nvme.poll_queues=1`, que
+    // o da `3.3.3-15` não tem.
     //
-    // O `menuentry` base deste dispositivo mede 471 bytes e a reserva é 512.
-    // O `noeject ` do pacote acrescenta oito, e o teste guarda a folga que
-    // sobra: um dia alguém vai acrescentar outro parâmetro.
-    let inerte = grub::desarmar(DO_PACOTE).expect("desarma").texto;
-
-    let base = inerte
-        .lines()
-        .find(|linha| linha.contains("$linux_cmd") && linha.contains("toram="))
-        .expect("a linha do live-toram")
-        .trim();
-
-    const RESERVA: usize = 512;
-    assert!(
-        base.len() <= RESERVA,
-        "o `menuentry` base do pacote ocupa {} dos {RESERVA} reservados",
-        base.len()
-    );
-}
-
-// ─────────────── o pacote da 3.3.5-3 pelo mesmo caminho (WPC-658) ───────────────
-
-#[test]
-fn o_grub_do_pacote_da_3_3_5_3_so_muda_no_set_default_ao_desarmar() {
-    // O pacote da `3.3.5-3` vem com `set default="0"`, como o da
-    // `3.3.3-15`, e o `arca prepare` o desarma (ADR-0018). O oráculo é o
-    // próprio arquivo capturado: desarmar tem de mudar **uma** linha, a do
-    // `set default`, e nenhuma outra — o resto do que o Clonezilla entrega,
-    // inclusive o que mudou entre as versões, passa intacto.
-    assert!(DO_PACOTE_3_3_5_3.contains(r#"set default="0""#));
-
-    let desarmado =
-        grub::desarmar(DO_PACOTE_3_3_5_3).expect("o grub.cfg do pacote da 3.3.5-3 se desarma");
-    assert!(desarmado.default_devolvido);
-    assert_eq!(
-        desarmado.blocos_removidos, 0,
-        "o pacote nao tem bloco do ARCA"
-    );
-
-    let antes: Vec<&str> = DO_PACOTE_3_3_5_3.lines().collect();
-    let depois: Vec<&str> = desarmado.texto.lines().collect();
-    assert_eq!(
-        antes.len(),
-        depois.len(),
-        "o desarmar mudou o numero de linhas"
-    );
-
-    let mudadas: Vec<(&str, &str)> = antes
-        .iter()
-        .zip(&depois)
-        .filter(|(a, b)| a != b)
-        .map(|(a, b)| (*a, *b))
-        .collect();
-    assert_eq!(
-        mudadas,
-        vec![(r#"set default="0""#, r#"set default="live-default""#)],
-        "o desarmar mexeu em mais do que o `set default`"
-    );
-
-    // E desarma uma vez só: o `arca backup` desarma de novo como primeiro
-    // passo (C-1).
-    let de_novo = grub::desarmar(&desarmado.texto).expect("desarma de novo");
-    assert_eq!(de_novo.texto, desarmado.texto);
-    assert!(!de_novo.default_devolvido);
-}
-
-#[test]
-fn o_bloco_do_arca_deriva_do_live_toram_do_pacote_da_3_3_5_3() {
-    // O ADR-0007 visto da `3.3.5-3`: o `live-toram` ganhou
-    // `pci=pcie_bus_perf` (Clonezilla 3.3.4-22), e o bloco do ARCA o recebe
-    // sem que ninguém precise saber que ele existe. É o que a derivação
-    // promete, agora sobre um `grub.cfg` que ela nunca tinha visto.
-    let inerte = grub::desarmar(DO_PACOTE_3_3_5_3).expect("desarma").texto;
+    // A receita é a de verdade, montada como o `arca backup` a monta — e não
+    // uma string inventada: o que se quer provar é que o caminho inteiro
+    // funciona sobre o `grub.cfg` do pacote.
     let receita = Receita::montar(&Pedido {
         computador: arca::duplos::placa_do_wpc(),
         operacao: OperacaoPedida::Backup {
@@ -354,27 +279,67 @@ fn o_bloco_do_arca_deriva_do_live_toram_do_pacote_da_3_3_5_3() {
     })
     .expect("a receita passa por C-2");
 
-    let bloco = menuentry::derivar(&inerte, receita.parametros())
-        .expect("o pacote da 3.3.5-3 tem o menuentry --id live-toram");
+    let extras: [&[&str]; 2] = [&[], &["nvme.poll_queues=1", "pci=pcie_bus_perf"]];
 
-    for herdado in [
-        "--id arca-backup",
-        "toram=live,syslinux,EFI,boot,.disk,utils",
-        "noeject",
-        "hostname=cl-3.3.5-3",
-        "nvme.poll_queues=1",
-        "pci=pcie_bus_perf",
-    ] {
+    for ((versao, pacote), extras) in PACOTES.into_iter().zip(extras) {
+        let inerte = grub::desarmar(pacote)
+            .unwrap_or_else(|erro| panic!("{versao}: nao desarma: {erro}"))
+            .texto;
+        let bloco = menuentry::derivar(&inerte, receita.parametros())
+            .unwrap_or_else(|erro| panic!("{versao}: nao deriva o live-toram: {erro}"));
+
+        let hostname = format!("hostname=cl-{versao}");
+        let herdados = [
+            "--id arca-backup",
+            "toram=live,syslinux,EFI,boot,.disk,utils",
+            "noeject",
+            hostname.as_str(),
+        ];
+        for herdado in herdados.into_iter().chain(extras.iter().copied()) {
+            assert!(
+                bloco.contains(herdado),
+                "{versao}: o bloco perdeu `{herdado}`:\n{bloco}"
+            );
+        }
         assert!(
-            bloco.contains(herdado),
-            "o bloco perdeu `{herdado}`:\n{bloco}"
+            bloco.contains(receita.comando()),
+            "{versao}: a receita nao entrou inteira no bloco:\n{bloco}"
         );
     }
-    assert!(
-        bloco.contains(receita.comando()),
-        "a receita nao entrou inteira no bloco:\n{bloco}"
-    );
 }
+
+#[test]
+fn o_live_toram_de_cada_pacote_cabe_na_reserva_da_linha_do_kernel() {
+    // §10.2.3: o `COMMAND_LINE_SIZE` do x86_64 é 2048, e estourá-lo faz o
+    // kernel **truncar em silêncio** — o caso do §3.2, em que o Clonezilla
+    // descarta a receita e abre o menu.
+    //
+    // O `menuentry` base da `3.3.3-15` mede 471 bytes e a reserva é 512; o
+    // `noeject ` do pacote já está nele. Na `3.3.5-3` o `pci=pcie_bus_perf`
+    // acrescenta 18 bytes e o `hostname` perde um: a linha foi para 496,
+    // medidos em 06/12/2026, e a folga caiu de 33 para 16. O teste guarda a
+    // reserva, e o número fica escrito aqui para quem vier com a próxima
+    // versão saber quanto sobrava.
+    for (versao, pacote) in PACOTES {
+        let inerte = grub::desarmar(pacote)
+            .unwrap_or_else(|erro| panic!("{versao}: nao desarma: {erro}"))
+            .texto;
+        let base = inerte
+            .lines()
+            .find(|linha| linha.contains("$linux_cmd") && linha.contains("toram="))
+            .unwrap_or_else(|| panic!("{versao}: a linha do live-toram nao existe"))
+            .trim();
+
+        const RESERVA: usize = 512;
+        assert!(
+            base.len() <= RESERVA,
+            "{versao}: o `menuentry` base do pacote ocupa {} dos {RESERVA} reservados",
+            base.len()
+        );
+    }
+}
+
+// ─────────────── o pacote da 3.3.5-3 pelo mesmo caminho (WPC-658) ───────────────
 
 /// O `boot/grub/grub.cfg` do dispositivo que o `arca prepare` preparou com a
 /// `3.3.5-3` no marco da WPC-658, em 06/12/2026, copiado byte a byte.
@@ -390,28 +355,6 @@ fn o_dispositivo_preparado_com_a_3_3_5_3_e_o_pacote_desarmado_byte_a_byte() {
     assert_eq!(
         desarmado, INERTE_3_3_5_3,
         "o dispositivo preparado nao e o pacote desarmado"
-    );
-}
-
-#[test]
-fn o_live_toram_do_pacote_da_3_3_5_3_cabe_na_reserva_da_linha_do_kernel() {
-    // §10.2.3, sobre a `3.3.5-3`. O `pci=pcie_bus_perf` acrescenta 18 bytes
-    // e o `hostname` perde um: a linha foi de 479 para 496 bytes, medidos em
-    // 06/12/2026, e a folga da reserva de 512 caiu de 33 para 16. O teste
-    // guarda a reserva, e o número fica escrito aqui para quem vier com a
-    // próxima versão saber quanto sobrava.
-    let inerte = grub::desarmar(DO_PACOTE_3_3_5_3).expect("desarma").texto;
-    let base = inerte
-        .lines()
-        .find(|linha| linha.contains("$linux_cmd") && linha.contains("toram="))
-        .expect("a linha do live-toram")
-        .trim();
-
-    const RESERVA: usize = 512;
-    assert!(
-        base.len() <= RESERVA,
-        "o `menuentry` base do pacote da 3.3.5-3 ocupa {} dos {RESERVA} reservados",
-        base.len()
     );
 }
 

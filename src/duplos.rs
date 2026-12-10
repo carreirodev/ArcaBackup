@@ -1203,6 +1203,41 @@ pub fn firmware_sem_a_entrada() -> String {
     sem
 }
 
+/// Os tres `grub.cfg` inertes que um dispositivo desta mesa pode ter, cada um
+/// com a origem que o teste diz ao reprovar: o do ISO preparado a mao (E4), o
+/// do zip da 3.3.3-15 e o do zip da 3.3.5-3, estes dois ja desarmados — o que
+/// o `arca prepare` instala (ADR-0018, WPC-658).
+///
+/// Estava copiado em `tests/e4_desarmar_o_dispositivo.rs` e em
+/// `tests/e7_armar_o_dispositivo.rs`, e um quarto inerte teria de entrar nos
+/// dois (WPC-656, 10/12/2026). Os pacotes vem com `set default="0"`, que nao e
+/// o estado inerte, por isso passam pelo desarmar antes de virar alvo.
+pub fn inertes_conhecidos() -> Vec<(&'static str, String)> {
+    let do_zip = |grub: &str| {
+        crate::grub::desarmar(grub)
+            .expect("o grub.cfg do pacote se desarma")
+            .texto
+    };
+    vec![
+        (
+            "o do ISO, preparado a mao (E4)",
+            include_str!("../recursos/capturas/grub-inerte-arcaboot.cfg").to_string(),
+        ),
+        (
+            "o do zip da 3.3.3-15, instalado pelo `arca prepare` (E10)",
+            do_zip(include_str!(
+                "../recursos/capturas/grub-clonezilla-do-pacote-3.3.3-15.cfg"
+            )),
+        ),
+        (
+            "o do zip da 3.3.5-3, instalado pelo `arca prepare` (WPC-658)",
+            do_zip(include_str!(
+                "../recursos/capturas/grub-clonezilla-do-pacote-3.3.5-3.cfg"
+            )),
+        ),
+    ]
+}
+
 /// Um sistema de mentira: responde o que lhe ensinaram sobre a Inicializacao
 /// Rapida e sobre o `chkdsk`.
 ///
