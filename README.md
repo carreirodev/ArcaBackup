@@ -318,7 +318,7 @@ Os três são respondidos pelo próprio `clap` e saem com código `0`, mas **ped
 1. O ARCA **registra a invocação** em `%LOCALAPPDATA%\ARCA\arca.log` — antes de qualquer outra coisa, inclusive antes de o `clap` analisar a linha. `--version` e `--help` curto-circuitam dentro do `clap`, e sem essa anotação não haveria como provar, do lado de fora, que a linha de comando atravessou a elevação intacta.
 2. **Analisa a linha de comando.** Uma linha errada recebe a mensagem do `clap` e sai com código `2`, sem chegar ao comando. O UAC já veio antes do passo 1, como para qualquer linha ([§3.3](#a-embute-o-manifesto-requireadministrator)): num console não elevado, a mensagem sai na janela que ele abriu. Analisar antes de garantir a elevação só poupa o UAC num binário sem o manifesto em vigor.
 3. **Garante a elevação.** Com o manifesto embutido, o Windows já elevou antes de o processo começar. Sem ele, o ARCA se relança elevado, repassando os argumentos **brutos** — não uma reconstrução a partir do que o `clap` entendeu. (Foi por reconstruí-los que um `--dry-run` virou execução real, uma vez.)
-4. **Colhe o job que outro computador deixou sem colher, e devolve a ordem de boot deste computador se ele a deve.** Em todo comando menos o `prepare`. Ver [O job que ficou sem colher noutro computador](#o-job-que-ficou-sem-colher-noutro-computador).
+4. **Colhe o job que outro computador deixou sem colher, e devolve a ordem permanente deste computador se ele a deve.** Em todo comando menos o `prepare`. Ver [O job que ficou sem colher noutro computador](#o-job-que-ficou-sem-colher-noutro-computador).
 5. **Executa o comando.**
 6. **Segura a janela** ao terminar, esperando Enter — porque a janela que o UAC abre não é a mesma de onde o comando foi digitado, e sem a pausa a saída piscaria e sumiria.
 
@@ -443,7 +443,7 @@ arca status               # diagnostico: dispositivo, firmware, job pendente
 arca desarmar             # devolve o dispositivo ao estado inerte
 ```
 
-**Cinco deles armam**: `sondar`, `clean`, `backup`, `restore` e `verify --completo`. O `prepare` não arma — ele *desarma* o que instala. O `resultado` também não arma, e escreve: desarma, devolve a ordem de boot e encerra o job ([§6.4](#64-arca-resultado)). E `list`, `status` e `verify` sem `--completo` só leem, com uma exceção que vale para todos menos o `prepare`: antes do que foi pedido, eles colhem o job que outro computador deixou sem colher, e devolvem a ordem permanente que este computador deve ([§6.4](#o-job-que-ficou-sem-colher-noutro-computador)).
+**Cinco deles armam**: `sondar`, `clean`, `backup`, `restore` e `verify --completo`. O `prepare` não arma — ele *desarma* o que instala. O `resultado` também não arma, e escreve: desarma, devolve a ordem permanente e encerra o job ([§6.4](#64-arca-resultado)). E `list`, `status` e `verify` sem `--completo` só leem, com uma exceção que vale para todos menos o `prepare`: antes do que foi pedido, eles colhem o job que outro computador deixou sem colher, e devolvem a ordem permanente que este computador deve ([§6.4](#o-job-que-ficou-sem-colher-noutro-computador)).
 
 | Comando | Reinicia? | Destrói? | Nomeia um disco | Nomeia uma imagem |
 |---|---|---|---|---|
@@ -1070,7 +1070,7 @@ erro: shutdown recusou (codigo 5): Acesso negado.
 
 ### 6.4 `arca resultado`
 
-Lê o desfecho do job pendente, julga-o pelo **selo**, desarma o dispositivo, devolve o Windows ao topo da ordem de boot e encerra o job.
+Lê o desfecho do job pendente, julga-o pelo **selo**, desarma o dispositivo, devolve o Windows ao topo da ordem permanente e encerra o job.
 
 #### Sintaxe
 
@@ -1087,9 +1087,9 @@ Sem argumentos. É o comando que se roda **depois que o computador voltou**, com
 3. **Confere o selo.** Só é aceito o desfecho cujo selo case com o do job pendente.
 4. **Desarma** o dispositivo.
 5. **Lista as imagens** — antes de encerrar o job, para que uma falha de leitura não encerre um job cujo desfecho ninguém viu.
-6. **Devolve o `{bootmgr}` ao topo** da ordem permanente — uma escrita só, incondicional, conferida por releitura. **Nada é removido**: as entradas do dispositivo continuam na ordem, atrás do Windows. Se a devolução falha, a colheita segue assim mesmo e o erro sai no fim, depois da tela inteira: a ordem de boot não é o job (WPC-699).
+6. **Devolve o `{bootmgr}` ao topo** da ordem permanente — uma escrita só, incondicional, conferida por releitura. **Nada é removido**: as entradas do dispositivo continuam na ordem, atrás do Windows. Se a devolução falha, a colheita segue assim mesmo e o erro sai no fim, depois da tela inteira: a ordem permanente não é o job (WPC-699).
 7. **Marca o job como colhido** no `estado.json` — e nunca o apaga.
-8. **Sai com código diferente de zero** se o conjunto não estiver bom ou se a ordem de boot não voltou.
+8. **Sai com código diferente de zero** se o conjunto não estiver bom ou se a ordem permanente não voltou.
 
 > **Sem job nenhum a colher, ele não desarma** — e a diferença importa: misturar *"colhi"* com *"arrumei"* tiraria de quem lê a saída a informação de qual das duas aconteceu. Para desarmar sem colher existe o `arca desarmar`.
 
@@ -1138,7 +1138,7 @@ A linha `Ordem de boot ... liga no Windows, com ou sem o dispositivo` aparece lo
 
 #### O ensaio olha, e não mexe
 
-Com `--dry-run` o comando lê o que leria — o `estado.json`, o `arca-fim.txt`, a imagem, a ordem de boot — e **não escreve em lugar nenhum**: não desarma, não devolve a ordem de boot e não encerra o job. A tela mostra o desfecho e, no lugar de `Desarmando dispositivo`, diz o que o comando de verdade faria:
+Com `--dry-run` o comando lê o que leria — o `estado.json`, o `arca-fim.txt`, a imagem, a ordem permanente — e **não escreve em lugar nenhum**: não desarma, não devolve a ordem permanente e não encerra o job. A tela mostra o desfecho e, no lugar de `Desarmando dispositivo`, diz o que o comando de verdade faria:
 
 ```
 > arca resultado --dry-run
@@ -1157,11 +1157,11 @@ Imagens em ARCAVAULT:
 125 GB livres
 ```
 
-- **Se a ordem de boot precisa de conserto**, a linha `Ordem de boot a corrigir: o ensaio nao a corrige.` vem logo abaixo da frase do ensaio. Sem job a colher, ou com o último já colhido, a tela é a de sempre, e essa linha é a única coisa que o ensaio tem a dizer.
+- **Se a ordem permanente precisa de conserto**, a linha `Ordem de boot a corrigir: o ensaio nao a corrige.` vem logo abaixo da frase do ensaio. Sem job a colher, ou com o último já colhido, a tela é a de sempre, e essa linha é a única coisa que o ensaio tem a dizer.
 - **O ensaio sai com código zero**, qualquer que seja o desfecho: nada foi colhido, e quem sai com erro sobre um desfecho ruim é o comando que colhe (S-5).
 - **O job de outro computador também fica como estava** — ver [abaixo](#o-job-que-ficou-sem-colher-noutro-computador).
 
-> **Até 10/12/2026 (WPC-695) o `arca resultado` não consultava o `--dry-run`**, e este README dizia que ele "já só lê". Quem o rodava para só olhar tinha o dispositivo desarmado, a ordem de boot reescrita e o job encerrado de verdade.
+> **Até 10/12/2026 (WPC-695) o `arca resultado` não consultava o `--dry-run`**, e este README dizia que ele "já só lê". Quem o rodava para só olhar tinha o dispositivo desarmado, a ordem permanente reescrita e o job encerrado de verdade.
 
 #### Desfecho e veredito são duas linhas, e nenhuma esconde a outra
 
@@ -1207,7 +1207,7 @@ Imagens em ARCAVAULT:
 
 A colheita é a do `arca resultado`: julga o desfecho pelo selo, desarma o `grub.cfg` do dispositivo e marca o job como colhido. Depois disso o job não é colhido de novo, nem ali nem no `WPC`. O fim da linha muda com o desfecho: `concluido`, `falhou`, `interrompido no meio`, `o Clonezilla nao rodou`. Se o desfecho diz concluído e a imagem não foi aprovada, a linha diz isso também (`concluido, e a imagem foi REPROVADA`), porque desfecho e veredito são duas coisas (S-5).
 
-**A ordem de boot do `NOTE-TRABALHO` não é tocada por causa do job do `WPC`.** Quem precisa devolver o Windows ao topo da ordem (C-13) é o `WPC`, cujo firmware o ciclo de boot sujou, e o `NOTE-TRABALHO` não alcança o firmware de outro computador. Ele anota o `WPC` em `ARCABOOT\arca\ordem-a-devolver.txt`, e **o próximo comando que rodar no `WPC` devolve a ordem**, mesmo que o `NOTE-TRABALHO` tenha armado um job próprio nesse meio-tempo:
+**A ordem permanente do `NOTE-TRABALHO` não é tocada por causa do job do `WPC`.** Quem precisa devolver o Windows ao topo da ordem (C-13) é o `WPC`, cujo firmware o ciclo de boot sujou, e o `NOTE-TRABALHO` não alcança o firmware de outro computador. Ele anota o `WPC` em `ARCABOOT\arca\ordem-a-devolver.txt`, e **o próximo comando que rodar no `WPC` devolve a ordem**, mesmo que o `NOTE-TRABALHO` tenha armado um job próprio nesse meio-tempo:
 
 ```
 > arca status
@@ -1219,7 +1219,7 @@ Dispositivo ARCA
 
 O job do próprio computador continua sendo colhido só pelo `arca resultado`, como sempre.
 
-- **No `arca resultado`, a tela continua a da colheita**, e não diz `Nao ha job a colher` logo abaixo de `Havia um job` (WPC-678). Depois da linha vêm a ordem de boot deste computador, quando houve conserto, as imagens e o mesmo conselho que o `WPC` daria. O conselho que fala do próprio computador (a restauração concluída, a sondagem e a limpeza concluídas) não sai, porque no `NOTE-TRABALHO` seria falso:
+- **No `arca resultado`, a tela continua a da colheita**, e não diz `Nao ha job a colher` logo abaixo de `Havia um job` (WPC-678). Depois da linha vêm a ordem permanente deste computador, quando houve conserto, as imagens e o mesmo conselho que o `WPC` daria. O conselho que fala do próprio computador (a restauração concluída, a sondagem e a limpeza concluídas) não sai, porque no `NOTE-TRABALHO` seria falso:
 
   ```
   > arca resultado
@@ -1232,7 +1232,7 @@ O job do próprio computador continua sendo colhido só pelo `arca resultado`, c
   erro: o job do WPC colhido acima: a operacao nao deu certo
   ```
 - **No `arca resultado`, o código de saída segue o job colhido**, como seguiria se ele o tivesse colhido sozinho (S-5): um backup do `WPC` que falhou faz o `arca resultado` do `NOTE-TRABALHO` sair com erro. Nos outros comandos o desfecho fica dito na linha, e não decide o código de saída.
-- **Com `--dry-run`**, nada é colhido nem devolvido: a linha diz o que há, e termina em `O ensaio nao o colhe.` Vale também no `arca resultado --dry-run`, que abaixo dela mostra só as imagens: até a WPC-695 ele colhia esse job logo depois de a linha dizer que não, sem anotar o dono na lista de quem deve a ordem de boot.
+- **Com `--dry-run`**, nada é colhido nem devolvido: a linha diz o que há, e termina em `O ensaio nao o colhe.` Vale também no `arca resultado --dry-run`, que abaixo dela mostra só as imagens: até a WPC-695 ele colhia esse job logo depois de a linha dizer que não, sem anotar o dono na lista de quem deve a ordem permanente.
 - **Se a colheita não der certo** — o `estado.json` ilegível, por exemplo —, a tela diz o que não deu e o comando pedido segue. O `arca desarmar` não pode ficar preso atrás dela.
 - **Sem dispositivo conectado**, não há linha nenhuma: a recusa é a do comando pedido.
 
@@ -1602,7 +1602,7 @@ Reiniciando...
 
 > Até 08/12/2026 (WPC-671) a restauração desligava ao terminar, e a tela da época mandava remover o SSD antes de religar, porque um reinício nessa janela restauraria de novo. Desde a trava 1 de S-7 isso não acontece mais, e a restauração reinicia sozinha e volta ao Windows ([ADR-0032](docs/adr/0032-a-receita-volta-ao-windows-menos-no-backup.md)).
 
-> Desde 08/12/2026 (WPC-670) a mesma restauração, com os mesmos dados, sai assim. O nome do computador na lista vem da apresentação do computador ao dispositivo ([§6.2](#62-arca-sondar)), que na época desta captura ainda não existia. A tela de hoje não mostra a origem da imagem, os setores nem o que criou a imagem, e o aviso do fim muda conforme a ordem de boot lida do firmware: a última linha, sobre o reinício bootar de novo no Clonezilla, só aparece quando o dispositivo está em primeiro na ordem, como aqui:
+> Desde 08/12/2026 (WPC-670) a mesma restauração, com os mesmos dados, sai assim. O nome do computador na lista vem da apresentação do computador ao dispositivo ([§6.2](#62-arca-sondar)), que na época desta captura ainda não existia. A tela de hoje não mostra a origem da imagem, os setores nem o que criou a imagem, e o aviso do fim muda conforme a ordem permanente lida do firmware: a última linha, sobre o reinício bootar de novo no Clonezilla, só aparece quando o dispositivo está em primeiro na ordem, como aqui:
 
 ```
 > arca restore
@@ -1638,9 +1638,9 @@ Neste computador ele volta ao Clonezilla ao terminar: NAO restaura de novo.
 
 > **A tela de 23/08/2026 mostrava os dois discos em setores, e não só em GB.** Era a comparação de R-7 impressa em vez de resumida: quem está prestes a apagar um disco tem de poder refazer a conta — e os dois números saírem da **mesma régua** é o achado que custou a etapa. Desde a WPC-670 a tela mostra só o disco e o tamanho; a comparação continua sendo feita, e a recusa diz os dois tamanhos quando eles não batem.
 
-#### O que a restauração faz com a ordem de boot
+#### O que a restauração faz com a ordem permanente
 
-Uma restauração **devolve a ordem permanente que está dentro da imagem** — o BCD mora na partição EFI, e ela é restaurada junto. Depois de uma restauração, a ordem de boot é a de quando o backup foi feito. Por isso o `arca resultado` põe o `{bootmgr}` de volta no topo ao colher.
+Uma restauração **devolve a ordem permanente que está dentro da imagem** — o BCD mora na partição EFI, e ela é restaurada junto. Depois de uma restauração, a ordem permanente é a de quando o backup foi feito. Por isso o `arca resultado` põe o `{bootmgr}` de volta no topo ao colher.
 
 #### E se o Windows não bootar mais?
 
@@ -1650,7 +1650,7 @@ O dispositivo é autocontido: boote nele pelo menu de boot do firmware (F12, ou 
 
 ### 6.8 `arca status`
 
-Diagnóstico completo: dispositivo, imagens, entrada de firmware, ordem de boot e job pendente. **Só lê**, a não ser para colher o job que outro computador deixou sem colher e para devolver a ordem de boot que este computador deve ([§6.4](#o-job-que-ficou-sem-colher-noutro-computador)).
+Diagnóstico completo: dispositivo, imagens, entrada de firmware, ordem permanente e job pendente. **Só lê**, a não ser para colher o job que outro computador deixou sem colher e para devolver a ordem permanente que este computador deve ([§6.4](#o-job-que-ficou-sem-colher-noutro-computador)).
 
 #### Sintaxe
 
@@ -1733,7 +1733,7 @@ Só essa linha muda.
 | Bloco | De onde vem |
 |---|---|
 | Dispositivo e imagens | Enumeração de volumes por rótulo + listagem de diretórios |
-| Entrada de firmware e ordem de boot | `bcdedit /enum firmware`, parseado **por valor** e nunca pelo texto — que vem traduzido |
+| Entrada de firmware e ordem permanente | `bcdedit /enum firmware`, parseado **por valor** e nunca pelo texto — que vem traduzido |
 | Job | O `estado.json` do `ARCABOOT`, mais o `arca-fim.txt` se houver |
 
 #### `Armado em` é informativo, e nunca comparado
@@ -1921,7 +1921,7 @@ E as três específicas de comando:
 | `backup`, `restore`, `verify --completo`, `sondar`, `clean` | Imprime a receita inteira e a linha exata como ela entra no `grub.cfg`. **Não desarma, não arma, não pede confirmação, não reinicia**. No `clean`, as três recusas de LP-2 valem também no ensaio |
 | `prepare` | Imprime o plano de partições e **para antes da pergunta**. É a única forma de ver o plano sem executá-lo |
 | `desarmar` | Diz o que reescreveria, e não escreve |
-| `resultado` | Mostra o desfecho e diz o que o comando de verdade faria. **Não desarma, não devolve a ordem de boot, não encerra o job**, e sai com código zero ([§6.4](#o-ensaio-olha-e-não-mexe)) |
+| `resultado` | Mostra o desfecho e diz o que o comando de verdade faria. **Não desarma, não devolve a ordem permanente, não encerra o job**, e sai com código zero ([§6.4](#o-ensaio-olha-e-não-mexe)) |
 | `list`, `status` | O comando pedido só lê. O ensaio vale para o que roda antes dele: o job que outro computador deixou é mostrado e não é colhido, e a ordem permanente que este computador deve não é devolvida |
 
 O selo que a receita de um ensaio carrega é **de ensaio**: dezesseis zeros, e por isso a receita não serviria. O selo de verdade nasce **ao armar**, de uma fonte de entropia do sistema.
@@ -2054,7 +2054,7 @@ Religue o computador sem o dispositivo, reconecte-o e rode:
 arca resultado
 ```
 
-Você lê o desfecho, o veredito, e a listagem atualizada. O dispositivo é desarmado e o Windows volta ao topo da ordem de boot.
+Você lê o desfecho, o veredito, e a listagem atualizada. O dispositivo é desarmado e o Windows volta ao topo da ordem permanente.
 
 ### Passo 8 — Conferir a imagem quando quiser
 
@@ -2558,7 +2558,7 @@ erro: a operacao nao deu certo
 
 **São três causas, e o ARCA não escolhe uma — nem as lista na tela, que diz só o que fazer.** O que investigar:
 
-- O computador voltou direto para o Windows, no tempo de um reinício normal? O firmware ignorou o boot único, mesmo com a entrada conferida. Aconteceu em 06/12/2026 com dois dispositivos, e o `arca status` não mostrava nada de errado. Faça um boot pelo dispositivo uma vez, à mão, pelo menu de boot do firmware (F8, F11 ou F12, conforme a placa): espere o menu do Clonezilla, desligue e arme de novo. Mexer na ordem de boot não reproduziu o problema, e por isso o ARCA não tem o que conferir antes de reiniciar (WPC-661).
+- O computador voltou direto para o Windows, no tempo de um reinício normal? O firmware ignorou o boot único, mesmo com a entrada conferida. Aconteceu em 06/12/2026 com dois dispositivos, e o `arca status` não mostrava nada de errado. Faça um boot pelo dispositivo uma vez, à mão, pelo menu de boot do firmware (F8, F11 ou F12, conforme a placa): espere o menu do Clonezilla, desligue e arme de novo. Mexer na ordem permanente não reproduziu o problema, e por isso o ARCA não tem o que conferir antes de reiniciar (WPC-661).
 - O dispositivo estava conectado no momento do reinício?
 - A entrada de firmware ainda aponta para o `ARCABOOT` deste dispositivo? (`arca status`)
 - O `grub.cfg` do dispositivo ainda tem a receita? Se o Clonezilla abriu o menu e alguém desligou o computador, o dispositivo continua armado.
