@@ -48,7 +48,7 @@ fn dispositivo() -> Option<Dispositivo> {
 fn caminho_do_grub() -> Option<PathBuf> {
     let dispositivo = dispositivo()?;
     match dispositivo.caminho_do_grub() {
-        Ok(caminho) if ArquivosDoSistema.existe(&caminho) => Some(caminho),
+        Ok(caminho) if caminho.exists() => Some(caminho),
         Ok(caminho) => {
             eprintln!("pulado: {} nao existe", caminho.display());
             None

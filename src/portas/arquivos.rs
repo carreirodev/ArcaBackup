@@ -53,28 +53,21 @@ pub enum OQueHa {
 }
 
 pub trait Arquivos {
-    /// Se ha alguma coisa neste caminho, arquivo ou pasta.
-    ///
-    /// Um `false` daqui nao separa "nao ha nada" de "nao consegui olhar": o
-    /// adaptador responde com `Path::exists`, que transforma qualquer erro dos
-    /// metadados em `false`. Para concluir que alguma coisa esta ausente, a
-    /// pergunta e [`Arquivos::o_que_ha`] (WPC-68).
-    fn existe(&self, caminho: &Path) -> bool;
-
     /// O que ha neste caminho: nada, um arquivo ou uma pasta. Quando o
     /// sistema de arquivos nao deixa saber, e erro, e nao [`OQueHa::Nada`].
     ///
-    /// # Por que nao basta [`Arquivos::existe`]
+    /// # Por que a porta nao tem mais um `existe`
     ///
-    /// Por duas razoes, e cada uma ja fez o ARCA dizer "nao esta la" do que
-    /// estava.
+    /// Ela teve, ate 10/12/2026 (WPC-704), e desde a WPC-68 so os testes e os
+    /// duplos o chamavam. Saiu por duas razoes, e cada uma ja fez o ARCA dizer
+    /// "nao esta la" do que estava.
     ///
-    /// `existe` responde "ha alguma coisa aqui", arquivo ou pasta. Medido em
+    /// `existe` respondia "ha alguma coisa aqui", arquivo ou pasta. Medido em
     /// 28/09/2026 (WPC-64): uma pasta no `--iso` passava pelo `existe` do
     /// pre-voo do `arca prepare` e chegava ao `certutil`, que responde para
     /// ela o mesmo `0x80070002` de um arquivo ausente.
     ///
-    /// E `existe` so tem `bool` para responder, e um `bool` nao diz "nao sei".
+    /// E `existe` so tinha `bool` para responder, e um `bool` nao diz "nao sei".
     /// Ate 29/09/2026 (WPC-68), um `--iso` ou um arquivo do `MD5SUMS` que o
     /// Windows nao deixava olhar saia como ausente.
     fn o_que_ha(&self, caminho: &Path) -> Resultado<OQueHa>;

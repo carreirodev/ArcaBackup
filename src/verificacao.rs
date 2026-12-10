@@ -340,7 +340,7 @@ pub fn conferir(
         // ramo faria "nao esta la" chegar como "nao consegui resumir" — que e
         // exatamente a distincao que este modulo existe para manter.
         //
-        // E a pergunta separa arquivo de pasta: o `existe` responde sim para
+        // E a pergunta separa arquivo de pasta: o `existe` respondia sim para
         // pasta, e o `certutil` responde para uma pasta o mesmo `0x80070002`
         // (medido em 28/09/2026). Ate 29/09/2026 (WPC-67), uma pasta com o
         // nome de um arquivo do `MD5SUMS` saia `NAO DEU PARA LER`.
@@ -538,7 +538,7 @@ mod testes {
 
     #[test]
     fn uma_pasta_com_o_nome_do_arquivo_sai_ausente_e_nao_vai_ao_certutil() {
-        // V-1. O `existe` responde sim para pasta, e ate 29/09/2026 (WPC-67)
+        // V-1. O `existe` respondia sim para pasta, e ate 29/09/2026 (WPC-67)
         // uma pasta com o nome de um arquivo do `MD5SUMS` chegava ao
         // `certutil`, que responde para ela o mesmo `0x80070002` de um arquivo
         // ausente (medido em 28/09/2026). A linha saia `NAO DEU PARA LER`,

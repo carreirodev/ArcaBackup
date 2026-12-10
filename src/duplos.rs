@@ -878,8 +878,11 @@ impl ArquivosEmMemoria {
     }
 }
 
-impl Arquivos for ArquivosEmMemoria {
-    fn existe(&self, caminho: &Path) -> bool {
+impl ArquivosEmMemoria {
+    /// Se ha alguma coisa neste caminho, arquivo ou pasta. Era o
+    /// `Arquivos::existe` ate 10/12/2026 (WPC-704); a porta perdeu o metodo, e
+    /// o duplo o guarda para as duas perguntas que dependem dele.
+    fn ha_algo_em(&self, caminho: &Path) -> bool {
         self.anotar_consulta(caminho);
 
         // `starts_with` cobre os dois casos de uma vez: o caminho exato, que
@@ -894,9 +897,11 @@ impl Arquivos for ArquivosEmMemoria {
                 .iter()
                 .any(|diretorio| diretorio.starts_with(caminho))
     }
+}
 
+impl Arquivos for ArquivosEmMemoria {
     fn o_que_ha(&self, caminho: &Path) -> Resultado<OQueHa> {
-        // Anotada como a de `existe`: perguntar tambem e olhar, e e o que os
+        // Anotada como a de `ha_algo_em`: perguntar tambem e olhar, e e o que os
         // testes de C-1 e o do passo 7 do `arca prepare` leem em `consultados`.
         self.anotar_consulta(caminho);
 
@@ -906,7 +911,7 @@ impl Arquivos for ArquivosEmMemoria {
         // olhar e o `ArquivosQueRecusam`.
         Ok(if self.conteudo.borrow().contains_key(caminho) {
             OQueHa::Arquivo
-        } else if self.existe(caminho) {
+        } else if self.ha_algo_em(caminho) {
             OQueHa::Pasta
         } else {
             OQueHa::Nada
@@ -1001,7 +1006,7 @@ impl Arquivos for ArquivosEmMemoria {
         // diretorio vazio. Sem isto, um `arca list` apontado para a raiz
         // errada imprimiria "Nenhuma imagem em ARCAVAULT" em todo teste e
         // falharia em producao — divergencia que nenhum duplo pode ter.
-        if !self.existe(caminho) {
+        if !self.ha_algo_em(caminho) {
             return Err(erro_de_arquivo("listagem", caminho)(std::io::Error::new(
                 std::io::ErrorKind::NotFound,
                 "nao existe neste sistema de arquivos de mentira",
@@ -2076,13 +2081,6 @@ impl ArquivosQueRecusam {
 }
 
 impl Arquivos for ArquivosQueRecusam {
-    /// **`true` para o caminho recusado**, que e o ponto do duplo: um arquivo
-    /// que esta la. Um `Path::exists` de verdade diria `false` aqui, e e essa
-    /// mentira que o duplo existe para nao reproduzir.
-    fn existe(&self, caminho: &Path) -> bool {
-        caminho == self.recusado || self.dentro.existe(caminho)
-    }
-
     /// **Erro para o caminho recusado**, que e o que o adaptador de verdade
     /// responde quando os metadados nao se deixam ler. Ate 29/09/2026 (WPC-68)
     /// a pergunta daqui respondia "e arquivo", e por isso nenhum teste com

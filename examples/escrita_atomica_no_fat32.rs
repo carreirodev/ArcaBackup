@@ -133,7 +133,7 @@ fn main() {
     let temporario = raiz.join(r"boot\grub\arca-medicao-fat32.cfg.arca-tmp");
     println!(
         "5. temporario deixado para tras ..... {}",
-        if arquivos.existe(&temporario) {
+        if temporario.exists() {
             "SOBROU — e ele fica num diretorio que o grub lê"
         } else {
             "nenhum"

@@ -569,8 +569,8 @@ impl Erro {
     ///
     /// # Por que isto existe em vez de um `existe()` antes da leitura
     ///
-    /// [`crate::portas::Arquivos::existe`] devolve `bool`, e um `bool` nao tem
-    /// como dizer "nao sei": `Path::exists` transforma **qualquer** falha de
+    /// O `Arquivos::existe`, que a porta teve ate 10/12/2026 (WPC-704), devolvia
+    /// `bool`, e um `bool` nao tem como dizer "nao sei": `Path::exists` transforma **qualquer** falha de
     /// I/O em `false`. Quem perguntasse antes de lê para separar "nao ha
     /// desfecho" de "nao consegui lê o desfecho" estaria fazendo a pergunta a
     /// quem ja confundiu as duas — um `arca-fim.txt` num volume com problema

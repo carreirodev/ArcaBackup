@@ -51,7 +51,7 @@ pub fn pedir_texto(contexto: &Contexto, pergunta: &str, esperado: &str) -> Resul
     let digitado = contexto.console.ler_linha()?;
     println!();
 
-    if digitado.trim() != esperado {
+    if !bate(&digitado, esperado) {
         return Err(Erro::ConfirmacaoNaoBate {
             esperado: esperado.to_string(),
             digitado: digitado.trim().to_string(),
@@ -102,7 +102,12 @@ pub fn e_sim(resposta: &str) -> bool {
     matches!(resposta.trim(), "s" | "S" | "sim" | "SIM")
 }
 
-/// Se o texto digitado confirma este nome (S-2).
+/// Se o texto digitado confirma o texto esperado (S-2): o nome de uma imagem,
+/// ou o modelo de um disco.
+///
+/// Ate 10/12/2026 (WPC-704) recebia um [`Nome`] e so os testes a chamavam:
+/// [`pedir_texto`] repetia a comparacao a mao, e o que os testes provavam nao
+/// era o que a confirmacao fazia. Agora as duas sao uma so.
 ///
 /// # Exato, e nao "parecido"
 ///
@@ -112,8 +117,8 @@ pub fn e_sim(resposta: &str) -> bool {
 /// aceitar os dois faria a confirmacao dizer sim para uma imagem que nao e a
 /// que vai ser gravada, ou restaurada. E nao aceita prefixo, nem `s`, nem
 /// vazio: a confirmacao existe para custar o trabalho de lê o nome inteiro.
-pub fn bate(digitado: &str, nome: &Nome) -> bool {
-    digitado.trim() == nome.como_texto()
+pub fn bate(digitado: &str, esperado: &str) -> bool {
+    digitado.trim() == esperado
 }
 
 #[cfg(test)]
@@ -126,13 +131,13 @@ mod testes {
 
     #[test]
     fn o_nome_exato_confirma() {
-        assert!(bate("2026-08-22_Apps", &nome()));
+        assert!(bate("2026-08-22_Apps", nome().como_texto()));
     }
 
     #[test]
     fn o_enter_deixa_para_tras_e_nao_atrapalha() {
-        assert!(bate("2026-08-22_Apps\r\n", &nome()));
-        assert!(bate("  2026-08-22_Apps  ", &nome()));
+        assert!(bate("2026-08-22_Apps\r\n", nome().como_texto()));
+        assert!(bate("  2026-08-22_Apps  ", nome().como_texto()));
     }
 
     #[test]
@@ -140,21 +145,21 @@ mod testes {
         // B-2 aceita as duas caixas, entao sao dois nomes de imagem
         // diferentes. Ignorar a caixa faria a confirmacao dizer sim para uma
         // imagem que nao e a que vai ser tocada.
-        assert!(!bate("2026-08-22_apps", &nome()));
-        assert!(!bate("2026-08-22_APPS", &nome()));
+        assert!(!bate("2026-08-22_apps", nome().como_texto()));
+        assert!(!bate("2026-08-22_APPS", nome().como_texto()));
     }
 
     #[test]
     fn prefixo_sozinho_e_vazio_nao_confirmam() {
-        assert!(!bate("2026-08-22", &nome()));
-        assert!(!bate("s", &nome()));
-        assert!(!bate("", &nome()));
-        assert!(!bate("   ", &nome()));
+        assert!(!bate("2026-08-22", nome().como_texto()));
+        assert!(!bate("s", nome().como_texto()));
+        assert!(!bate("", nome().como_texto()));
+        assert!(!bate("   ", nome().como_texto()));
     }
 
     #[test]
     fn sufixo_a_mais_nao_confirma() {
-        assert!(!bate("2026-08-22_Apps2", &nome()));
+        assert!(!bate("2026-08-22_Apps2", nome().como_texto()));
     }
 
     // ────────── a pergunta de uma tecla, e o padrao dela ──────────

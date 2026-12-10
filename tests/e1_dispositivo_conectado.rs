@@ -53,11 +53,7 @@ fn o_dispositivo_e_achado_pelo_rotulo_e_tem_caminho() {
     assert!(dispositivo.vault.total_bytes > 0);
 
     let raiz = dispositivo.raiz_do_vault().expect("o vault tem letra");
-    assert!(
-        ArquivosDoSistema.existe(&raiz),
-        "{} nao existe",
-        raiz.display()
-    );
+    assert!(raiz.exists(), "{} nao existe", raiz.display());
 }
 
 #[test]
@@ -95,9 +91,9 @@ fn o_que_a_listagem_chama_de_imagem_tem_md5sums_de_verdade() {
 
     for pasta in &pastas {
         let caminho = raiz.join(&pasta.nome);
-        assert!(ArquivosDoSistema.existe(&caminho), "{caminho:?} sumiu");
+        assert!(caminho.exists(), "{caminho:?} sumiu");
 
-        let tem_md5sums = ArquivosDoSistema.existe(&caminho.join("MD5SUMS"));
+        let tem_md5sums = caminho.join("MD5SUMS").exists();
         match pasta.especie {
             // B-3: o `MD5SUMS` e o que separa imagem de residuo, e este e o
             // unico teste que confere isso contra o sistema de arquivos.
@@ -260,7 +256,7 @@ fn todo_info_dmi_do_dispositivo_diz_de_qual_computador_a_imagem_e() {
 
     for pasta in imagens::enumerar(&ArquivosDoSistema, &raiz).unwrap() {
         let arquivo = raiz.join(&pasta.nome).join(imagens::INFO_DMI);
-        if !ArquivosDoSistema.existe(&arquivo) {
+        if !arquivo.exists() {
             eprintln!("{}: sem {}", pasta.nome, imagens::INFO_DMI);
             continue;
         }

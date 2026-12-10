@@ -22,10 +22,6 @@ impl ArquivosDoSistema {
 }
 
 impl Arquivos for ArquivosDoSistema {
-    fn existe(&self, caminho: &Path) -> bool {
-        caminho.exists()
-    }
-
     fn o_que_ha(&self, caminho: &Path) -> Resultado<OQueHa> {
         // `fs::metadata`, e nao `Path::is_file`: o `is_file` transforma
         // qualquer erro dos metadados em `false`, e ate 29/09/2026 (WPC-68)
@@ -271,15 +267,14 @@ mod testes {
     fn uma_pasta_existe_e_nao_e_arquivo() {
         // O pre-voo do `arca prepare --iso` separa a pasta do pacote com esta
         // pergunta, e os testes dele rodam sobre o duplo, que responde o que
-        // lhe ensinaram. Aqui quem responde e o Windows: o `existe` diz sim
-        // para a pasta — foi por isso que ela chegava ao `certutil` ate
+        // lhe ensinaram. Aqui quem responde e o Windows: o `existe`, que a
+        // porta teve ate 10/12/2026, dizia sim para a pasta — foi por isso que ela chegava ao `certutil` ate
         // 28/09/2026 (WPC-64) —, e o `o_que_ha` tem de dizer que e pasta.
         let pasta = std::env::temp_dir().join(format!("arca-pasta-{}", std::process::id()));
         fs::create_dir_all(&pasta).unwrap();
         let pacote = pasta.join("clonezilla-live-3.3.3-15-amd64.zip");
         fs::write(&pacote, b"o zip, de mentira").unwrap();
 
-        assert!(ArquivosDoSistema.existe(&pasta));
         assert_eq!(ArquivosDoSistema.o_que_ha(&pasta).unwrap(), OQueHa::Pasta);
         assert_eq!(
             ArquivosDoSistema.o_que_ha(&pacote).unwrap(),
@@ -305,16 +300,17 @@ mod testes {
     #[test]
     fn um_erro_dos_metadados_nao_vira_nada() {
         // A regra da casa no adaptador: "nao consegui olhar" nunca vira "nao
-        // ha nada la". O `existe` responde `false` para qualquer erro dos
-        // metadados, e ate 29/09/2026 (WPC-68) era assim que o pre-voo e a
-        // conferencia decidiam ausencia.
+        // ha nada la". O `Path::exists` responde `false` para qualquer erro dos
+        // metadados, e ate 29/09/2026 (WPC-68) era por ele, atras de um
+        // `Arquivos::existe`, que o pre-voo e a conferencia decidiam ausencia.
+        // O metodo saiu da porta em 10/12/2026 (WPC-704).
         //
         // Um NUL no nome e o jeito de ter, sem mexer em permissao, um erro que
         // nao e resposta do Windows: a `std` recusa o caminho antes de chama-lo,
         // com `InvalidInput` (medido em 29/09/2026).
         let recusado = std::env::temp_dir().join("arca\0nome.zip");
 
-        assert!(!ArquivosDoSistema.existe(&recusado));
+        assert!(!recusado.exists());
         let erro = ArquivosDoSistema
             .o_que_ha(&recusado)
             .expect_err("um erro dos metadados virou resposta");

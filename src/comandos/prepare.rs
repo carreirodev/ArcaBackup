@@ -3314,9 +3314,6 @@ mod testes {
     }
 
     impl crate::portas::Arquivos for ArquivosQueFalhamEm {
-        fn existe(&self, caminho: &Path) -> bool {
-            self.dentro.existe(caminho)
-        }
         fn o_que_ha(&self, caminho: &Path) -> Resultado<OQueHa> {
             self.dentro.o_que_ha(caminho)
         }

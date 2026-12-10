@@ -57,11 +57,7 @@ fn main() {
     let alvo = pasta.join("medicao-e5.json");
 
     println!("ARCABOOT em {}", raiz.display());
-    println!(
-        "  {} existia antes? {}",
-        pasta.display(),
-        arquivos.existe(&pasta)
-    );
+    println!("  {} existia antes? {}", pasta.display(), pasta.exists());
 
     // 1. `criar_diretorio` no FAT32, pela primeira vez em producao.
     arquivos

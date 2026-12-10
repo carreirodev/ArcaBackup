@@ -48,7 +48,7 @@ fn dispositivo() -> Option<Dispositivo> {
 fn caminho_do_grub() -> Option<PathBuf> {
     let dispositivo = dispositivo()?;
     match dispositivo.caminho_do_grub() {
-        Ok(caminho) if ArquivosDoSistema.existe(&caminho) => Some(caminho),
+        Ok(caminho) if caminho.exists() => Some(caminho),
         Ok(caminho) => {
             eprintln!("pulado: {} nao existe", caminho.display());
             None
@@ -174,7 +174,7 @@ fn as_copias_armadas_do_dispositivo_desarmam_para_o_inerte_corrente() {
     let mut conferidas = 0;
     for copia in ["grub.cfg.teste01", "grub.cfg.teste02", "grub.cfg.backup02"] {
         let caminho_da_copia = pasta.join(copia);
-        if !ArquivosDoSistema.existe(&caminho_da_copia) {
+        if !caminho_da_copia.exists() {
             eprintln!("pulado: {copia} nao esta no dispositivo");
             continue;
         }
@@ -220,7 +220,7 @@ fn o_grub_cfg_que_o_clonezilla_entrega_desarma_para_o_inerte_deste_dispositivo()
         return;
     };
     let original = caminho.with_file_name("grub.cfg.original");
-    if !ArquivosDoSistema.existe(&original) {
+    if !original.exists() {
         eprintln!("pulado: grub.cfg.original nao esta no dispositivo");
         return;
     }

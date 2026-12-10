@@ -53,12 +53,6 @@ pub const ARCABOOT: &str = crate::dispositivo::ARCABOOT;
 /// comprimido e 522 MB extraído, somados da listagem do `bsdtar` em 06/12/2026.
 pub const ARCABOOT_BYTES: u64 = 1_677_721_600;
 
-/// O menor `ARCABOOT` que PR-5 aceita.
-///
-/// Existe para a recusa de disco pequeno demais ter um número, e não para ser
-/// usado: o plano sempre pede [`ARCABOOT_BYTES`].
-pub const ARCABOOT_MINIMO_BYTES: u64 = 1_073_741_824;
-
 /// O menor `ARCAVAULT` que faz sentido.
 ///
 /// Não é uma regra do PRD — é a constatação de que um `ARCAVAULT` que não cabe

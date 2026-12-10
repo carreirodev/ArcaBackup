@@ -67,7 +67,7 @@ fn o_arca_fim_de_21_08_continua_sem_selo() {
         .join("2026-08-21_WindowsCompleto")
         .join("arca-fim.txt");
 
-    if !ArquivosDoSistema.existe(&caminho) {
+    if !caminho.exists() {
         eprintln!("pulado: {} nao existe", caminho.display());
         return;
     }
@@ -342,7 +342,7 @@ fn aquele_arca_fim_continua_inalcancavel_pelo_arca_de_hoje() {
             &arca::receita::pasta_do_log(operacao, arca::receita::Sujeito::Imagem(&nome)),
         );
         assert!(
-            !ArquivosDoSistema.existe(&onde),
+            !onde.exists(),
             "o ARCA de hoje alcanca {}, e o §5.5 supoe que nao",
             onde.display()
         );
@@ -362,7 +362,7 @@ fn nao_ha_job_pendente_neste_dispositivo() {
         return;
     };
 
-    if !ArquivosDoSistema.existe(&caminho) {
+    if !caminho.exists() {
         return;
     }
 
