@@ -446,7 +446,7 @@ impl Estado {
         // Toda operacao diz de qual computador e (WPC-668). O vazio, que ate
         // ali era o "nenhum" das tres que nomeiam imagem, passa a ser recusa
         // com nome proprio: um job sem dono seria colhido por qualquer
-        // computador como se fosse dele, e a ordem de boot de quem armou
+        // computador como se fosse dele, e a ordem permanente de quem armou
         // ficaria sem ninguem para devolve-la.
         if computador.is_empty() {
             return Err(RecusaDoEstado::SemComputador {

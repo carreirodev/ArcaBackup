@@ -215,7 +215,7 @@ pub enum Erro {
     )]
     ComputadorIlegivel { caminho: PathBuf, motivo: String },
 
-    /// A lista dos computadores que devem devolver a ordem de boot nao se lê
+    /// A lista dos computadores que devem devolver a ordem permanente nao se lê
     /// (WPC-668). So o ARCA a escreve, um numero de placa por linha.
     #[error(
         "a lista de ordens de boot a devolver tem uma linha que nao se entende ({motivo}). Corrija {caminho}: um numero de placa por linha"

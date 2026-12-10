@@ -49,7 +49,7 @@ pub const ARCA_LOGS: &str = "ARCA-LOGS";
 /// E5; daqui ate la, saber se ele existe ja diz se ha job por colher.
 pub const ESTADO_DO_JOB: &str = r"arca\estado.json";
 
-/// Os computadores que devem devolver a propria ordem de boot, dentro do
+/// Os computadores que devem devolver a propria ordem permanente, dentro do
 /// `ARCABOOT`, ao lado do `estado.json` (WPC-668).
 ///
 /// Mora fora do `estado.json` porque vive mais do que ele: o `NOTE-TRABALHO`

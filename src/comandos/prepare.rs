@@ -5391,7 +5391,7 @@ mod testes {
     #[test]
     fn a_entrada_criada_e_a_reusada_dizem_coisas_diferentes() {
         // Um `criada` sobre uma entrada que ja existia e a mesma mentira que a
-        // E4 pegou no desarmar e a E10 pegou na ordem de boot.
+        // E4 pegou no desarmar e a E10 pegou na ordem permanente.
         let criada = EntradaCriada {
             identificador: "{f4057bd1-65a4-11f1-b0f1-aa4ed9bd2b34}".to_string(),
             ja_existia: false,

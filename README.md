@@ -27,7 +27,7 @@ O ARCA transforma um disco externo qualquer (SSD, HD ou pendrive) num **disposit
  arca resultado  ◀──────────────────┼────────────┘  (você religa o computador)
    ├─ lê o desfecho e confere o selo
    ├─ desarma o dispositivo
-   └─ devolve o Windows ao topo da ordem de boot
+   └─ devolve o Windows ao topo da ordem permanente
 ```
 
 ---
@@ -340,7 +340,7 @@ Um **dispositivo** é um disco externo com duas partições rotuladas. É o rót
 │   └── arca/
 │       ├── arca.exe                ← o próprio ARCA (§4.1)
 │       ├── estado.json             ← o job: selo, operação, nome, disco, quem armou, momento
-│       └── ordem-a-devolver.txt    ← os computadores que devem devolver a ordem de boot
+│       └── ordem-a-devolver.txt    ← os computadores que devem devolver a ordem permanente
 │
 └── ARCAVAULT — NTFS, todo o resto (dados básicos)
     ├── ARCA-LOGS/

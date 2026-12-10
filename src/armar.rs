@@ -64,7 +64,7 @@ use crate::portas::{Arquivos, Entropia, Firmware, Relogio};
 use crate::receita::{Operacao, OperacaoPedida, Pedido, Receita, Selo};
 use std::path::PathBuf;
 
-/// O objeto do `bcdedit` que guarda a ordem de boot e a marca de boot unico.
+/// O objeto do `bcdedit` que guarda a ordem permanente e a marca de boot unico.
 const FWBOOTMGR: &str = "{fwbootmgr}";
 
 /// O elemento que carrega o boot unico.
@@ -163,7 +163,7 @@ pub fn executar(
     //
     // Ela e lida **antes das tres escritas no firmware**, e nao so antes da
     // ultima. As duas primeiras — a descricao de C-4 e o `device` de C-6 —
-    // nao deveriam mexer na ordem de boot, e "nao deveria" e exatamente o que
+    // nao deveriam mexer na ordem permanente, e "nao deveria" e exatamente o que
     // C-3 manda desconfiar: a comparacao do fim pega qualquer uma das tres que
     // tenha mexido.
     let gerenciador_antes = firmware::enumerar(ferramenta, FWBOOTMGR)?;
@@ -382,7 +382,7 @@ pub fn montar_as_linhas(armado: &Armado) -> String {
 /// Renomeia, e nao cria outra. A entrada deste computador ja tem o `.efi` certo,
 /// o `device` certo e um GUID que o firmware conhece; o que ela nao tinha era
 /// o nome. Criar uma segunda deixaria duas entradas apontando para o mesmo
-/// lugar, e a ordem de boot passaria a ter uma que o ARCA nao gerencia.
+/// lugar, e a ordem permanente passaria a ter uma que o ARCA nao gerencia.
 ///
 /// **Nao havendo entrada nenhuma, recusa.** Quando isto foi escrito, criar uma
 /// do zero era codigo sem original, e o lugar disso ficou sendo o `arca
@@ -475,7 +475,7 @@ fn apontar_para_o_arcaboot(
 
 /// Marca o boot unico e confere que ele pegou, sem tocar na ordem permanente.
 ///
-/// # O ARCA nao poe a entrada na ordem de boot, e isso e C-5
+/// # O ARCA nao poe a entrada na ordem permanente, e isso e C-5
 ///
 /// Medido em 22/08/2026, neste computador, com o `displayorder` do `{fwbootmgr}`
 /// trazendo **so** o `{bootmgr}`: o `bcdedit` aceita `bootsequence` para uma

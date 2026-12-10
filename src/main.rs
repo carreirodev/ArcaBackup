@@ -135,7 +135,7 @@ fn executar(brutos: &[String]) -> Desfecho {
         Err(falha) => {
             // A forma de depuracao vai junto desde a WPC-670 (08/12/2026): a
             // mensagem da tela ficou curta e deixou de carregar identificador,
-            // ordem de boot e resposta do `bcdedit`. O registro continua com
+            // ordem permanente e resposta do `bcdedit`. O registro continua com
             // tudo, para quem for diagnosticar depois.
             registro.erro(format!("{falha} · {falha:?}"));
             eprintln!("erro: {falha}");

@@ -358,7 +358,7 @@ pub enum Ensaiado<'a> {
 /// # Por que e uma funcao a parte, e nao um `if` em cada escrita
 ///
 /// Ate a WPC-695 (10/12/2026) este arquivo nao consultava o `--dry-run`, e o
-/// README dizia que o comando "ja so le". Ele desarma, devolve a ordem de boot
+/// README dizia que o comando "ja so le". Ele desarma, devolve a ordem permanente
 /// e encerra o job: quem o rodava com `--dry-run` para so olhar tinha o
 /// `grub.cfg`, a NVRAM e o `estado.json` escritos. O comando de verdade
 /// escreve em todo caminho que tem (o job armado, sem job, ja colhido e
@@ -454,7 +454,7 @@ fn ensaiar(
 /// depois de colhido, e aqui nada foi colhido.
 ///
 /// Sem job e com o job ja colhido, a tela e a do comando de verdade, que
-/// nesses dois caminhos so escreve a ordem de boot.
+/// nesses dois caminhos so escreve a ordem permanente.
 pub fn montar_ensaio(
     achado: &Ensaiado,
     ordem_a_corrigir: bool,
@@ -1168,7 +1168,7 @@ fn ja_colhido(contexto: &Contexto, dispositivo: &Dispositivo, estado: &Estado) -
     // C-13 também aqui, e este é o caso que o pedido de P-20 mais usa: colher
     // duas vezes é o que alguém faz quando quer conferir. O ADR-0008 decidiu
     // que colher não se repete, e isso continua valendo para o job — mas a
-    // ordem de boot não é o job, e recusar-se a arrumá-la porque o desfecho já
+    // ordem permanente não é o job, e recusar-se a arrumá-la porque o desfecho já
     // foi lido seria deixar o computador bootando no dispositivo por um motivo
     // que não tem nada que ver.
     let ordem = ordem::devolver_o_windows(contexto.firmware)?;
@@ -1190,7 +1190,7 @@ fn ja_colhido(contexto: &Contexto, dispositivo: &Dispositivo, estado: &Estado) -
 ///
 /// Ele nao e colhido de novo: o desfecho ja saiu na linha `Havia um job do WPC
 /// sem colher`, logo acima, e o desarme ja aconteceu. Falta o que a tela do
-/// `arca resultado` diz depois do desfecho: a ordem de boot deste computador,
+/// `arca resultado` diz depois do desfecho: a ordem permanente deste computador,
 /// as imagens e o que fazer. O codigo de saida de S-5 e decidido em
 /// [`crate::app::executar`], que ja o decidia para este caso.
 fn do_job_colhido_acima(
@@ -1202,7 +1202,7 @@ fn do_job_colhido_acima(
     let raiz_do_vault = dispositivo.raiz_do_vault()?;
     let pastas = imagens::enumerar(contexto.arquivos, &raiz_do_vault)?;
 
-    // C-13 deste computador, como no `ja_colhido`: a ordem de boot nao e o
+    // C-13 deste computador, como no `ja_colhido`: a ordem permanente nao e o
     // job, e a do dono do job a colheita ja anotou para ele devolver.
     let ordem = ordem::devolver_o_windows(contexto.firmware)?;
     let sondagem = ler_a_sondagem_do_job(contexto.arquivos, &raiz_do_vault, &job.estado);
@@ -1312,7 +1312,7 @@ mod testes {
     /// dizer.
     ///
     /// É o padrão dos testes desta seção de propósito: eles falam do desfecho
-    /// e do job, e a linha sobre a ordem de boot no meio da saída faria as asserções deles passarem por coincidência de
+    /// e do job, e a linha sobre a ordem permanente no meio da saída faria as asserções deles passarem por coincidência de
     /// substring. Quem exercita o outro caso são os dois testes ao lado.
     fn ordem() -> OrdemDevolvida {
         OrdemDevolvida::JaEstavaNaFrente
@@ -2829,7 +2829,7 @@ mod testes {
     }
 
     #[test]
-    fn o_ensaio_diz_a_ordem_de_boot_que_o_comando_de_verdade_corrigiria() {
+    fn o_ensaio_diz_a_ordem_permanente_que_o_comando_de_verdade_corrigiria() {
         // C-13 com job, sem job e depois de colhido, como no comando de
         // verdade — e com a frase
         // que a colheita de antes do comando ja usa, e nao com a do conserto,

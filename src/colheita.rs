@@ -1,4 +1,4 @@
-//! O job que ficou sem colher noutro computador, e a ordem de boot que o dono
+//! O job que ficou sem colher noutro computador, e a ordem permanente que o dono
 //! dele ainda deve devolver (WPC-668, ADR-0030, decisao 8).
 //!
 //! # O caso
@@ -17,7 +17,7 @@
 //!    Julga pelo selo, como o `arca resultado` (S-6), desarma o `grub.cfg` do
 //!    dispositivo e marca o `estado.json` como colhido (ADR-0008). O job do
 //!    proprio computador fica para o `arca resultado`, como sempre.
-//! 2. **Devolve a ordem de boot deste computador, se ele a deve.** Devolver o
+//! 2. **Devolve a ordem permanente deste computador, se ele a deve.** Devolver o
 //!    `{bootmgr}` ao topo (C-13, ADR-0013) e escrever na NVRAM, e o
 //!    `NOTE-TRABALHO` nao alcanca a do `WPC`. Quem colhe o job de outro anota a
 //!    placa do dono em [`crate::dispositivo::ORDEM_A_DEVOLVER`]; o dono, no
@@ -77,7 +77,7 @@ pub struct JobDeOutro {
     pub desarme: Option<Desarme>,
 }
 
-/// O que se fez com a ordem de boot que este computador devia.
+/// O que se fez com a ordem permanente que este computador devia.
 #[derive(Debug)]
 pub enum OrdemDoDono {
     Devolvida(OrdemDevolvida),
@@ -103,7 +103,7 @@ impl AntesDoComando {
     }
 }
 
-/// Colhe o job de outro computador e devolve a ordem de boot deste, quando
+/// Colhe o job de outro computador e devolve a ordem permanente deste, quando
 /// cabe. Ver o cabecalho do modulo.
 pub fn antes_do_comando(contexto: &Contexto) -> AntesDoComando {
     // Qualquer recusa da descoberta e do comando pedido: ele procura o
@@ -187,7 +187,7 @@ fn colher_o_job_de_outro(
     }
 
     // O job deste computador fica para o `arca resultado`, como sempre. So o
-    // dono devolve a ordem de boot, e e o `arca resultado` que faz as duas
+    // dono devolve a ordem permanente, e e o `arca resultado` que faz as duas
     // coisas juntas.
     if este.placa()?.as_ref() == Some(&estado_do_job.computador) {
         return Ok(None);
@@ -350,7 +350,7 @@ fn devolver_a_ordem_deste(
     Ok(Some(OrdemDoDono::Devolvida(devolvida)))
 }
 
-/// Os computadores que devem devolver a ordem de boot, um numero de placa por
+/// Os computadores que devem devolver a ordem permanente, um numero de placa por
 /// linha.
 ///
 /// So o ARCA escreve este arquivo, e o leitor recusa o que ele nao escreveria:
@@ -449,7 +449,7 @@ pub fn colhido_acima(antes: &AntesDoComando) -> Option<(&JobDeOutro, &Desarme)> 
 /// O `arca resultado --dry-run` precisa saber disso pelo motivo de
 /// [`colhido_acima`]: logo depois ele encontra esse mesmo job armado, e ate a
 /// WPC-695 (10/12/2026) o colhia como se fosse deste computador, sem anotar a
-/// placa do dono na lista — o dono ficava sem receber a ordem de boot de
+/// placa do dono na lista — o dono ficava sem receber a ordem permanente de
 /// volta.
 pub fn deixado_pelo_ensaio(antes: &AntesDoComando) -> bool {
     matches!(&antes.job_de_outro, Ok(Some(job)) if job.encerramento.is_none())
@@ -462,7 +462,7 @@ pub fn ordem_dita_pelo_ensaio(antes: &AntesDoComando) -> bool {
     matches!(&antes.ordem, Ok(Some(OrdemDoDono::Ensaio)))
 }
 
-/// A frase do ensaio sobre a ordem de boot que o comando de verdade
+/// A frase do ensaio sobre a ordem permanente que o comando de verdade
 /// corrigiria. Uma so, aqui e no `arca resultado --dry-run`.
 pub(crate) const A_ORDEM_NO_ENSAIO: &str = "Ordem de boot a corrigir: o ensaio nao a corrige.\n";
 
@@ -1153,7 +1153,7 @@ mod testes {
             outro => panic!("esperava a ordem que nao voltou, veio {outro:?}"),
         }
 
-        // A ordem de boot nao e o job: o desfecho foi lido, e o job se
+        // A ordem permanente nao e o job: o desfecho foi lido, e o job se
         // encerra como se a ordem tivesse voltado.
         assert_eq!(mesa.estado().situacao, Situacao::Colhido);
         assert!(
@@ -1263,7 +1263,7 @@ mod testes {
     fn o_ensaio_do_arca_resultado_nao_colhe_o_job_deste_computador() {
         // WPC-695: ate 10/12/2026 o `arca resultado` nao consultava o
         // `--dry-run`. Quem o rodava para so olhar tinha o dispositivo
-        // desarmado, a ordem de boot reescrita e o job encerrado de verdade.
+        // desarmado, a ordem permanente reescrita e o job encerrado de verdade.
         let mesa = Mesa::nova();
         let wpc = Computador::wpc().digitando(&[NOME]);
         o_wpc_fez_o_backup_da_noite(&mesa, &wpc);
@@ -1306,7 +1306,7 @@ mod testes {
         // WPC-695, o agravante: a colheita de antes do comando dizia `O ensaio
         // nao o colhe`, e logo abaixo o `arca resultado` colhia esse mesmo job
         // como se fosse deste computador. A placa do dono nao entrava na
-        // lista, e o WPC ficava sem receber a ordem de boot de volta.
+        // lista, e o WPC ficava sem receber a ordem permanente de volta.
         let mesa = Mesa::nova();
         let wpc = Computador::wpc().digitando(&[NOME]);
         let note = Computador::note();

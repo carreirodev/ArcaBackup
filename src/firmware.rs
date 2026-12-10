@@ -85,7 +85,7 @@ pub fn e_descricao_do_arca(descricao: &str) -> bool {
     descricao.eq_ignore_ascii_case(ARCA) || descricao.eq_ignore_ascii_case(LEGADA)
 }
 
-/// O gerenciador de inicializacao do firmware, dono da ordem de boot.
+/// O gerenciador de inicializacao do firmware, dono da ordem permanente.
 ///
 /// `bcdedit /enum firmware` o mostra pelo apelido; com `/v`, pelo GUID. O ARCA
 /// consulta sem `/v`, mas reconhecer os dois custa uma linha e evita que um

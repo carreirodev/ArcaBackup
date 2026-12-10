@@ -327,7 +327,7 @@ fn secao_do_boot(leitura: &Leitura, dispositivo: &Dispositivo) -> String {
         &format!("{} · {destino}", achado.descricao),
     ));
 
-    saida.push_str(&secao_da_ordem_de_boot(leitura, dispositivo));
+    saida.push_str(&secao_da_ordem_permanente(leitura, dispositivo));
 
     saida
 }
@@ -426,7 +426,7 @@ impl LugarNaOrdem {
 /// **Quem chama tem de ter conferido `viu_o_gerenciador` antes.** Uma leitura
 /// que nao se deixou entender produz ordem vazia, e ordem vazia sai daqui como
 /// "o dispositivo esta fora da ordem" — a resposta tranquilizadora. Ver a
-/// guarda em `secao_da_ordem_de_boot`.
+/// guarda em `secao_da_ordem_permanente`.
 pub fn lugar_do_dispositivo(leitura: &Leitura, dispositivo: &Dispositivo) -> LugarNaOrdem {
     let julgadas: Vec<Alcance> = leitura
         .ordem_resolvida()
@@ -461,7 +461,7 @@ pub fn lugar_do_dispositivo(leitura: &Leitura, dispositivo: &Dispositivo) -> Lug
 /// `arca prepare` usa. O porque — a entrada que nao diz para onde aponta e
 /// que o firmware resolve no POST (P-28), e o ciclo de boot que poe o
 /// dispositivo em primeiro (ADR-0009) — mora nos comentarios de
-/// [`secao_da_ordem_de_boot`].
+/// [`secao_da_ordem_permanente`].
 ///
 /// Dizia "o SSD" ate a WPC-694 (09/12/2026), quando o pendrive preparado
 /// passou a ser um dispositivo tambem.
@@ -514,7 +514,7 @@ const AVISO_DO_DISPOSITIVO_EM_PRIMEIRO: &str =
 /// ARCA nao tem contra o que conferi-la: com uma dessas a frente do
 /// dispositivo, a tela **nao afirma** que religar sobe o Windows — ninguem
 /// mediu que nao sobe, e ninguem mediu que sobe.
-fn secao_da_ordem_de_boot(leitura: &Leitura, dispositivo: &Dispositivo) -> String {
+fn secao_da_ordem_permanente(leitura: &Leitura, dispositivo: &Dispositivo) -> String {
     // Sem o bloco do `{fwbootmgr}`, `ordem_permanente` vem vazia — e vazia e
     // indistinguivel de "o dispositivo esta fora da ordem", que e a resposta
     // tranquilizadora. `firmware::ler` nunca falha, e e para exatamente isto

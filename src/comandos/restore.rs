@@ -1032,7 +1032,7 @@ fn avisos_da_imagem(plano: &Plano) -> String {
 /// O `Reiniciando...` que fechava a tela saiu na WPC-670, em 08/12/2026: a
 /// linha "O computador vai reiniciar agora" ja o diz.
 ///
-/// # O aviso de C-9 e de [`armar`], e o da ordem de boot e daqui
+/// # O aviso de C-9 e de [`armar`], e o da ordem permanente e daqui
 ///
 /// O que acontece ao terminar, e o que fazer se o computador bootar de novo no
 /// Clonezilla em vez do Windows, vem de [`armar::montar_o_fim`]. O que este
@@ -1065,7 +1065,7 @@ fn avisos_da_imagem(plano: &Plano) -> String {
 /// topo e C-13, e acontece no `arca resultado`.
 ///
 /// [ADR-0009]: ../../docs/adr/0009-a-ordem-permanente-muda-no-ciclo-de-boot.md
-pub fn montar_o_armado(armado: &armar::Armado, ordem: OrdemDeBoot) -> String {
+pub fn montar_o_armado(armado: &armar::Armado, ordem: OrdemPermanente) -> String {
     // As mesmas linhas do `arca backup`, e de propósito: elas são a releitura
     // de C-3 impressa, e o que elas afirmam vale igual nos dois comandos. Ver
     // [`crate::armar::montar_as_linhas`].
@@ -1081,7 +1081,7 @@ pub fn montar_o_armado(armado: &armar::Armado, ordem: OrdemDeBoot) -> String {
 
     saida.push_str(armar::montar_o_fim(Operacao::Restauracao));
 
-    if ordem == OrdemDeBoot::DispositivoEmPrimeiro {
+    if ordem == OrdemPermanente::DispositivoEmPrimeiro {
         saida.push_str(
             "\nNeste computador ele volta ao Clonezilla ao terminar: NAO restaura de novo.\n",
         );
@@ -1213,7 +1213,7 @@ pub fn executar(contexto: &Contexto, nome_pedido: Option<&str>) -> Resultado<()>
         // fala do que acontece a partir de agora, e agora o dispositivo esta
         // armado. Ler antes daria a mesma resposta neste computador e
         // responderia outra pergunta.
-        |armado| montar_o_armado(armado, ordem_de_boot(contexto, &dispositivo)),
+        |armado| montar_o_armado(armado, ordem_permanente(contexto, &dispositivo)),
         "\nO computador nao reiniciou, e a restauracao ficou armada: o proximo\n\
          reinicio APAGA o disco de destino. Para cancelar:  arca desarmar",
     )
@@ -1226,7 +1226,7 @@ pub fn executar(contexto: &Contexto, nome_pedido: Option<&str>) -> Resultado<()>
 /// de leitura nela e o erro que C-3 existe para nao cometer — e que o ADR-0009
 /// nomeou de novo ao pôr a guarda de `viu_o_gerenciador` no `arca status`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OrdemDeBoot {
+pub enum OrdemPermanente {
     /// Alguma entrada que leva ao `ARCABOOT` esta em **primeiro**: todo
     /// reinicio boota no dispositivo, sem boot unico nenhum.
     DispositivoEmPrimeiro,
@@ -1249,25 +1249,25 @@ pub enum OrdemDeBoot {
 /// firmware` traz o bloco do gerenciador **junto** das entradas, e e assim que
 /// o `arca status` lê desde a E2. Duas chamadas dariam duas leituras de
 /// momentos diferentes coladas numa so, que e exatamente a armadilha do §11.
-fn ordem_de_boot(contexto: &Contexto, dispositivo: &Dispositivo) -> OrdemDeBoot {
+fn ordem_permanente(contexto: &Contexto, dispositivo: &Dispositivo) -> OrdemPermanente {
     // Pela leitura tolerante de C-15: um `bcdedit` que listou e recusou no fim
     // listou, e o que decide aqui e a listagem.
     let Ok(leitura) = crate::firmware::enumerar(contexto.firmware, FIRMWARE) else {
-        return OrdemDeBoot::NaoDeuParaLer;
+        return OrdemPermanente::NaoDeuParaLer;
     };
     if !leitura.viu_o_gerenciador {
-        return OrdemDeBoot::NaoDeuParaLer;
+        return OrdemPermanente::NaoDeuParaLer;
     }
 
     let lugar = status::lugar_do_dispositivo(&leitura, dispositivo);
     if lugar.em_primeiro() {
-        OrdemDeBoot::DispositivoEmPrimeiro
+        OrdemPermanente::DispositivoEmPrimeiro
     } else if lugar.sem_alvo_a_frente.is_some() {
         // P-28: uma entrada sem `device` a frente do dispositivo nao autoriza
         // o aviso brando, que **afirma** que a ordem nao leva a ele.
-        OrdemDeBoot::SemAlvoAntes
+        OrdemPermanente::SemAlvoAntes
     } else {
-        OrdemDeBoot::OutraCoisaAntes
+        OrdemPermanente::OutraCoisaAntes
     }
 }
 
@@ -2509,7 +2509,7 @@ Sector size (logical/physical): 512/512 bytes
         // primeiro o reinicio boota nele. A trava 1 de S-7 e o que torna isso
         // um susto, e nao um disco apagado de novo — e a tela diz as duas
         // coisas, numa linha desde a WPC-670.
-        let saida = montar_o_armado(&armado_de_teste(), OrdemDeBoot::DispositivoEmPrimeiro);
+        let saida = montar_o_armado(&armado_de_teste(), OrdemPermanente::DispositivoEmPrimeiro);
 
         assert!(
             saida.contains(armar::montar_o_fim(Operacao::Restauracao)),
@@ -2535,14 +2535,17 @@ Sector size (logical/physical): 512/512 bytes
         // WPC-670. Os tres estados em que o reinicio do fim *pode* bootar no
         // dispositivo traziam um paragrafo cada; o que fazer nesse caso ja
         // esta no aviso de C-9, e a tela deixou de prever o que nao e certo.
-        let so_o_fim = montar_o_armado(&armado_de_teste(), OrdemDeBoot::OutraCoisaAntes);
+        let so_o_fim = montar_o_armado(&armado_de_teste(), OrdemPermanente::OutraCoisaAntes);
         assert!(
             so_o_fim.contains(armar::montar_o_fim(Operacao::Restauracao)),
             "{so_o_fim}"
         );
         assert!(!so_o_fim.contains("Neste computador"), "{so_o_fim}");
 
-        for ordem in [OrdemDeBoot::SemAlvoAntes, OrdemDeBoot::NaoDeuParaLer] {
+        for ordem in [
+            OrdemPermanente::SemAlvoAntes,
+            OrdemPermanente::NaoDeuParaLer,
+        ] {
             assert_eq!(
                 montar_o_armado(&armado_de_teste(), ordem),
                 so_o_fim,
@@ -2557,10 +2560,10 @@ Sector size (logical/physical): 512/512 bytes
         // "RESTAURA DE NOVO". O primeiro nao tem como ser seguido, e o segundo
         // deixou de ser verdade com a trava 1 de S-7.
         for ordem in [
-            OrdemDeBoot::DispositivoEmPrimeiro,
-            OrdemDeBoot::OutraCoisaAntes,
-            OrdemDeBoot::SemAlvoAntes,
-            OrdemDeBoot::NaoDeuParaLer,
+            OrdemPermanente::DispositivoEmPrimeiro,
+            OrdemPermanente::OutraCoisaAntes,
+            OrdemPermanente::SemAlvoAntes,
+            OrdemPermanente::NaoDeuParaLer,
         ] {
             let saida = montar_o_armado(&armado_de_teste(), ordem);
             assert!(!saida.contains("antes de religar"), "{ordem:?}:\n{saida}");
@@ -2578,10 +2581,10 @@ Sector size (logical/physical): 512/512 bytes
         // ordem alem do caso certo, e e isso que este teste guarda: a frase
         // branda de antes nao pode voltar em nenhum deles.
         for ordem in [
-            OrdemDeBoot::DispositivoEmPrimeiro,
-            OrdemDeBoot::OutraCoisaAntes,
-            OrdemDeBoot::SemAlvoAntes,
-            OrdemDeBoot::NaoDeuParaLer,
+            OrdemPermanente::DispositivoEmPrimeiro,
+            OrdemPermanente::OutraCoisaAntes,
+            OrdemPermanente::SemAlvoAntes,
+            OrdemPermanente::NaoDeuParaLer,
         ] {
             let saida = montar_o_armado(&armado_de_teste(), ordem);
             assert!(
@@ -2601,10 +2604,10 @@ Sector size (logical/physical): 512/512 bytes
     #[test]
     fn o_aviso_do_fim_vem_depois_do_que_vem_pela_frente() {
         for ordem in [
-            OrdemDeBoot::DispositivoEmPrimeiro,
-            OrdemDeBoot::OutraCoisaAntes,
-            OrdemDeBoot::SemAlvoAntes,
-            OrdemDeBoot::NaoDeuParaLer,
+            OrdemPermanente::DispositivoEmPrimeiro,
+            OrdemPermanente::OutraCoisaAntes,
+            OrdemPermanente::SemAlvoAntes,
+            OrdemPermanente::NaoDeuParaLer,
         ] {
             let saida = montar_o_armado(&armado_de_teste(), ordem);
 

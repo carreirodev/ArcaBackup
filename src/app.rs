@@ -58,7 +58,7 @@ pub fn executar(cli: &Cli, contexto: &Contexto) -> Resultado<()> {
         if contexto.dry_run { " (ensaio)" } else { "" }
     ));
 
-    // O job que ficou sem colher noutro computador, e a ordem de boot que este
+    // O job que ficou sem colher noutro computador, e a ordem permanente que este
     // ainda deve, antes do que foi pedido (WPC-668). Em todo comando menos o
     // `prepare`: ele apaga o dispositivo, e colher o que vai ser apagado nao
     // serviria a ninguem. Nada aqui impede o comando pedido — ver

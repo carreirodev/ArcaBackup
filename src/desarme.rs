@@ -60,7 +60,7 @@ use crate::grub;
 use crate::portas::{Arquivos, Firmware};
 use std::path::{Path, PathBuf};
 
-/// O objeto do `bcdedit` que guarda a ordem de boot e a marca de boot unico.
+/// O objeto do `bcdedit` que guarda a ordem permanente e a marca de boot unico.
 const FWBOOTMGR: &str = "{fwbootmgr}";
 
 /// O elemento que carrega o boot unico armado.
