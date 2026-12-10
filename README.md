@@ -1099,10 +1099,10 @@ Sem argumentos. É o comando que se roda **depois que o computador voltou**, com
 2. **Lê o `arca-fim.txt`** no lugar que o `estado.json` aponta.
 3. **Confere o selo.** Só é aceito o desfecho cujo selo case com o do job pendente.
 4. **Desarma** o dispositivo.
-5. **Devolve o `{bootmgr}` ao topo** da ordem permanente — uma escrita só, incondicional, conferida por releitura. **Nada é removido**: as entradas do dispositivo continuam na ordem, atrás do Windows.
-6. **Lista as imagens** — antes de encerrar o job, para que uma falha de leitura não encerre um job cujo desfecho ninguém viu.
+5. **Lista as imagens** — antes de encerrar o job, para que uma falha de leitura não encerre um job cujo desfecho ninguém viu.
+6. **Devolve o `{bootmgr}` ao topo** da ordem permanente — uma escrita só, incondicional, conferida por releitura. **Nada é removido**: as entradas do dispositivo continuam na ordem, atrás do Windows. Se a devolução falha, a colheita segue assim mesmo e o erro sai no fim, depois da tela inteira: a ordem de boot não é o job (WPC-699).
 7. **Marca o job como colhido** no `estado.json` — e nunca o apaga.
-8. **Sai com código diferente de zero** se o conjunto não estiver bom.
+8. **Sai com código diferente de zero** se o conjunto não estiver bom ou se a ordem de boot não voltou.
 
 > **Sem job nenhum a colher, ele não desarma** — e a diferença importa: misturar *"colhi"* com *"arrumei"* tiraria de quem lê a saída a informação de qual das duas aconteceu. Para desarmar sem colher existe o `arca desarmar`.
 

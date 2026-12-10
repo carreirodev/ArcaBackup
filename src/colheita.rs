@@ -658,6 +658,24 @@ mod testes {
             Computador::com_a_entrada(SistemaDeMentira::novo())
         }
 
+        /// O WPC depois do ciclo de boot, com a entrada do dispositivo na
+        /// frente da ordem e um `bcdedit` que recusa toda escrita.
+        ///
+        /// O desarme passa assim mesmo, porque o boot unico ja foi consumido
+        /// pelo boot e ele confere pela releitura. Quem falha e a devolucao da
+        /// ordem, que e o caso da WPC-699.
+        fn wpc_que_nao_devolve_a_ordem() -> Computador {
+            let mut wpc = Computador::wpc();
+            wpc.firmware = std::mem::take(&mut wpc.firmware)
+                .modelando_o_fwbootmgr(&[ENTRADA_DO_ARCA, "{bootmgr}"])
+                .recusando_o_executar(Erro::FerramentaRecusou {
+                    ferramenta: "bcdedit",
+                    codigo: 1,
+                    saida: "Acesso negado.".to_string(),
+                });
+            wpc
+        }
+
         fn note() -> Computador {
             Computador::com_a_entrada(
                 SistemaDeMentira::novo().no_computador(PLACA_DO_NOTE, "NOTE-TRABALHO"),
@@ -1111,6 +1129,41 @@ mod testes {
             outro => panic!("esperava a falha do job do WPC, veio {outro:?}"),
         }
         assert_eq!(mesa.estado().situacao, Situacao::Colhido);
+    }
+
+    #[test]
+    fn o_arca_resultado_que_nao_devolve_a_ordem_colhe_antes_de_dizer_o_erro() {
+        // WPC-699 (10/12/2026): a devolucao da ordem subia como erro antes do
+        // `print!`, e a tela mostrava so o `erro:`, sem o desfecho ja lido e
+        // sem o desarme ja feito. A tela sai pelo `print!`, que o teste nao
+        // lê; o `arca.log` diz que a colheita chegou ate ela, e a tela sem a
+        // ordem e testada em `comandos::resultado`.
+        let mesa = Mesa::nova();
+        let wpc = Computador::wpc().digitando(&[NOME]);
+        o_wpc_fez_o_backup_da_noite(&mesa, &wpc);
+
+        match rodar(
+            &mesa,
+            &Computador::wpc_que_nao_devolve_a_ordem(),
+            &["arca", "resultado"],
+        ) {
+            Err(Erro::OrdemNaoDevolvida { .. }) => {}
+            outro => panic!("esperava a ordem que nao voltou, veio {outro:?}"),
+        }
+
+        // A ordem de boot nao e o job: o desfecho foi lido, e o job se
+        // encerra como se a ordem tivesse voltado.
+        assert_eq!(mesa.estado().situacao, Situacao::Colhido);
+        assert!(
+            !mesa
+                .arquivos
+                .conteudo_de(GRUB)
+                .unwrap()
+                .contains("set default=\"arca-backup\""),
+            "o grub.cfg continua armado"
+        );
+        let log = std::fs::read_to_string(mesa.registro.caminho()).expect("arca.log legivel");
+        assert!(log.contains("job Encerrado"), "{log}");
     }
 
     #[test]

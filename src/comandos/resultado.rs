@@ -125,7 +125,10 @@ pub struct Colheita<'a> {
     /// Vem em linha propria na tela pelo motivo que a E8 registrou: misturar
     /// "colhi" com "arrumei" tira de quem lê a informacao de qual das duas
     /// aconteceu.
-    pub ordem: &'a OrdemDevolvida,
+    ///
+    /// `None` quando a devolucao falhou. A tela sai sem a linha, e o erro
+    /// dela vem depois da tela inteira (WPC-699, 10/12/2026).
+    pub ordem: Option<&'a OrdemDevolvida>,
 
     pub pastas: &'a [Pasta],
     pub livre_bytes: u64,
@@ -214,13 +217,6 @@ pub fn executar(contexto: &Contexto, antes: Option<&AntesDoComando>) -> Resultad
         &dispositivo.caminho_do_grub()?,
     )?;
 
-    // C-13, e **depois** do desarme de propósito. O desarme relê a ordem
-    // permanente para conferir que ele próprio não a tocou (C-5); consertá-la
-    // antes faria aquela conferência correr sobre um valor que este comando
-    // acabou de mudar, e a checagem que existe para pegar um `bcdedit` que
-    // mexeu no que não devia passaria a comparar duas coisas minhas.
-    let ordem = ordem::devolver_o_windows(contexto.firmware)?;
-
     // A listagem **antes** de encerrar o job, e nao depois. Se a enumeracao do
     // `ARCAVAULT` falhar — um setor ruim, o dispositivo removido no meio —, o
     // erro sobe com o job ainda pendente, e a colheita pode ser tentada de
@@ -237,6 +233,25 @@ pub fn executar(contexto: &Contexto, antes: Option<&AntesDoComando>) -> Resultad
             .iter()
             .find(|pasta| pasta.nome.eq_ignore_ascii_case(nome.como_texto()))
     });
+
+    // C-13, e **depois** do desarme de propósito. O desarme relê a ordem
+    // permanente para conferir que ele próprio não a tocou (C-5); consertá-la
+    // antes faria aquela conferência correr sobre um valor que este comando
+    // acabou de mudar, e a checagem que existe para pegar um `bcdedit` que
+    // mexeu no que não devia passaria a comparar duas coisas minhas.
+    //
+    // **E sem `?`.** Até a WPC-699 (10/12/2026) a falha daqui subia antes do
+    // `print!`, e a tela mostrava só o `erro:`: o desfecho já lido e o
+    // desarme já feito sumiam, a mesma recusa engolindo a notícia do desarmar
+    // que o `arca backup` e o `arca restore` já tinham corrigido. A ordem de
+    // boot não é o job — o [`ja_colhido`] diz o porquê —, e a colheita segue
+    // sem ela: o erro sobe no fim, depois da tela inteira.
+    //
+    // Por isso ela vem **depois da listagem**: entre esta linha e o `print!`
+    // nao ha mais nada que suba com `?`, e um erro de depois dela engoliria o
+    // dela. Nos outros tres caminhos do comando o `?` fica, porque neles nada
+    // aconteceu antes da ordem que a tela precise contar.
+    let ordem = ordem::devolver_o_windows(contexto.firmware);
 
     // O job so se encerra quando houve veredito sobre ele. Ver o cabecalho e
     // [`Encerramento`] — a gravacao acontece antes de imprimir, e o que ela
@@ -279,12 +294,18 @@ pub fn executar(contexto: &Contexto, antes: Option<&AntesDoComando>) -> Resultad
             pasta,
             sondagem: sondagem.as_deref(),
             desarme: &desarme,
-            ordem: &ordem,
+            ordem: ordem.as_ref().ok(),
             encerramento: &encerramento,
             pastas: &pastas,
             livre_bytes: dispositivo.vault.livre_bytes,
         })
     );
+
+    // A ordem que nao voltou sobe **primeiro**, ja com a tela inteira impressa,
+    // porque e a unica falha que a tela acima nao mostra: a de encerrar esta
+    // no conselho, e o desfecho ruim nas linhas do desfecho. O texto dela diz
+    // o que fazer antes de religar (WPC-699).
+    ordem?;
 
     // S-5, e por ultimo: a saida ja foi impressa inteira. Estes erros existem
     // para o codigo de saida — quem chamou o ARCA de um script nao pode lê um
@@ -672,7 +693,9 @@ pub fn montar(colheita: &Colheita) -> String {
     // "Desarmando SSD" ate a WPC-694 (09/12/2026): o dispositivo pode ser um
     // pendrive.
     saida.push_str(&linha("Desarmando dispositivo", "ok"));
-    saida.push_str(&linha_da_ordem(colheita.ordem));
+    if let Some(ordem) = colheita.ordem {
+        saida.push_str(&linha_da_ordem(ordem));
+    }
 
     saida.push('\n');
     saida.push_str(&list::montar(
@@ -1198,7 +1221,7 @@ fn do_job_colhido_acima(
             pasta: job.pasta.as_ref(),
             sondagem: sondagem.as_deref(),
             desarme,
-            ordem: &ordem,
+            ordem: Some(&ordem),
             encerramento: &Encerramento::Encerrado,
             pastas: &pastas,
             livre_bytes: dispositivo.vault.livre_bytes,
@@ -1214,7 +1237,7 @@ fn do_job_colhido_acima(
 /// cima ja disse de quem era o job e como terminou, e repetir seria dizer duas
 /// vezes. Sem `Nao ha job a colher`, que contradizia a linha de cima.
 pub fn montar_colhido_acima(colheita: &Colheita) -> String {
-    let mut saida = linha_da_ordem(colheita.ordem);
+    let mut saida = colheita.ordem.map(linha_da_ordem).unwrap_or_default();
     if !saida.is_empty() {
         saida.push('\n');
     }
@@ -1342,14 +1365,15 @@ mod testes {
         veredito: Option<Veredito>,
         encerramento: Encerramento,
     ) -> String {
-        colher_com_ordem(desfecho, veredito, encerramento, ordem())
+        colher_com_ordem(desfecho, veredito, encerramento, Some(ordem()))
     }
 
+    /// `None` e a devolucao da ordem que falhou (WPC-699).
     fn colher_com_ordem(
         desfecho: Encontrado,
         veredito: Option<Veredito>,
         encerramento: Encerramento,
-        ordem: OrdemDevolvida,
+        ordem: Option<OrdemDevolvida>,
     ) -> String {
         let estado = estado(Situacao::Armado);
         let pastas = vec![
@@ -1365,7 +1389,7 @@ mod testes {
             pasta,
             sondagem: None,
             desarme: &desarme,
-            ordem: &ordem,
+            ordem: ordem.as_ref(),
             encerramento: &encerramento,
             pastas: &pastas,
             livre_bytes: 176_312_811_520,
@@ -1383,9 +1407,9 @@ mod testes {
             Encontrado::Arquivo(Julgamento::Concluida),
             Some(Veredito::Aprovada),
             Encerramento::Encerrado,
-            OrdemDevolvida::Devolvida {
+            Some(OrdemDevolvida::Devolvida {
                 estava_na_frente: "ARCA · {f4057bd0-65a4-11f1-b0f1-aa4ed9bd2b34}".to_string(),
-            },
+            }),
         );
 
         // WPC-694: as duas linhas como o usuario as aprovou em 09/12/2026. O
@@ -1423,6 +1447,33 @@ mod testes {
             !saida.contains("liga no Windows"),
             "o conselho do conserto saiu sem conserto: {saida}"
         );
+    }
+
+    #[test]
+    fn sem_a_ordem_devolvida_a_tela_ainda_diz_o_desfecho_e_o_desarme() {
+        // WPC-699 (10/12/2026): a devolucao da ordem falhou depois de o
+        // desfecho ser lido e de o dispositivo ser desarmado. Ate ali a tela
+        // inteira se perdia atras do `erro:`. O erro sai depois desta tela, e
+        // ela nao promete o conserto que nao houve.
+        let saida = colher_com_ordem(
+            Encontrado::Arquivo(Julgamento::Concluida),
+            Some(Veredito::Aprovada),
+            Encerramento::Encerrado,
+            None,
+        );
+
+        assert!(
+            saida.starts_with("Backup 2026-08-22_Apps · 22/08 · 36,2 GB\n"),
+            "{saida}"
+        );
+        assert!(saida.contains("  Desfecho: concluida\n"), "{saida}");
+        assert!(
+            saida.contains("  Desarmando dispositivo .......... ok\n"),
+            "{saida}"
+        );
+        assert!(saida.contains("Imagens em ARCAVAULT:"), "{saida}");
+        assert!(!saida.contains("Ordem de boot"), "{saida}");
+        assert!(!saida.contains("liga no Windows"), "{saida}");
     }
 
     #[test]
@@ -1649,7 +1700,7 @@ mod testes {
             pasta,
             sondagem: None,
             desarme: &desarme,
-            ordem: &ordem(),
+            ordem: Some(&ordem()),
             encerramento: &Encerramento::Encerrado,
             pastas: &pastas,
             livre_bytes: 176_312_811_520,
@@ -1689,7 +1740,7 @@ mod testes {
             pasta,
             sondagem: None,
             desarme: &desarme,
-            ordem: &ordem(),
+            ordem: Some(&ordem()),
             encerramento: &Encerramento::Encerrado,
             pastas: &pastas,
             livre_bytes: 176_312_811_520,
@@ -2016,7 +2067,7 @@ mod testes {
             pasta: None,
             sondagem: discos.as_deref(),
             desarme: &desarme,
-            ordem: &OrdemDevolvida::JaEstavaNaFrente,
+            ordem: Some(&OrdemDevolvida::JaEstavaNaFrente),
             encerramento: &Encerramento::Encerrado,
             pastas: &[],
             livre_bytes: 176_000_000_000,
@@ -2152,7 +2203,7 @@ mod testes {
             pasta: None,
             sondagem: Some(&discos),
             desarme: &desarme,
-            ordem: &OrdemDevolvida::JaEstavaNaFrente,
+            ordem: Some(&OrdemDevolvida::JaEstavaNaFrente),
             encerramento: &Encerramento::Encerrado,
             pastas: &[],
             livre_bytes: 176_000_000_000,
@@ -2192,7 +2243,7 @@ mod testes {
             pasta: None,
             sondagem: Some(&discos),
             desarme: &desarme,
-            ordem: &OrdemDevolvida::JaEstavaNaFrente,
+            ordem: Some(&OrdemDevolvida::JaEstavaNaFrente),
             encerramento: &Encerramento::Encerrado,
             pastas: &[],
             livre_bytes: 176_000_000_000,
@@ -2250,9 +2301,9 @@ mod testes {
             pasta: None,
             sondagem: Some(&discos),
             desarme: &desarme,
-            ordem: &OrdemDevolvida::Devolvida {
+            ordem: Some(&OrdemDevolvida::Devolvida {
                 estava_na_frente: "ARCA".to_string(),
-            },
+            }),
             encerramento: &Encerramento::Encerrado,
             pastas: &[],
             livre_bytes: 176_000_000_000,
@@ -2311,7 +2362,7 @@ mod testes {
             pasta: None,
             sondagem: Some(&[]),
             desarme: &desarme,
-            ordem: &OrdemDevolvida::JaEstavaNaFrente,
+            ordem: Some(&OrdemDevolvida::JaEstavaNaFrente),
             encerramento: &Encerramento::Encerrado,
             pastas: &[],
             livre_bytes: 176_000_000_000,
@@ -2353,7 +2404,7 @@ mod testes {
             pasta: None,
             sondagem: None,
             desarme: &desarme,
-            ordem: &OrdemDevolvida::JaEstavaNaFrente,
+            ordem: Some(&OrdemDevolvida::JaEstavaNaFrente),
             encerramento: &Encerramento::Encerrado,
             pastas: &[],
             livre_bytes: 176_000_000_000,
@@ -2611,7 +2662,7 @@ mod testes {
             pasta: pastas.first(),
             sondagem,
             desarme: &desarme,
-            ordem: &ordem,
+            ordem: Some(&ordem),
             encerramento: &Encerramento::Encerrado,
             pastas: &pastas,
             livre_bytes: 176_312_811_520,
