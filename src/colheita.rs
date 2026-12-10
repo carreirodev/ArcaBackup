@@ -197,12 +197,12 @@ fn colher_o_job_de_outro(
     // Pelo selo, e pela mesma leitura do `arca resultado` (S-6): a pasta e a
     // do job, e na sondagem e a do computador que armou, que o `estado.json`
     // traz.
-    let pasta_do_log = estado_do_job.pasta_do_log();
-    let desfecho = resultado::ler_o_desfecho(
+    let desfecho = crate::desfecho::encontrar(
         contexto.arquivos,
         &raiz_do_vault,
-        &pasta_do_log,
-        &estado_do_job,
+        &estado_do_job.pasta_do_log(),
+        &estado_do_job.selo,
+        &estado_do_job.computador,
     );
 
     let pasta = match estado_do_job.operacao.imagem() {

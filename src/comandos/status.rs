@@ -189,32 +189,13 @@ fn ler_o_job(
         return EstadoDoJob::Colhido { estado };
     }
 
-    let pasta_do_log = estado.pasta_do_log();
-    let onde = estado::caminho_do_desfecho(raiz_do_vault, &pasta_do_log);
-
-    // Pelo mesmo caminho: "nao ha desfecho" quer dizer que o boot nao
-    // aconteceu (C-12), e "nao consegui lê" nao diz nada sobre o boot.
-    // Confundi-las faria um backup bem-sucedido com o arquivo ilegivel sair
-    // como boot que nunca ocorreu — o padrao que o ADR-0005 nomeou no firmware.
-    //
-    // `ler_texto_alheio` porque quem escreveu foi o `echo` de um bash do outro
-    // lado do reinicio, e nao o ARCA: um byte solto nao pode fazer o desfecho
-    // inteiro sumir.
-    let desfecho = match arquivos.ler_texto_alheio(&onde) {
-        Ok(texto) => Encontrado::Arquivo(desfecho::julgar(&desfecho::ler(&texto), &estado.selo)),
-        Err(erro) if erro.e_arquivo_ausente() => Encontrado::SemArquivo,
-        Err(erro) => Encontrado::NaoDeuParaLer {
-            motivo: erro.to_string(),
-        },
-    };
-
-    // A recusa de S-7 com os mesmos dois nomes que o `arca resultado` vai
-    // dizer ao colher (WPC-675).
-    let desfecho = crate::computador::os_dois_da_recusa(
-        desfecho,
+    // A mesma leitura do `arca resultado`, e por isso a mesma linha e os
+    // mesmos dois nomes na recusa de S-7: ver [`desfecho::encontrar`].
+    let desfecho = desfecho::encontrar(
         arquivos,
         raiz_do_vault,
-        &pasta_do_log,
+        &estado.pasta_do_log(),
+        &estado.selo,
         &estado.computador,
     );
 

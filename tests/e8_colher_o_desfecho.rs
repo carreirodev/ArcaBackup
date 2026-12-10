@@ -267,7 +267,7 @@ fn a_recusa_por_outro_computador_que_o_hardware_escreveu_e_julgada_como_recusa()
 
     assert_eq!(
         desfecho::julgar(&lido, &selo_do_job),
-        Julgamento::OutroComputador(desfecho::OsDoisComputadores::default()),
+        Julgamento::OutroComputador(()),
         "a recusa que o hardware escreveu nao foi julgada como recusa"
     );
 
@@ -284,17 +284,19 @@ fn a_recusa_por_outro_computador_que_o_hardware_escreveu_e_julgada_como_recusa()
 fn o_computador_que_o_dispositivo_nao_conhece_sai_pelo_numero_da_placa() {
     // **Medido em 08/12/2026 (WPC-676).** O `dmidecode` do Clonezilla escreve
     // o numero em minuscula e com quebra de linha, e e assim que o
-    // `arca-placa.txt` chega a `os_dois_da_recusa`. O computador do boot nunca
-    // rodou `arca sondar`, e a tela o nomeou pelo numero; o `WPC`, que armou,
-    // pelo nome. E o caso que a WPC-675 so tinha visto nos duplos.
+    // `arca-placa.txt` chega a `desfecho::encontrar`. O computador do boot
+    // nunca rodou `arca sondar`, e a tela o nomeou pelo numero; o `WPC`, que
+    // armou, pelo nome. E o caso que a WPC-675 so tinha visto nos duplos.
     let raiz = Path::new(r"E:\");
     let pasta_do_log = "verificacao-TRAVAS_WPC";
     let wpc = computador::NumeroDaPlaca::novo(duplos::PLACA_DO_WPC).expect("placa valida");
 
-    let arquivos = ArquivosEmMemoria::novo().com(
-        estado::caminho_da_placa(raiz, pasta_do_log),
-        PLACA_DA_RECUSA,
-    );
+    let arquivos = ArquivosEmMemoria::novo()
+        .com(estado::caminho_do_desfecho(raiz, pasta_do_log), DA_RECUSA)
+        .com(
+            estado::caminho_da_placa(raiz, pasta_do_log),
+            PLACA_DA_RECUSA,
+        );
     computador::gravar(
         &arquivos,
         raiz,
@@ -305,14 +307,11 @@ fn o_computador_que_o_dispositivo_nao_conhece_sai_pelo_numero_da_placa() {
     )
     .expect("grava o nome do WPC");
 
-    let nomeados = computador::os_dois_da_recusa(
-        desfecho::Encontrado::Arquivo(desfecho::julgar(
-            &desfecho::ler(DA_RECUSA),
-            &Selo::novo("130447fcc77bc5f7").expect("selo valido"),
-        )),
+    let nomeados = desfecho::encontrar(
         &arquivos,
         raiz,
         pasta_do_log,
+        &Selo::novo("130447fcc77bc5f7").expect("selo valido"),
         &wpc,
     );
 
@@ -320,7 +319,7 @@ fn o_computador_que_o_dispositivo_nao_conhece_sai_pelo_numero_da_placa() {
         nomeados,
         desfecho::Encontrado::Arquivo(Julgamento::OutroComputador(desfecho::OsDoisComputadores {
             onde_bootou: Some(PLACA_DA_RECUSA.trim().to_ascii_uppercase()),
-            quem_armou: Some("WPC".to_string()),
+            quem_armou: "WPC".to_string(),
             nao_se_leu: Vec::new(),
         }))
     );

@@ -183,12 +183,12 @@ pub fn executar(
         };
     }
 
-    let pasta_do_log = estado_do_job.pasta_do_log();
-    let desfecho = ler_o_desfecho(
+    let desfecho = crate::desfecho::encontrar(
         contexto.arquivos,
         &raiz_do_vault,
-        &pasta_do_log,
-        &estado_do_job,
+        &estado_do_job.pasta_do_log(),
+        &estado_do_job.selo,
+        &estado_do_job.computador,
     );
 
     // Desarmar acontece **depois** de lê o desfecho e antes de encerrar o
@@ -346,45 +346,6 @@ fn julgar_a_limpeza(depois: &Depois) -> Option<String> {
         Depois::Ficou { .. } => Some("a sobra continua no disco".to_string()),
         Depois::NaoSeSabe => Some("nao se sabe se a sobra saiu".to_string()),
     }
-}
-
-/// Lê o que ha no lugar do desfecho e julga pelo selo (C-11, C-12).
-///
-/// Copia deliberada do que `arca status` ja faz — e nao um `pub` compartilhado
-/// — porque as duas leituras respondem perguntas diferentes: la e diagnostico,
-/// aqui e colheita. O que **e** compartilhado e o que decide:
-/// [`crate::desfecho::julgar`].
-///
-/// A recusa de S-7 sai daqui com os dois computadores nomeados (WPC-675): o
-/// julgamento so lê o `arca-fim.txt`, e o nome mora noutros dois arquivos.
-pub(crate) fn ler_o_desfecho(
-    arquivos: &dyn Arquivos,
-    raiz_do_vault: &Path,
-    pasta_do_log: &str,
-    estado: &Estado,
-) -> Encontrado {
-    let onde = estado::caminho_do_desfecho(raiz_do_vault, pasta_do_log);
-
-    // `ler_texto_alheio` porque quem escreveu foi o `echo` de um bash do outro
-    // lado do reinicio: um byte solto nao pode fazer o desfecho sumir.
-    let desfecho = match arquivos.ler_texto_alheio(&onde) {
-        Ok(texto) => Encontrado::Arquivo(crate::desfecho::julgar(
-            &crate::desfecho::ler(&texto),
-            &estado.selo,
-        )),
-        Err(erro) if erro.e_arquivo_ausente() => Encontrado::SemArquivo,
-        Err(erro) => Encontrado::NaoDeuParaLer {
-            motivo: erro.to_string(),
-        },
-    };
-
-    crate::computador::os_dois_da_recusa(
-        desfecho,
-        arquivos,
-        raiz_do_vault,
-        pasta_do_log,
-        &estado.computador,
-    )
 }
 
 /// Se este desfecho e um veredito sobre o job, ou so a impossibilidade de
@@ -869,10 +830,7 @@ fn conselho(colheita: &Colheita) -> String {
         // que o armou. Nao ha pasta a olhar: nada foi gravado (WPC-675).
         Encontrado::Arquivo(Julgamento::OutroComputador(os_dois)) => format!(
             "\n  Para fazer esta operacao, rode o comando de novo no {}.\n",
-            os_dois
-                .quem_armou
-                .as_deref()
-                .unwrap_or("computador que a armou")
+            os_dois.quem_armou
         ),
     }
 }
@@ -1377,14 +1335,22 @@ mod testes {
         }
     }
 
+    /// O que o `arca resultado` lê no lugar do desfecho da restauracao do
+    /// `WPC`, num `ARCAVAULT` em `E:`.
+    fn desfecho_da_restauracao(arquivos: &dyn Arquivos) -> Encontrado {
+        let estado = restauracao_do_wpc();
+        crate::desfecho::encontrar(
+            arquivos,
+            Path::new(r"E:\"),
+            &estado.pasta_do_log(),
+            &estado.selo,
+            &estado.computador,
+        )
+    }
+
     #[test]
     fn a_recusa_sai_lida_com_os_dois_computadores_nomeados() {
-        let desfecho = ler_o_desfecho(
-            &recusada_no_note(),
-            Path::new(r"E:\"),
-            "restauracao-2026-08-22_Apps",
-            &restauracao_do_wpc(),
-        );
+        let desfecho = desfecho_da_restauracao(&recusada_no_note());
         assert_eq!(
             desfecho.to_string(),
             "recusada · o dispositivo deu boot em CARR, e este job foi armado em WPC"
@@ -1414,12 +1380,7 @@ mod testes {
                     .unwrap(),
             );
 
-        let desfecho = ler_o_desfecho(
-            &sem_o_note,
-            Path::new(r"E:\"),
-            "restauracao-2026-08-22_Apps",
-            &restauracao_do_wpc(),
-        );
+        let desfecho = desfecho_da_restauracao(&sem_o_note);
         assert_eq!(
             desfecho.to_string(),
             format!(
@@ -1446,12 +1407,7 @@ mod testes {
             &format!("ARCA_SELO={DO_JOB}\nARCA_COMPUTADOR=OUTRO\nARCA_FIM\n"),
         );
 
-        let desfecho = ler_o_desfecho(
-            &arquivos,
-            Path::new(r"E:\"),
-            "restauracao-2026-08-22_Apps",
-            &restauracao_do_wpc(),
-        );
+        let desfecho = desfecho_da_restauracao(&arquivos);
         let texto = desfecho.to_string();
         assert!(texto.starts_with("recusada · "), "{texto}");
         assert!(texto.contains("acesso negado"), "{texto}");
@@ -1463,12 +1419,7 @@ mod testes {
     fn a_tela_da_recusa_diz_que_nada_foi_feito_e_manda_armar_de_novo() {
         // O texto do WPC-675, caso 1: a linha do desfecho e, logo abaixo, a
         // de que nada foi tocado (encurtada na WPC-670).
-        let desfecho = ler_o_desfecho(
-            &recusada_no_note(),
-            Path::new(r"E:\"),
-            "restauracao-2026-08-22_Apps",
-            &restauracao_do_wpc(),
-        );
+        let desfecho = desfecho_da_restauracao(&recusada_no_note());
         let saida = colher_restauracao(desfecho, Some(Veredito::Aprovada));
 
         assert!(
@@ -1949,7 +1900,13 @@ mod testes {
         for desfecho in [
             Encontrado::SemArquivo,
             Encontrado::Arquivo(Julgamento::Truncado),
-            Encontrado::Arquivo(Julgamento::OutroComputador(Default::default())),
+            Encontrado::Arquivo(Julgamento::OutroComputador(
+                crate::desfecho::OsDoisComputadores {
+                    onde_bootou: Some("CARR".to_string()),
+                    quem_armou: "WPC".to_string(),
+                    nao_se_leu: Vec::new(),
+                },
+            )),
         ] {
             let saida = colher_a_limpeza(desfecho, Some(COM_SOBRA_NO_CARR));
             assert!(!saida.contains("Sobra:"), "{saida}");
@@ -2474,12 +2431,7 @@ mod testes {
         // O passo 6 da WPC-676: o WPC armou, o HD deu boot no CARR, e o
         // `arca resultado` no CARR dizia "Nao ha job a colher" logo abaixo de
         // "Havia um job do WPC sem colher", sem dizer o que fazer.
-        let desfecho = ler_o_desfecho(
-            &recusada_no_note(),
-            Path::new(r"E:\"),
-            "restauracao-2026-08-22_Apps",
-            &restauracao_do_wpc(),
-        );
+        let desfecho = desfecho_da_restauracao(&recusada_no_note());
         let (saida, listagem) = colhido_acima(restauracao_do_wpc(), desfecho, None, ordem());
 
         assert_eq!(

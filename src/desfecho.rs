@@ -2,9 +2,18 @@
 //! C-12, R-6).
 //!
 //! O `arca-fim.txt` e a unica coisa que atravessa o reinicio no sentido de
-//! volta. Este modulo lê esse arquivo e o julga contra o selo do job pendente
-//! — e nada mais: quem desarma, lê o veredito da imagem e imprime a §5.4 e a
-//! etapa E8.
+//! volta. Este modulo lê esse arquivo, o julga contra o selo do job pendente
+//! e, na recusa de S-7, da nome aos dois computadores — e nada mais: quem
+//! desarma, lê o veredito da imagem e imprime a §5.4 e a etapa E8.
+//!
+//! # A recusa sai daqui ja com os nomes
+//!
+//! [`julgar`] so lê o `arca-fim.txt`, e os nomes moram noutros dois arquivos.
+//! Ate 10/12/2026 ele devolvia a recusa com os nomes vazios, e cada leitor do
+//! desfecho tinha de nomea-los logo depois; a revisao da WPC-675 (08/12/2026)
+//! apontou que um leitor que esquecesse mostraria a frase sem nomes. Agora o
+//! julgamento sem nomes nao cabe em [`Encontrado`], e quem chega a tela passa
+//! por [`encontrar`], que lê, julga e nomeia de uma vez (WPC-656).
 //!
 //! # Por selo, e nunca por data
 //!
@@ -48,8 +57,11 @@
 //! descuido, e o ramo natural — comparar o selo achado com o esperado —
 //! produziria a mensagem que este modulo existe para nao dar.
 
+use crate::computador::{self, NumeroDaPlaca};
+use crate::portas::Arquivos;
 use crate::receita::{MARCA_DE_OUTRO_COMPUTADOR, MARCA_DO_FIM, MARCA_DO_SELO, Selo};
 use std::fmt;
+use std::path::Path;
 
 /// A segunda linha do desfecho de uma recusa de S-7, que o `arca resultado`
 /// mostra logo abaixo da primeira. Nasceu na WPC-675 dizendo tambem que "a
@@ -156,8 +168,13 @@ impl fmt::Display for NaoEDesfecho {
 }
 
 /// A tabela do §5.5, com um desfecho encontrado na mao.
+///
+/// `Nomes` e o que a recusa de S-7 carrega: `()` saindo de [`julgar`], que so
+/// lê o `arca-fim.txt`, e [`OsDoisComputadores`] depois de [`encontrar`] os
+/// achar. So o segundo cabe em [`Encontrado`], e por isso um leitor que
+/// pulasse a nomeacao nao compila — ver o cabecalho do modulo.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Julgamento {
+pub enum Julgamento<Nomes = OsDoisComputadores> {
     /// Selo bate, `ARCA_FIM` presente, desfecho `OK`.
     Concluida,
 
@@ -177,16 +194,12 @@ pub enum Julgamento {
     /// Selo bate, `ARCA_FIM` presente, e a trava 2 de S-7 recusou: o
     /// dispositivo deu boot noutro computador, e nada foi lido nem gravado
     /// (WPC-675). O job fica gasto: para rodar, arma-se de novo.
-    ///
-    /// [`julgar`] devolve os dois computadores sem nome, porque so lê o
-    /// `arca-fim.txt`; quem os nomeia e
-    /// [`crate::computador::os_dois_da_recusa`].
-    OutroComputador(OsDoisComputadores),
+    OutroComputador(Nomes),
 }
 
 /// Os dois computadores de uma recusa de S-7, como a tela os chama: o nome no
 /// dispositivo, ou o numero da placa quando o dispositivo nao lhe conhece nome.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OsDoisComputadores {
     /// Onde a receita deu boot, lido do `arca-placa.txt` que ela gravou.
     /// `None` quando o arquivo falta, nao traz numero de placa nenhum, ou nao
@@ -195,7 +208,12 @@ pub struct OsDoisComputadores {
     pub onde_bootou: Option<String>,
 
     /// Quem armou o job, pelo `estado.json`.
-    pub quem_armou: Option<String>,
+    ///
+    /// Sempre ha: o numero da placa esta no `estado.json`, e sem o nome sai
+    /// ele. Ate 10/12/2026 era `Option`, porque o julgamento o deixava vazio
+    /// para a nomeacao preencher, e a tela guardava um "noutro computador" que
+    /// nenhum caminho de verdade alcancava.
+    pub quem_armou: String,
 
     /// O que nao se deixou lê ao nomea-los, com o motivo de cada um.
     ///
@@ -212,7 +230,7 @@ pub struct OsDoisComputadores {
 /// dado", e dentro dela "toda forma de nao ser deste job antes de qualquer
 /// leitura do que ele diz". Julgar o conteudo antes da procedencia leria o
 /// desfecho de outro job como se fosse deste.
-pub fn julgar(arquivo: &Arquivo, esperado: &Selo) -> Julgamento {
+pub fn julgar(arquivo: &Arquivo, esperado: &Selo) -> Julgamento<()> {
     // 1. De quem e este arquivo. Antes de tudo, porque o resto so faz sentido
     //    depois de ele ser deste job.
     if arquivo.linhas_de_selo > 1 {
@@ -243,7 +261,7 @@ pub fn julgar(arquivo: &Arquivo, esperado: &Selo) -> Julgamento {
     //    vem primeiro: com ela a operacao nem comecou, e nada do que estiver
     //    escrito depois fala de uma execucao (WPC-675).
     if arquivo.outro_computador {
-        return Julgamento::OutroComputador(OsDoisComputadores::default());
+        return Julgamento::OutroComputador(());
     }
     if arquivo.falhou {
         return Julgamento::Falhou;
@@ -253,6 +271,23 @@ pub fn julgar(arquivo: &Arquivo, esperado: &Selo) -> Julgamento {
     }
 
     Julgamento::NaoPertenceAoArca(NaoEDesfecho::SemMarcadorDeDesfecho)
+}
+
+impl Julgamento<()> {
+    /// O mesmo julgamento, com os dois computadores da recusa nomeados.
+    ///
+    /// `nomear` so roda na recusa: e a unica linha da tela que fala dos dois
+    /// computadores, e acha-los custa lê o nome de todos os apresentados.
+    fn com_os_nomes(self, nomear: impl FnOnce() -> OsDoisComputadores) -> Julgamento {
+        match self {
+            Julgamento::Concluida => Julgamento::Concluida,
+            Julgamento::Falhou => Julgamento::Falhou,
+            Julgamento::Truncado => Julgamento::Truncado,
+            Julgamento::JobFantasma { encontrado } => Julgamento::JobFantasma { encontrado },
+            Julgamento::NaoPertenceAoArca(motivo) => Julgamento::NaoPertenceAoArca(motivo),
+            Julgamento::OutroComputador(()) => Julgamento::OutroComputador(nomear()),
+        }
+    }
 }
 
 /// O que se encontrou no lugar do desfecho, incluindo nao haver nada.
@@ -317,10 +352,7 @@ impl fmt::Display for Encontrado {
 /// viria; desde 08/12/2026 diz so que nao se sabe.
 impl fmt::Display for OsDoisComputadores {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let armou = match &self.quem_armou {
-            Some(quem) => format!("este job foi armado em {quem}"),
-            None => "este job foi armado noutro computador".to_string(),
-        };
+        let armou = format!("este job foi armado em {}", self.quem_armou);
         match &self.onde_bootou {
             Some(onde) => write!(f, "o dispositivo deu boot em {onde}, e {armou}")?,
             None => write!(
@@ -332,6 +364,119 @@ impl fmt::Display for OsDoisComputadores {
             write!(f, " · nao deu para ler {}", self.nao_se_leu.join("; "))?;
         }
         Ok(())
+    }
+}
+
+/// O que ha no lugar do desfecho do job: lido, julgado pelo selo e, na recusa
+/// de S-7, com os dois computadores nomeados (C-11, C-12, WPC-675).
+///
+/// E a leitura do `arca status`, do `arca resultado` e da colheita de antes do
+/// comando, e o unico caminho de um `arca-fim.txt` ate a tela.
+///
+/// Recebe o selo, a pasta do log e quem armou, e nao o `Estado` inteiro: o
+/// `armado_em` mora nele, e este modulo nao alcanca data nenhuma (S-6).
+///
+/// # Uma leitura so, e nao mais duas copias
+///
+/// Desde a E8 o `arca status` e o `arca resultado` tinham cada um a sua copia
+/// desta leitura, de proposito: la e diagnostico, aqui e colheita, e o que se
+/// compartilhava era o que decide, [`julgar`]. A WPC-675 pôs os nomes da
+/// recusa no que a tela diz, e as duas copias passaram a ter de lembrar de
+/// nomea-los; a terceira leitura, a da colheita de antes do comando
+/// (WPC-668), ja usava a do `arca resultado`. As perguntas continuam
+/// diferentes, e a diferenca mora em quem chama: o `arca status` nao olha job
+/// colhido, e so quem colhe desarma e encerra o job. O que se lê no lugar do
+/// desfecho e o mesmo nos tres, e desde 10/12/2026 sai daqui (WPC-656).
+pub fn encontrar(
+    arquivos: &dyn Arquivos,
+    raiz_do_vault: &Path,
+    pasta_do_log: &str,
+    selo: &Selo,
+    quem_armou: &NumeroDaPlaca,
+) -> Encontrado {
+    let onde = crate::estado::caminho_do_desfecho(raiz_do_vault, pasta_do_log);
+
+    // "Nao ha desfecho" quer dizer que o boot nao aconteceu (C-12), e "nao
+    // consegui lê" nao diz nada sobre o boot. Confundi-las faria um backup
+    // bem-sucedido com o arquivo ilegivel sair como boot que nunca ocorreu — o
+    // padrao que o ADR-0005 nomeou no firmware.
+    //
+    // `ler_texto_alheio` porque quem escreveu foi o `echo` de um bash do outro
+    // lado do reinicio, e nao o ARCA: um byte solto nao pode fazer o desfecho
+    // inteiro sumir.
+    match arquivos.ler_texto_alheio(&onde) {
+        Ok(texto) => {
+            Encontrado::Arquivo(julgar(&ler(&texto), selo).com_os_nomes(|| {
+                os_dois_da_recusa(arquivos, raiz_do_vault, pasta_do_log, quem_armou)
+            }))
+        }
+        Err(erro) if erro.e_arquivo_ausente() => Encontrado::SemArquivo,
+        Err(erro) => Encontrado::NaoDeuParaLer {
+            motivo: erro.to_string(),
+        },
+    }
+}
+
+/// Nomeia os dois computadores de uma recusa de S-7 (WPC-675): onde a receita
+/// deu boot, pelo [`crate::receita::ARCA_PLACA`] que ela gravou na pasta do
+/// log, e quem armou, pelo `estado.json`.
+///
+/// Mora aqui, e nao em [`crate::computador`], desde 10/12/2026 (WPC-656): o
+/// que ela produz e parte do desfecho, e o arquivo que ela lê fica na pasta do
+/// log, ao lado do `arca-fim.txt`.
+///
+/// # O que nao se lê vai para a tela com o motivo, e nao para o vazio
+///
+/// Isto roda em toda leitura do desfecho, e uma colheita nao pode parar porque
+/// um nome nao se deixou lê: o desfecho e o que importa, e ele ja esta
+/// julgado. Mas o motivo tambem nao some (ADR-0005): ele vai para
+/// [`OsDoisComputadores::nao_se_leu`], e a frase o diz.
+///
+/// - Um `computador.txt` ilegivel deixa os dois sem nome, e a tela sai com o
+///   numero da placa, que e feio e e a identidade de verdade do computador.
+/// - Um `arca-placa.txt` ilegivel deixa sem saber onde foi o boot. O que falta
+///   ou nao traz numero sai sem motivo: e o que a receita deixou, e a frase
+///   diz que nao se sabe.
+fn os_dois_da_recusa(
+    arquivos: &dyn Arquivos,
+    raiz_do_vault: &Path,
+    pasta_do_log: &str,
+    quem_armou: &NumeroDaPlaca,
+) -> OsDoisComputadores {
+    let mut nao_se_leu = Vec::new();
+    let apresentados = match computador::apresentados(arquivos, raiz_do_vault) {
+        Ok(apresentados) => apresentados,
+        Err(erro) => {
+            nao_se_leu.push(format!("os nomes dos computadores ({erro})"));
+            Vec::new()
+        }
+    };
+
+    let arquivo = crate::estado::caminho_da_placa(raiz_do_vault, pasta_do_log);
+    let lido = match arquivos.ler_texto_alheio(&arquivo) {
+        Ok(texto) => Some(texto),
+        Err(erro) if erro.e_arquivo_ausente() => None,
+        Err(erro) => {
+            // WPC-670: a tela diz o que faltou saber, e nao o nome do arquivo.
+            nao_se_leu.push(format!("onde foi o boot ({erro})"));
+            None
+        }
+    };
+    let onde_bootou = lido
+        .as_deref()
+        .and_then(|texto| {
+            texto
+                .lines()
+                .map(str::trim)
+                .find(|linha| !linha.is_empty())
+                .and_then(|linha| NumeroDaPlaca::novo(linha).ok())
+        })
+        .map(|placa| computador::como_se_chama(&apresentados, &placa));
+
+    OsDoisComputadores {
+        onde_bootou,
+        quem_armou: computador::como_se_chama(&apresentados, quem_armou),
+        nao_se_leu,
     }
 }
 
@@ -355,8 +500,18 @@ mod testes {
         Selo::novo(bruto).expect("selo de teste valido")
     }
 
-    fn julgar_texto(texto: &str) -> Julgamento {
+    fn julgar_texto(texto: &str) -> Julgamento<()> {
         julgar(&ler(texto), &selo(DO_JOB))
+    }
+
+    /// A linha `Desfecho` de um julgamento, com os nomes que a recusa levaria.
+    fn na_tela(julgamento: Julgamento<()>) -> String {
+        Encontrado::Arquivo(julgamento.com_os_nomes(|| OsDoisComputadores {
+            onde_bootou: Some("CARR".to_string()),
+            quem_armou: "WPC".to_string(),
+            nao_se_leu: Vec::new(),
+        }))
+        .to_string()
     }
 
     #[test]
@@ -399,7 +554,7 @@ mod testes {
             }
         );
 
-        let mensagem = Encontrado::Arquivo(julgamento).to_string();
+        let mensagem = na_tela(julgamento);
         assert!(mensagem.contains("de outro job"), "{mensagem}");
         assert!(!mensagem.contains(DE_OUTRO), "o selo e detalhe: {mensagem}");
         assert!(
@@ -435,7 +590,7 @@ mod testes {
             Julgamento::NaoPertenceAoArca(NaoEDesfecho::SemLinhaDeSelo)
         );
 
-        let mensagem = Encontrado::Arquivo(julgamento).to_string();
+        let mensagem = na_tela(julgamento);
         assert!(
             !mensagem.contains("nao bate") && !mensagem.contains("fantasma"),
             "a mensagem mente sobre haver selo: {mensagem}"
@@ -497,10 +652,10 @@ mod testes {
     const DE_OUTRO_COMPUTADOR: &str =
         "ARCA_SELO=a3f1c9e07b2d4856\nARCA_COMPUTADOR=OUTRO\nARCA_FIM\n";
 
-    fn recusa(onde_bootou: Option<&str>, quem_armou: Option<&str>) -> Encontrado {
+    fn recusa(onde_bootou: Option<&str>, quem_armou: &str) -> Encontrado {
         Encontrado::Arquivo(Julgamento::OutroComputador(OsDoisComputadores {
             onde_bootou: onde_bootou.map(str::to_string),
-            quem_armou: quem_armou.map(str::to_string),
+            quem_armou: quem_armou.to_string(),
             nao_se_leu: Vec::new(),
         }))
     }
@@ -508,11 +663,10 @@ mod testes {
     #[test]
     fn o_selo_a_marca_de_outro_computador_e_o_fim_sao_recusa() {
         // O criterio da WPC-675, na letra. Os nomes ainda nao estao aqui: o
-        // julgamento so lê o `arca-fim.txt`, e quem os acha e
-        // `crate::computador::os_dois_da_recusa`.
+        // julgamento so lê o `arca-fim.txt`, e quem os acha e `encontrar`.
         assert_eq!(
             julgar_texto(DE_OUTRO_COMPUTADOR),
-            Julgamento::OutroComputador(OsDoisComputadores::default())
+            Julgamento::OutroComputador(())
         );
     }
 
@@ -538,7 +692,7 @@ mod testes {
     fn a_recusa_nomeia_os_dois_computadores() {
         // O texto do WPC-675, caso 1. A segunda linha encurtou na WPC-670.
         assert_eq!(
-            recusa(Some("CARR"), Some("WPC")).to_string(),
+            recusa(Some("CARR"), "WPC").to_string(),
             "recusada · o dispositivo deu boot em CARR, e este job foi armado em WPC"
         );
         assert_eq!(NADA_FOI_FEITO, "Nada foi feito em disco nenhum.");
@@ -548,7 +702,7 @@ mod testes {
     fn a_recusa_sem_nome_nao_inventa_computador() {
         // Sem o `arca-placa.txt` legivel nao se sabe onde a receita deu boot,
         // e a frase nao pode dizer "outro computador" como se soubesse qual.
-        let sem_onde = recusa(None, Some("WPC")).to_string();
+        let sem_onde = recusa(None, "WPC").to_string();
         assert!(sem_onde.starts_with("recusada · "), "{sem_onde}");
         assert!(sem_onde.contains("armado em WPC"), "{sem_onde}");
         assert!(sem_onde.contains("nao se sabe"), "{sem_onde}");
@@ -556,10 +710,6 @@ mod testes {
             !sem_onde.contains(crate::receita::ARCA_PLACA),
             "o nome do arquivo voltou a tela: {sem_onde}"
         );
-
-        let sem_nenhum = recusa(None, None).to_string();
-        assert!(sem_nenhum.starts_with("recusada · "), "{sem_nenhum}");
-        assert!(!sem_nenhum.contains(" em ,"), "{sem_nenhum}");
     }
 
     // ─────────────── a ordem entre falhar e ter dado certo ───────────────
@@ -799,7 +949,7 @@ mod testes {
             let recusado = arca_fim_que_a_receita_produziria(receita.comando(), false);
             assert_eq!(
                 julgar(&ler(&recusado), &esperado),
-                Julgamento::OutroComputador(OsDoisComputadores::default()),
+                Julgamento::OutroComputador(()),
                 "a recusa da receita de {} nao foi entendida:\n{recusado}",
                 operacao.nome()
             );
@@ -825,8 +975,8 @@ mod testes {
             Encontrado::Arquivo(Julgamento::NaoPertenceAoArca(
                 NaoEDesfecho::SemMarcadorDeDesfecho,
             )),
-            Encontrado::Arquivo(Julgamento::OutroComputador(OsDoisComputadores::default())),
-            recusa(Some("CARR"), Some("WPC")),
+            recusa(None, "WPC"),
+            recusa(Some("CARR"), "WPC"),
             Encontrado::SemArquivo,
             Encontrado::NaoDeuParaLer {
                 motivo: "acesso negado".to_string(),
