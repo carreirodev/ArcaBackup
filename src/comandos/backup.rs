@@ -1561,10 +1561,7 @@ mod testes {
                 )
                 .com(
                     r"E:\2026-08-21_WindowsCompleto\Info-dmi.txt",
-                    &format!(
-                        "System Information\n\tUUID: {}\n",
-                        crate::duplos::PLACA_DO_WPC.to_lowercase()
-                    ),
+                    &crate::duplos::info_dmi(crate::duplos::PLACA_DO_WPC),
                 )
                 .com(r"R:\boot\grub\grub.cfg", GRUB_INERTE),
         )

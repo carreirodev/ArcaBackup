@@ -478,32 +478,21 @@ mod testes {
     use crate::duplos::{
         ArquivosEmMemoria, ConsoleDeMentira, DiscosDeMentira, EntropiaDeMentira, FirmwareDeMentira,
         NOME_DO_WPC_NO_DISPOSITIVO, PLACA_DO_NOTE, ParticionadorDeMentira, RelogioParado,
-        SistemaDeMentira, firmware_sem_a_entrada, momento,
+        SistemaDeMentira, datada, firmware_sem_a_entrada, pasta_de_imagem, pasta_de_residuo,
     };
     use crate::portas::DiscoFisico;
     use crate::prevoo::RecusaDoPreVoo;
     use crate::registro::Registro;
 
     fn imagem(nome: &str, veredito: Option<Veredito>) -> Pasta {
-        Pasta {
-            nome: nome.to_string(),
-            tamanho_bytes: 42_604_877_207,
-            modificado_em: Some(momento("2026-08-22T18:03:24")),
-            especie: Especie::Imagem { veredito },
-            descricao: None,
-            placa: None,
-        }
+        datada(
+            pasta_de_imagem(nome, 42_604_877_207, veredito),
+            "2026-08-22T18:03:24",
+        )
     }
 
     fn residuo(nome: &str) -> Pasta {
-        Pasta {
-            nome: nome.to_string(),
-            tamanho_bytes: 1024,
-            modificado_em: None,
-            especie: Especie::Residuo,
-            descricao: None,
-            placa: None,
-        }
+        pasta_de_residuo(nome, 1024)
     }
 
     fn nome(bruto: &str) -> Nome {

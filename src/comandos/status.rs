@@ -642,10 +642,11 @@ fn secao_do_job(leitura: &Leitura, estado: &EstadoDoJob) -> String {
 mod testes {
     use super::*;
     use crate::duplos::{
-        ArquivosEmMemoria, ArquivosQueRecusam, RelogioParado, momento, operacao_de_exemplo, volume,
+        ArquivosEmMemoria, ArquivosQueRecusam, RelogioParado, datada, operacao_de_exemplo,
+        pasta_de_imagem, volume,
     };
     use crate::estado::{MomentoDoArmar, Situacao};
-    use crate::imagens::{Especie, Veredito};
+    use crate::imagens::Veredito;
     use crate::receita::{Operacao, OperacaoPedida, Selo};
 
     const PT: &str = include_str!("../../recursos/capturas/bcdedit-enum-firmware-pt.txt");
@@ -703,16 +704,14 @@ mod testes {
     }
 
     fn uma_imagem() -> Vec<Pasta> {
-        vec![Pasta {
-            nome: "2026-08-21_WindowsCompleto".to_string(),
-            tamanho_bytes: 38_823_623_035,
-            modificado_em: Some(momento("2026-08-21T12:56:31")),
-            especie: Especie::Imagem {
-                veredito: Some(Veredito::Aprovada),
-            },
-            descricao: None,
-            placa: None,
-        }]
+        vec![datada(
+            pasta_de_imagem(
+                "2026-08-21_WindowsCompleto",
+                38_823_623_035,
+                Some(Veredito::Aprovada),
+            ),
+            "2026-08-21T12:56:31",
+        )]
     }
 
     fn montar_com(dispositivo: &Dispositivo, texto_do_bcdedit: &str) -> String {

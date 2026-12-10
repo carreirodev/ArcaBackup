@@ -9,7 +9,7 @@
 //! nunca e sobrescrita, e o ARCA nunca a apaga (B-10) — quem apaga e o
 //! usuario, a mao, depois de olhar.
 
-use crate::computador::{INFO_DMI, NumeroDaPlaca, placa_do_info_dmi};
+use crate::computador::NumeroDaPlaca;
 use crate::erro::Resultado;
 use crate::portas::Arquivos;
 use chrono::{DateTime, Local};
@@ -131,7 +131,7 @@ pub struct Pasta {
     /// O computador de onde a pasta saiu, lido do `Info-dmi.txt` dela a cada
     /// enumeracao (WPC-666, L-1). `None` quando ela nao diz: sem o arquivo,
     /// ou com ele sem um numero que sirva. Ver
-    /// [`crate::computador::placa_do_info_dmi`].
+    /// [`placa_do_info_dmi`].
     pub placa: Option<NumeroDaPlaca>,
 }
 
@@ -139,6 +139,54 @@ impl Pasta {
     pub fn e_imagem(&self) -> bool {
         matches!(self.especie, Especie::Imagem { .. })
     }
+}
+
+/// O arquivo que o Clonezilla grava em toda imagem, com a saida do
+/// `dmidecode`, sem que a receita peca (ADR-0030).
+pub const INFO_DMI: &str = "Info-dmi.txt";
+
+/// O computador de onde a imagem saiu, lido do [`INFO_DMI`] dela (WPC-666).
+///
+/// E a linha `UUID` do bloco `System Information`, e so dela: o mesmo numero
+/// que o `Win32_ComputerSystemProduct` responde, medido em 05/12/2026 e de
+/// novo em 07/12/2026, contra a captura que os testes abaixo leem. O
+/// arquivo medido tinha uma linha `UUID` so, e mesmo assim a leitura fica
+/// presa ao bloco — o `dmidecode` lista outros blocos com numero de serie, e
+/// um numero de outro bloco faria a imagem de um computador virar de outro.
+///
+/// `None` quando o bloco ou a linha faltam, ou quando o numero nao serve para
+/// reconhecer computador nenhum (o enchimento de [`NumeroDaPlaca::novo`]):
+/// nos tres casos a imagem nao diz de quem e, e a listagem a mostra assim, sem
+/// esconde-la.
+///
+/// # Lido a cada listagem, e nunca guardado
+///
+/// Guardar a qual computador cada imagem pertence seria o catalogo que L-1
+/// proibe. O arquivo anda dentro da pasta da imagem, como o `arca-check.log`.
+pub fn placa_do_info_dmi(texto: &str) -> Option<NumeroDaPlaca> {
+    // O `dmidecode` escreve o titulo do bloco na coluna zero e os campos
+    // recuados por tabulacao; uma linha em branco separa um bloco do outro.
+    let mut no_bloco = false;
+    for linha in texto.lines() {
+        let aparada = linha.trim();
+        if aparada.is_empty() {
+            no_bloco = false;
+            continue;
+        }
+        if !linha.starts_with([' ', '\t']) {
+            no_bloco = aparada.eq_ignore_ascii_case("System Information");
+            continue;
+        }
+        if !no_bloco {
+            continue;
+        }
+        if let Some((campo, valor)) = aparada.split_once(':') {
+            if campo.trim().eq_ignore_ascii_case("UUID") {
+                return NumeroDaPlaca::novo(valor).ok();
+            }
+        }
+    }
+    None
 }
 
 /// Tudo que ha na raiz do `ARCAVAULT`, em ordem de nome.
@@ -365,8 +413,12 @@ fn cortar(frase: String) -> String {
 #[cfg(test)]
 mod testes {
     use super::*;
-    use crate::duplos::ArquivosEmMemoria;
+    use crate::duplos::{ArquivosEmMemoria, PLACA_DO_NOTE};
     use std::path::PathBuf;
+
+    fn placa(bruto: &str) -> NumeroDaPlaca {
+        NumeroDaPlaca::novo(bruto).unwrap()
+    }
 
     /// O fim do `arca-check.log` de `2026-08-21_WindowsCompleto`, copiado do
     /// dispositivo. Traz o marcador explicito.
@@ -662,19 +714,16 @@ mod testes {
     fn o_computador_de_cada_imagem_e_lido_de_dentro_dela() {
         // Uma do `WPC`, uma do `NOTE-TRABALHO` e uma sem `Info-dmi.txt`: a
         // terceira continua na listagem, so que sem dono (WPC-666).
-        let info_dmi = |numero: &str| {
-            format!("Handle 0x0001, DMI type 1, 27 bytes\nSystem Information\n\tUUID: {numero}\n")
-        };
         let arquivos = ArquivosEmMemoria::novo()
             .com(r"E:\2026-08-22_Apps\MD5SUMS", "abc")
             .com(
                 r"E:\2026-08-22_Apps\Info-dmi.txt",
-                &info_dmi(&crate::duplos::PLACA_DO_WPC.to_lowercase()),
+                &crate::duplos::info_dmi(crate::duplos::PLACA_DO_WPC),
             )
             .com(r"E:\2026-09-03_Trabalho\MD5SUMS", "abc")
             .com(
                 r"E:\2026-09-03_Trabalho\Info-dmi.txt",
-                &info_dmi(crate::duplos::PLACA_DO_NOTE),
+                &crate::duplos::info_dmi(crate::duplos::PLACA_DO_NOTE),
             )
             .com(r"E:\2026-09-04_SemDmi\MD5SUMS", "abc");
 
@@ -780,5 +829,90 @@ mod testes {
                 "ARCA-TESTE-03"
             ]
         );
+    }
+    // ──────────────────────── o `Info-dmi.txt` ────────────────────────
+
+    /// O `Info-dmi.txt` do backup inteiro desta mesa de 06/12/2026, copiado do
+    /// dispositivo e **anonimizado**: o `UUID` e os numeros de serie trocados
+    /// por outros do mesmo tamanho, e o resto byte a byte — ver
+    /// `recursos/capturas/PROVENIENCIA.md`. O repositorio e publico, e nada que
+    /// identifique o hardware desta mesa vai para ele (07/12/2026).
+    ///
+    /// Ate a WPC-667 este teste lia um texto montado no formato do
+    /// `dmidecode`, porque o dispositivo tinha sido preparado de novo e nao
+    /// havia imagem de onde copiar um. O arquivo real tem tres coisas que o
+    /// montado nao tinha: uma primeira linha do Clonezilla na coluna zero, o
+    /// bloco do BIOS chamado `Platform Firmware Information` (`dmidecode
+    /// 3.7`), e um numero de serie por pente de memoria.
+    const INFO_DMI_DESTA_MESA: &str =
+        include_str!("../recursos/capturas/info-dmi-05_2026-12-06__TOTAL-anonimizado.txt");
+
+    /// O numero que a copia anonimizada traz no lugar do desta mesa. Inventado,
+    /// como o [`PLACA_DO_WPC`] dos duplos. Que a leitura devolve o numero que
+    /// o Windows responde e conferido no hardware, sem gravar o numero em
+    /// lugar nenhum: `tests/e1_dispositivo_conectado.rs`.
+    const PLACA_DA_COPIA: &str = "5E1C0A2B-7D39-4F60-9A8E-3B2C1D0E4F57";
+
+    /// A linha `UUID` como o `dmidecode` a escreve, em minuscula.
+    const UUID_NO_ARQUIVO: &str = "\tUUID: 5e1c0a2b-7d39-4f60-9a8e-3b2c1d0e4f57\n";
+
+    #[test]
+    fn a_placa_da_imagem_e_o_uuid_do_system_information() {
+        // A leitura de que a restauracao depende (WPC-667): errar aqui faria
+        // a imagem ser recusada no proprio computador de onde saiu. Em
+        // minuscula no arquivo, e o mesmo numero que o Windows responde em
+        // maiuscula (ADR-0030). O arquivo tem outros numeros de serie, e a
+        // leitura tem de passar por eles.
+        assert!(INFO_DMI_DESTA_MESA.contains(UUID_NO_ARQUIVO));
+        assert!(INFO_DMI_DESTA_MESA.contains("\tSerial Number: SERIAL-REMOVIDO\n"));
+        assert_eq!(
+            placa_do_info_dmi(INFO_DMI_DESTA_MESA),
+            Some(placa(PLACA_DA_COPIA))
+        );
+    }
+
+    #[test]
+    fn o_uuid_de_outro_bloco_nao_e_o_da_placa() {
+        // So o `System Information` diz quem o computador e. Um `UUID` que
+        // aparecesse noutro bloco antes dele nao pode ganhar a vez.
+        let texto = INFO_DMI_DESTA_MESA.replacen(
+            "Platform Firmware Information\n",
+            &format!("Platform Firmware Information\n\tUUID: {PLACA_DO_NOTE}\n"),
+            1,
+        );
+        assert!(texto.contains(PLACA_DO_NOTE));
+        assert_eq!(placa_do_info_dmi(&texto), Some(placa(PLACA_DA_COPIA)));
+    }
+
+    #[test]
+    fn o_info_dmi_com_crlf_e_lido_do_mesmo_jeito() {
+        let texto = INFO_DMI_DESTA_MESA.replace('\n', "\r\n");
+        assert_eq!(placa_do_info_dmi(&texto), Some(placa(PLACA_DA_COPIA)));
+    }
+
+    #[test]
+    fn sem_o_bloco_ou_sem_o_uuid_a_imagem_nao_diz_de_quem_e() {
+        assert_eq!(placa_do_info_dmi(""), None);
+        assert_eq!(
+            placa_do_info_dmi(
+                &INFO_DMI_DESTA_MESA.replace("\nSystem Information\n", "\nOther Information\n")
+            ),
+            None
+        );
+        assert_eq!(
+            placa_do_info_dmi(&INFO_DMI_DESTA_MESA.replace(UUID_NO_ARQUIVO, "")),
+            None
+        );
+    }
+
+    #[test]
+    fn o_uuid_de_enchimento_nao_diz_de_quem_e_a_imagem() {
+        // Uma placa que responde o enchimento nunca foi apresentada (o `arca
+        // sondar` a recusa), e nao pode virar dona de imagem nenhuma.
+        let texto = INFO_DMI_DESTA_MESA.replace(
+            "5e1c0a2b-7d39-4f60-9a8e-3b2c1d0e4f57",
+            "03000200-0400-0500-0006-000700080009",
+        );
+        assert_eq!(placa_do_info_dmi(&texto), None);
     }
 }

@@ -609,8 +609,10 @@ mod testes {
     use super::*;
     use crate::blkdev::Origem;
     use crate::computador::NomeDoComputador;
-    use crate::duplos::{PLACA_DO_NOTE, PLACA_DO_WPC, volume};
-    use crate::imagens::Especie;
+    use crate::duplos::{
+        PLACA_DO_NOTE, PLACA_DO_WPC, computador_apresentado, da_placa, pasta_de_imagem,
+        pasta_de_residuo, volume,
+    };
     use crate::portas::Volume;
     use crate::receita::Disco;
 
@@ -656,25 +658,11 @@ mod testes {
     }
 
     fn imagem(nome: &str, tamanho_bytes: u64) -> Pasta {
-        Pasta {
-            nome: nome.to_string(),
-            tamanho_bytes,
-            modificado_em: None,
-            especie: Especie::Imagem { veredito: None },
-            descricao: None,
-            placa: None,
-        }
+        pasta_de_imagem(nome, tamanho_bytes, None)
     }
 
     fn residuo(nome: &str) -> Pasta {
-        Pasta {
-            nome: nome.to_string(),
-            tamanho_bytes: 12_000,
-            modificado_em: None,
-            especie: Especie::Residuo,
-            descricao: None,
-            placa: None,
-        }
+        pasta_de_residuo(nome, 12_000)
     }
 
     fn pastas() -> Vec<Pasta> {
@@ -753,31 +741,20 @@ mod testes {
 
     /// O `WPC` e o `NOTE-TRABALHO` apresentados, vistos do `NOTE-TRABALHO`.
     fn vistos_do_note() -> Donos {
-        let computador = |numero: &str, nome: &str| Computador {
-            placa: NumeroDaPlaca::novo(numero).unwrap(),
-            nome: NomeDoComputador::novo(nome).unwrap(),
-        };
         Donos::novo(
             Some(NumeroDaPlaca::novo(PLACA_DO_NOTE).unwrap()),
             vec![
-                computador(PLACA_DO_WPC, "WPC"),
-                computador(PLACA_DO_NOTE, "NOTE-TRABALHO"),
+                computador_apresentado(PLACA_DO_WPC, "WPC"),
+                computador_apresentado(PLACA_DO_NOTE, "NOTE-TRABALHO"),
             ],
         )
-    }
-
-    fn do_computador(pasta: Pasta, numero: &str) -> Pasta {
-        Pasta {
-            placa: Some(NumeroDaPlaca::novo(numero).unwrap()),
-            ..pasta
-        }
     }
 
     #[test]
     fn o_nome_de_uma_imagem_de_outro_computador_e_recusado_dizendo_de_quem_e() {
         // No `NOTE-TRABALHO`, o nome de uma imagem do `WPC`: as imagens dos
         // dois ficam lado a lado na raiz do `ARCAVAULT` (ADR-0030).
-        let pastas = vec![do_computador(imagem("2026-08-22_Apps", 100), PLACA_DO_WPC)];
+        let pastas = vec![da_placa(imagem("2026-08-22_Apps", 100), PLACA_DO_WPC)];
         let estimativa = estimar(&pastas, &sem_donos(), &discos()[0], LIVRE);
 
         let recusa = julgar(
@@ -810,10 +787,7 @@ mod testes {
 
     #[test]
     fn o_residuo_de_outro_computador_tambem_diz_de_quem_e() {
-        let pastas = vec![do_computador(
-            residuo("2026-09-10_Interrompido"),
-            PLACA_DO_WPC,
-        )];
+        let pastas = vec![da_placa(residuo("2026-09-10_Interrompido"), PLACA_DO_WPC)];
         let estimativa = estimar(&pastas, &sem_donos(), &discos()[0], LIVRE);
 
         let mensagem = julgar(
@@ -836,10 +810,7 @@ mod testes {
     fn o_nome_de_uma_imagem_deste_computador_nao_fala_de_dono() {
         // A recusa de sempre: dizer "e do `NOTE-TRABALHO`" a quem esta no
         // `NOTE-TRABALHO` so alongaria a frase.
-        let pastas = vec![do_computador(
-            imagem("2026-09-03_Trabalho", 100),
-            PLACA_DO_NOTE,
-        )];
+        let pastas = vec![da_placa(imagem("2026-09-03_Trabalho", 100), PLACA_DO_NOTE)];
         let estimativa = estimar(&pastas, &sem_donos(), &discos()[0], LIVRE);
 
         let mensagem = julgar(
@@ -904,10 +875,7 @@ mod testes {
         // lado caro da regra.
         // Deste computador, senao o teste passaria pelo filtro do dono e nao
         // pelo do residuo.
-        let so_residuo = vec![do_computador(
-            residuo("2026-08-22_Interrompido"),
-            PLACA_DO_NOTE,
-        )];
+        let so_residuo = vec![da_placa(residuo("2026-08-22_Interrompido"), PLACA_DO_NOTE)];
         let estimativa = estimar(&so_residuo, &vistos_do_note(), &discos()[0], LIVRE);
 
         assert_eq!(estimativa.pela_maior_imagem, 0);
@@ -921,7 +889,7 @@ mod testes {
         // outro computador. A imagem do `CARR` saiu com 36,0 GB. Aqui, visto
         // do `NOTE-TRABALHO`, que nao tem imagem nenhuma no dispositivo.
         let pastas = vec![
-            do_computador(imagem("MARCO_WPC", 78_400_000_000), PLACA_DO_WPC),
+            da_placa(imagem("MARCO_WPC", 78_400_000_000), PLACA_DO_WPC),
             imagem("SEM_INFO_DMI", 90_000_000_000),
         ];
         let estimativa = estimar(&pastas, &vistos_do_note(), &discos()[0], LIVRE);
@@ -933,8 +901,8 @@ mod testes {
     #[test]
     fn a_imagem_deste_computador_conta_mesmo_com_outra_maior_no_dispositivo() {
         let pastas = vec![
-            do_computador(imagem("MARCO_WPC", 200_000_000_000), PLACA_DO_WPC),
-            do_computador(
+            da_placa(imagem("MARCO_WPC", 200_000_000_000), PLACA_DO_WPC),
+            da_placa(
                 imagem("2026-09-03_Trabalho", 100_000_000_000),
                 PLACA_DO_NOTE,
             ),

@@ -1078,7 +1078,7 @@ mod testes {
     use super::*;
     use crate::desarme::MarcaDeBootUnico;
     use crate::desfecho::NaoEDesfecho;
-    use crate::duplos::{momento, operacao_de_exemplo};
+    use crate::duplos::{datada, operacao_de_exemplo, pasta_de_imagem};
     use crate::estado::MomentoDoArmar;
     use crate::imagens::Especie;
     use crate::receita::{Operacao, OperacaoPedida, Selo};
@@ -1111,14 +1111,10 @@ mod testes {
     }
 
     fn imagem(nome: &str, veredito: Option<Veredito>) -> Pasta {
-        Pasta {
-            nome: nome.to_string(),
-            tamanho_bytes: 38_823_623_035,
-            modificado_em: Some(momento("2026-08-22T09:14:02")),
-            especie: Especie::Imagem { veredito },
-            descricao: None,
-            placa: None,
-        }
+        datada(
+            pasta_de_imagem(nome, 38_823_623_035, veredito),
+            "2026-08-22T09:14:02",
+        )
     }
 
     fn desarme() -> Desarme {

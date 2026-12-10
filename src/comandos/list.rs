@@ -83,15 +83,28 @@ fn montar_a_listagem(contexto: &Contexto) -> Resultado<String> {
 /// O espaco e um so porque o `ARCAVAULT` e um so (ADR-0030): quem vai gravar
 /// a proxima imagem precisa ver tudo o que o ocupa, e nao so o que e dele.
 pub fn montar_por_computador(grupos: &[Grupo], livre_bytes: u64, descricoes: Descricoes) -> String {
-    let mut saida = String::new();
-
-    if grupos.is_empty() {
-        saida.push_str(&format!("Nenhuma imagem em {}.\n", dispositivo::ARCAVAULT));
+    let corpo = if grupos.is_empty() {
+        None
     } else {
-        saida.push_str(&format!("Imagens em {}:\n\n", dispositivo::ARCAVAULT));
-        saida.push_str(&montar_os_grupos(grupos, descricoes));
-    }
+        Some(montar_os_grupos(grupos, descricoes, ""))
+    };
+    // Uma linha em branco entre o cabecalho e o primeiro titulo de grupo.
+    moldura(corpo, "\n", livre_bytes)
+}
 
+/// O que as duas listagens tem em comum: o cabecalho, a frase do dispositivo
+/// vazio e o espaco livre no fim.
+///
+/// Um lugar so porque a frase do dispositivo vazio e a linha do espaco livre
+/// foram escritas duas vezes ate a WPC-656, e mudar uma sem a outra deixaria o
+/// `arca list` e o `arca status` dizendo a mesma coisa com palavras
+/// diferentes. `corpo` e `None` quando nao ha pasta nenhuma; `separador` e o
+/// que vem entre o cabecalho e o corpo.
+fn moldura(corpo: Option<String>, separador: &str, livre_bytes: u64) -> String {
+    let mut saida = match corpo {
+        None => format!("Nenhuma imagem em {}.\n", dispositivo::ARCAVAULT),
+        Some(corpo) => format!("Imagens em {}:\n{separador}{corpo}", dispositivo::ARCAVAULT),
+    };
     saida.push_str(&format!("\n{} livres\n", formato::gigabytes(livre_bytes)));
     saida
 }
@@ -104,15 +117,20 @@ pub fn montar_por_computador(grupos: &[Grupo], livre_bytes: u64, descricoes: Des
 /// A coluna da data e uma so para todos os grupos, e nao uma por grupo: com
 /// uma por grupo, as datas de dois computadores ficariam em colunas
 /// diferentes na mesma tela.
-pub fn montar_os_grupos(grupos: &[Grupo], descricoes: Descricoes) -> String {
+///
+/// `recuo` vai na frente de toda linha que tem texto, a das descricoes
+/// inclusive, e nunca na linha em branco entre dois grupos. O `arca list`
+/// passa `""`; o aviso do `arca prepare` passa o dele, e deixa de recuar o
+/// texto pronto linha a linha do lado de la (WPC-656).
+pub fn montar_os_grupos(grupos: &[Grupo], descricoes: Descricoes, recuo: &str) -> String {
     let coluna = coluna_do_nome(grupos.iter().flat_map(|grupo| &grupo.pastas));
 
     grupos
         .iter()
         .map(|grupo| {
-            let mut bloco = format!("{}:\n", titulo(&grupo.dono));
+            let mut bloco = format!("{recuo}{}:\n", titulo(&grupo.dono));
             for pasta in &grupo.pastas {
-                bloco.push_str(&linha_da_pasta(pasta, coluna, descricoes));
+                bloco.push_str(&linha_da_pasta(pasta, coluna, descricoes, recuo));
             }
             bloco
         })
@@ -141,21 +159,18 @@ fn titulo(dono: &Dono) -> String {
 /// Continua existindo para o `arca resultado` e o `arca status`, que reusam a
 /// listagem como diagnostico e nao foram tocados pela WPC-666.
 pub fn montar(pastas: &[Pasta], livre_bytes: u64, descricoes: Descricoes) -> String {
-    let mut saida = String::new();
-
-    if pastas.is_empty() {
-        saida.push_str(&format!("Nenhuma imagem em {}.\n", dispositivo::ARCAVAULT));
+    let corpo = if pastas.is_empty() {
+        None
     } else {
-        saida.push_str(&format!("Imagens em {}:\n", dispositivo::ARCAVAULT));
-
         let coluna = coluna_do_nome(pastas);
-        for pasta in pastas {
-            saida.push_str(&linha_da_pasta(pasta, coluna, descricoes));
-        }
-    }
-
-    saida.push_str(&format!("\n{} livres\n", formato::gigabytes(livre_bytes)));
-    saida
+        Some(
+            pastas
+                .iter()
+                .map(|pasta| linha_da_pasta(pasta, coluna, descricoes, ""))
+                .collect(),
+        )
+    };
+    moldura(corpo, "", livre_bytes)
 }
 
 /// Onde a data comeca: o nome mais longo e a [`SEPARACAO`].
@@ -175,12 +190,12 @@ fn coluna_do_nome<'a>(pastas: impl IntoIterator<Item = &'a Pasta>) -> usize {
 ///
 /// Uma funcao so para as duas listagens, com e sem grupos: o `arca list` e o
 /// `arca status` nao podem mostrar a mesma imagem com linhas diferentes.
-fn linha_da_pasta(pasta: &Pasta, coluna: usize, descricoes: Descricoes) -> String {
+fn linha_da_pasta(pasta: &Pasta, coluna: usize, descricoes: Descricoes, recuo: &str) -> String {
     // O preenchimento e contado a mao: `{:<n$}` conta bytes, e um nome com
     // acento sairia desalinhado.
-    let recuo = " ".repeat(coluna - pasta.nome.chars().count());
+    let preenchimento = " ".repeat(coluna - pasta.nome.chars().count());
     let mut saida = format!(
-        "  {}{recuo}{} · {} · {}\n",
+        "{recuo}  {}{preenchimento}{} · {} · {}\n",
         pasta.nome,
         formato::dia_e_mes(pasta.modificado_em),
         formato::tamanho(pasta.tamanho_bytes),
@@ -190,7 +205,7 @@ fn linha_da_pasta(pasta: &Pasta, coluna: usize, descricoes: Descricoes) -> Strin
     if descricoes == Descricoes::Mostrar {
         if let Some(descricao) = &pasta.descricao {
             for linha in quebrar(descricao) {
-                saida.push_str(&format!("{RECUO_DA_DESCRICAO}{linha}\n"));
+                saida.push_str(&format!("{recuo}{RECUO_DA_DESCRICAO}{linha}\n"));
             }
         }
     }
@@ -256,36 +271,18 @@ fn parecer(especie: &Especie) -> &'static str {
 #[cfg(test)]
 mod testes {
     use super::*;
-    use crate::computador::{Computador, Donos, NomeDoComputador, NumeroDaPlaca};
-    use crate::duplos::{PLACA_DO_NOTE, PLACA_DO_WPC, momento};
+    use crate::computador::Donos;
+    use crate::duplos::{
+        PLACA_DO_NOTE, PLACA_DO_WPC, com_descricao, computador_apresentado, da_placa, datada,
+        info_dmi, pasta_de_imagem, pasta_de_residuo, placa_do_wpc,
+    };
 
     fn imagem(nome: &str, dia: &str, tamanho_bytes: u64, veredito: Option<Veredito>) -> Pasta {
-        Pasta {
-            nome: nome.to_string(),
-            tamanho_bytes,
-            modificado_em: Some(momento(dia)),
-            especie: Especie::Imagem { veredito },
-            descricao: None,
-            placa: None,
-        }
+        datada(pasta_de_imagem(nome, tamanho_bytes, veredito), dia)
     }
 
     fn residuo(nome: &str, dia: &str, tamanho_bytes: u64) -> Pasta {
-        Pasta {
-            nome: nome.to_string(),
-            tamanho_bytes,
-            modificado_em: Some(momento(dia)),
-            especie: Especie::Residuo,
-            descricao: None,
-            placa: None,
-        }
-    }
-
-    fn com_descricao(pasta: Pasta, descricao: &str) -> Pasta {
-        Pasta {
-            descricao: Some(descricao.to_string()),
-            ..pasta
-        }
+        datada(pasta_de_residuo(nome, tamanho_bytes), dia)
     }
 
     fn apps_descrita() -> Vec<Pasta> {
@@ -302,32 +299,18 @@ mod testes {
 
     // ─────────────────────── agrupada por computador ───────────────────────
 
-    fn de(pasta: Pasta, numero: &str) -> Pasta {
-        Pasta {
-            placa: Some(NumeroDaPlaca::novo(numero).unwrap()),
-            ..pasta
-        }
-    }
-
-    fn computador(numero: &str, nome: &str) -> Computador {
-        Computador {
-            placa: NumeroDaPlaca::novo(numero).unwrap(),
-            nome: NomeDoComputador::novo(nome).unwrap(),
-        }
-    }
-
     /// O exemplo da WPC-657 visto do `WPC`: duas imagens dele, duas do
     /// `NOTE-TRABALHO`, uma sem `Info-dmi.txt` e um residuo do `NOTE`.
     fn grupos_vistos_do_wpc() -> Vec<Grupo> {
         let donos = Donos::novo(
-            Some(NumeroDaPlaca::novo(PLACA_DO_WPC).unwrap()),
+            Some(placa_do_wpc()),
             vec![
-                computador(PLACA_DO_WPC, "WPC"),
-                computador(PLACA_DO_NOTE, "NOTE-TRABALHO"),
+                computador_apresentado(PLACA_DO_WPC, "WPC"),
+                computador_apresentado(PLACA_DO_NOTE, "NOTE-TRABALHO"),
             ],
         );
         donos.agrupar(vec![
-            de(
+            da_placa(
                 imagem(
                     "2026-08-21_WindowsCompleto",
                     "2026-08-21T12:56:31",
@@ -336,7 +319,7 @@ mod testes {
                 ),
                 PLACA_DO_WPC,
             ),
-            de(
+            da_placa(
                 imagem(
                     "2026-08-22_Apps",
                     "2026-08-22T09:14:02",
@@ -351,7 +334,7 @@ mod testes {
                 32_212_254_720,
                 None,
             ),
-            de(
+            da_placa(
                 imagem(
                     "2026-09-03_Trabalho",
                     "2026-09-03T19:30:00",
@@ -360,7 +343,7 @@ mod testes {
                 ),
                 PLACA_DO_NOTE,
             ),
-            de(
+            da_placa(
                 residuo("2026-09-10_Interrompido", "2026-09-10T20:02:00", 512),
                 PLACA_DO_NOTE,
             ),
@@ -373,12 +356,6 @@ mod testes {
     /// `NOTE-TRABALHO` apresentados, duas imagens de cada e uma sem
     /// `Info-dmi.txt`.
     fn vault_de_dois_computadores() -> crate::duplos::ArquivosEmMemoria {
-        let info_dmi = |numero: &str| {
-            format!(
-                "Handle 0x0001, DMI type 1, 27 bytes\nSystem Information\n\tUUID: {}\n",
-                numero.to_lowercase()
-            )
-        };
         let mut arquivos = crate::duplos::ArquivosEmMemoria::novo()
             .com(crate::duplos::NOME_DO_WPC_NO_DISPOSITIVO, "WPC\n")
             .com(
@@ -537,13 +514,13 @@ mod testes {
     #[test]
     fn a_descricao_continua_sob_a_imagem_dentro_do_grupo() {
         let donos = Donos::novo(
-            Some(NumeroDaPlaca::novo(PLACA_DO_WPC).unwrap()),
-            vec![computador(PLACA_DO_WPC, "WPC")],
+            Some(placa_do_wpc()),
+            vec![computador_apresentado(PLACA_DO_WPC, "WPC")],
         );
         let grupos = donos.agrupar(
             apps_descrita()
                 .into_iter()
-                .map(|pasta| de(pasta, PLACA_DO_WPC))
+                .map(|pasta| da_placa(pasta, PLACA_DO_WPC))
                 .collect(),
         );
 

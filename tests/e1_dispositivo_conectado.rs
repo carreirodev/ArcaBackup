@@ -20,7 +20,7 @@ use arca::adaptadores::ArquivosDoSistema;
 use arca::adaptadores::windows::sistema::SistemaDoWindows;
 use arca::adaptadores::windows::volumes::VolumesDoWindows;
 use arca::comandos::list;
-use arca::computador::{self, Donos};
+use arca::computador::Donos;
 use arca::dispositivo::{self, Dispositivo};
 use arca::erro::Erro;
 use arca::imagens::{self, Especie};
@@ -259,9 +259,9 @@ fn todo_info_dmi_do_dispositivo_diz_de_qual_computador_a_imagem_e() {
     let desta_placa = do_windows.numero_da_placa.trim().to_ascii_lowercase();
 
     for pasta in imagens::enumerar(&ArquivosDoSistema, &raiz).unwrap() {
-        let arquivo = raiz.join(&pasta.nome).join(computador::INFO_DMI);
+        let arquivo = raiz.join(&pasta.nome).join(imagens::INFO_DMI);
         if !ArquivosDoSistema.existe(&arquivo) {
-            eprintln!("{}: sem {}", pasta.nome, computador::INFO_DMI);
+            eprintln!("{}: sem {}", pasta.nome, imagens::INFO_DMI);
             continue;
         }
 
@@ -269,7 +269,7 @@ fn todo_info_dmi_do_dispositivo_diz_de_qual_computador_a_imagem_e() {
             panic!(
                 "`{}` tem {} e o parser nao achou o numero da placa nele",
                 pasta.nome,
-                computador::INFO_DMI
+                imagens::INFO_DMI
             )
         });
 

@@ -487,54 +487,6 @@ impl Donos {
     }
 }
 
-/// O arquivo que o Clonezilla grava em toda imagem, com a saida do
-/// `dmidecode`, sem que a receita peca (ADR-0030).
-pub const INFO_DMI: &str = "Info-dmi.txt";
-
-/// O computador de onde a imagem saiu, lido do [`INFO_DMI`] dela (WPC-666).
-///
-/// E a linha `UUID` do bloco `System Information`, e so dela: o mesmo numero
-/// que o `Win32_ComputerSystemProduct` responde, medido em 05/12/2026 e de
-/// novo em 07/12/2026, contra a captura que os testes abaixo leem. O
-/// arquivo medido tinha uma linha `UUID` so, e mesmo assim a leitura fica
-/// presa ao bloco — o `dmidecode` lista outros blocos com numero de serie, e
-/// um numero de outro bloco faria a imagem de um computador virar de outro.
-///
-/// `None` quando o bloco ou a linha faltam, ou quando o numero nao serve para
-/// reconhecer computador nenhum (o enchimento de [`NumeroDaPlaca::novo`]):
-/// nos tres casos a imagem nao diz de quem e, e a listagem a mostra assim, sem
-/// esconde-la.
-///
-/// # Lido a cada listagem, e nunca guardado
-///
-/// Guardar a qual computador cada imagem pertence seria o catalogo que L-1
-/// proibe. O arquivo anda dentro da pasta da imagem, como o `arca-check.log`.
-pub fn placa_do_info_dmi(texto: &str) -> Option<NumeroDaPlaca> {
-    // O `dmidecode` escreve o titulo do bloco na coluna zero e os campos
-    // recuados por tabulacao; uma linha em branco separa um bloco do outro.
-    let mut no_bloco = false;
-    for linha in texto.lines() {
-        let aparada = linha.trim();
-        if aparada.is_empty() {
-            no_bloco = false;
-            continue;
-        }
-        if !linha.starts_with([' ', '\t']) {
-            no_bloco = aparada.eq_ignore_ascii_case("System Information");
-            continue;
-        }
-        if !no_bloco {
-            continue;
-        }
-        if let Some((campo, valor)) = aparada.split_once(':') {
-            if campo.trim().eq_ignore_ascii_case("UUID") {
-                return NumeroDaPlaca::novo(valor).ok();
-            }
-        }
-    }
-    None
-}
-
 /// Como a tela chama o computador da placa `placa`: o nome dele no
 /// dispositivo, ou o numero quando o dispositivo nao lhe conhece nome.
 ///
@@ -560,19 +512,15 @@ fn placa_da_pasta(nome_da_pasta: &str) -> Option<NumeroDaPlaca> {
 #[cfg(test)]
 mod testes {
     use super::*;
-    use crate::duplos::{ArquivosEmMemoria, PLACA_DO_NOTE, PLACA_DO_WPC};
+    use crate::duplos::{
+        ArquivosEmMemoria, PLACA_DO_NOTE, PLACA_DO_WPC, computador_apresentado, da_placa,
+        pasta_de_imagem,
+    };
 
     const VAULT: &str = r"E:\";
 
     fn placa(bruto: &str) -> NumeroDaPlaca {
         NumeroDaPlaca::novo(bruto).unwrap()
-    }
-
-    fn computador(numero: &str, nome: &str) -> Computador {
-        Computador {
-            placa: placa(numero),
-            nome: NomeDoComputador::novo(nome).unwrap(),
-        }
     }
 
     // ───────────────────────────── a placa ─────────────────────────────
@@ -649,102 +597,13 @@ mod testes {
         assert!(enchimento.contains("numero unico"), "{enchimento}");
     }
 
-    // ──────────────────────── o `Info-dmi.txt` ────────────────────────
-
-    /// O `Info-dmi.txt` do backup inteiro desta mesa de 06/12/2026, copiado do
-    /// dispositivo e **anonimizado**: o `UUID` e os numeros de serie trocados
-    /// por outros do mesmo tamanho, e o resto byte a byte — ver
-    /// `recursos/capturas/PROVENIENCIA.md`. O repositorio e publico, e nada que
-    /// identifique o hardware desta mesa vai para ele (07/12/2026).
-    ///
-    /// Ate a WPC-667 este teste lia um texto montado no formato do
-    /// `dmidecode`, porque o dispositivo tinha sido preparado de novo e nao
-    /// havia imagem de onde copiar um. O arquivo real tem tres coisas que o
-    /// montado nao tinha: uma primeira linha do Clonezilla na coluna zero, o
-    /// bloco do BIOS chamado `Platform Firmware Information` (`dmidecode
-    /// 3.7`), e um numero de serie por pente de memoria.
-    const INFO_DMI_DESTA_MESA: &str =
-        include_str!("../recursos/capturas/info-dmi-05_2026-12-06__TOTAL-anonimizado.txt");
-
-    /// O numero que a copia anonimizada traz no lugar do desta mesa. Inventado,
-    /// como o [`PLACA_DO_WPC`] dos duplos. Que a leitura devolve o numero que
-    /// o Windows responde e conferido no hardware, sem gravar o numero em
-    /// lugar nenhum: `tests/e1_dispositivo_conectado.rs`.
-    const PLACA_DA_COPIA: &str = "5E1C0A2B-7D39-4F60-9A8E-3B2C1D0E4F57";
-
-    /// A linha `UUID` como o `dmidecode` a escreve, em minuscula.
-    const UUID_NO_ARQUIVO: &str = "\tUUID: 5e1c0a2b-7d39-4f60-9a8e-3b2c1d0e4f57\n";
-
-    #[test]
-    fn a_placa_da_imagem_e_o_uuid_do_system_information() {
-        // A leitura de que a restauracao depende (WPC-667): errar aqui faria
-        // a imagem ser recusada no proprio computador de onde saiu. Em
-        // minuscula no arquivo, e o mesmo numero que o Windows responde em
-        // maiuscula (ADR-0030). O arquivo tem outros numeros de serie, e a
-        // leitura tem de passar por eles.
-        assert!(INFO_DMI_DESTA_MESA.contains(UUID_NO_ARQUIVO));
-        assert!(INFO_DMI_DESTA_MESA.contains("\tSerial Number: SERIAL-REMOVIDO\n"));
-        assert_eq!(
-            placa_do_info_dmi(INFO_DMI_DESTA_MESA),
-            Some(placa(PLACA_DA_COPIA))
-        );
-    }
-
-    #[test]
-    fn o_uuid_de_outro_bloco_nao_e_o_da_placa() {
-        // So o `System Information` diz quem o computador e. Um `UUID` que
-        // aparecesse noutro bloco antes dele nao pode ganhar a vez.
-        let texto = INFO_DMI_DESTA_MESA.replacen(
-            "Platform Firmware Information\n",
-            &format!("Platform Firmware Information\n\tUUID: {PLACA_DO_NOTE}\n"),
-            1,
-        );
-        assert!(texto.contains(PLACA_DO_NOTE));
-        assert_eq!(placa_do_info_dmi(&texto), Some(placa(PLACA_DA_COPIA)));
-    }
-
-    #[test]
-    fn o_info_dmi_com_crlf_e_lido_do_mesmo_jeito() {
-        let texto = INFO_DMI_DESTA_MESA.replace('\n', "\r\n");
-        assert_eq!(placa_do_info_dmi(&texto), Some(placa(PLACA_DA_COPIA)));
-    }
-
-    #[test]
-    fn sem_o_bloco_ou_sem_o_uuid_a_imagem_nao_diz_de_quem_e() {
-        assert_eq!(placa_do_info_dmi(""), None);
-        assert_eq!(
-            placa_do_info_dmi(
-                &INFO_DMI_DESTA_MESA.replace("\nSystem Information\n", "\nOther Information\n")
-            ),
-            None
-        );
-        assert_eq!(
-            placa_do_info_dmi(&INFO_DMI_DESTA_MESA.replace(UUID_NO_ARQUIVO, "")),
-            None
-        );
-    }
-
-    #[test]
-    fn o_uuid_de_enchimento_nao_diz_de_quem_e_a_imagem() {
-        // Uma placa que responde o enchimento nunca foi apresentada (o `arca
-        // sondar` a recusa), e nao pode virar dona de imagem nenhuma.
-        let texto = INFO_DMI_DESTA_MESA.replace(
-            "5e1c0a2b-7d39-4f60-9a8e-3b2c1d0e4f57",
-            "03000200-0400-0500-0006-000700080009",
-        );
-        assert_eq!(placa_do_info_dmi(&texto), None);
-    }
-
     // ──────────────────────── de quem e cada imagem ────────────────────────
 
     fn pasta(nome: &str, numero: Option<&str>) -> Pasta {
-        Pasta {
-            nome: nome.to_string(),
-            tamanho_bytes: 1024,
-            modificado_em: None,
-            especie: crate::imagens::Especie::Imagem { veredito: None },
-            descricao: None,
-            placa: numero.map(placa),
+        let pasta = pasta_de_imagem(nome, 1024, None);
+        match numero {
+            Some(numero) => da_placa(pasta, numero),
+            None => pasta,
         }
     }
 
@@ -754,8 +613,8 @@ mod testes {
         Donos::novo(
             Some(placa(PLACA_DO_WPC)),
             vec![
-                computador(PLACA_DO_NOTE, "NOTE-TRABALHO"),
-                computador(PLACA_DO_WPC, "WPC"),
+                computador_apresentado(PLACA_DO_NOTE, "NOTE-TRABALHO"),
+                computador_apresentado(PLACA_DO_WPC, "WPC"),
             ],
         )
     }
@@ -834,9 +693,9 @@ mod testes {
         let donos = Donos::novo(
             Some(placa(PLACA_DO_NOTE)),
             vec![
-                computador(PLACA_DO_WPC, "WPC"),
-                computador(PLACA_DE_FORA, "casa"),
-                computador(PLACA_DO_NOTE, "NOTE-TRABALHO"),
+                computador_apresentado(PLACA_DO_WPC, "WPC"),
+                computador_apresentado(PLACA_DE_FORA, "casa"),
+                computador_apresentado(PLACA_DO_NOTE, "NOTE-TRABALHO"),
             ],
         );
         let grupos = donos.agrupar(vec![
@@ -863,7 +722,7 @@ mod testes {
         // se houver, sao de um computador que o dispositivo nao conhece.
         let donos = Donos::novo(
             Some(placa(PLACA_DO_WPC)),
-            vec![computador(PLACA_DO_NOTE, "NOTE-TRABALHO")],
+            vec![computador_apresentado(PLACA_DO_NOTE, "NOTE-TRABALHO")],
         );
         let grupos = donos.agrupar(vec![pasta("a", Some(PLACA_DO_WPC))]);
 
@@ -882,7 +741,7 @@ mod testes {
         gravar(
             &arquivos,
             Path::new(VAULT),
-            &computador(PLACA_DO_WPC, "WPC"),
+            &computador_apresentado(PLACA_DO_WPC, "WPC"),
         )
         .unwrap();
         let do_windows = DoWindows {
@@ -905,7 +764,7 @@ mod testes {
         gravar(
             &arquivos,
             Path::new(VAULT),
-            &computador(PLACA_DO_WPC, "WPC"),
+            &computador_apresentado(PLACA_DO_WPC, "WPC"),
         )
         .unwrap();
         let do_windows = DoWindows {
@@ -960,7 +819,7 @@ mod testes {
 
     #[test]
     fn o_nome_de_outro_computador_e_recusado_mesmo_com_outra_caixa() {
-        let apresentados = [computador(PLACA_DO_WPC, "WPC")];
+        let apresentados = [computador_apresentado(PLACA_DO_WPC, "WPC")];
 
         assert_eq!(
             julgar_o_nome("wpc", &placa(PLACA_DO_NOTE), &apresentados),
@@ -974,7 +833,7 @@ mod testes {
     fn o_proprio_nome_nao_e_nome_repetido() {
         // Rodar `arca sondar` de novo no `WPC` e manter o nome e o caso de
         // todo dia.
-        let apresentados = [computador(PLACA_DO_WPC, "WPC")];
+        let apresentados = [computador_apresentado(PLACA_DO_WPC, "WPC")];
 
         assert_eq!(
             julgar_o_nome("WPC", &placa(PLACA_DO_WPC), &apresentados)
@@ -995,8 +854,8 @@ mod testes {
     #[test]
     fn o_nome_gravado_volta_achado_pelo_numero_da_placa() {
         let arquivos = ArquivosEmMemoria::novo();
-        let wpc = computador(PLACA_DO_WPC, "WPC");
-        let note = computador(PLACA_DO_NOTE, "NOTE-TRABALHO");
+        let wpc = computador_apresentado(PLACA_DO_WPC, "WPC");
+        let note = computador_apresentado(PLACA_DO_NOTE, "NOTE-TRABALHO");
 
         let onde = gravar(&arquivos, Path::new(VAULT), &note).unwrap();
         gravar(&arquivos, Path::new(VAULT), &wpc).unwrap();
@@ -1019,19 +878,19 @@ mod testes {
         gravar(
             &arquivos,
             Path::new(VAULT),
-            &computador(PLACA_DO_WPC, "WPC"),
+            &computador_apresentado(PLACA_DO_WPC, "WPC"),
         )
         .unwrap();
         gravar(
             &arquivos,
             Path::new(VAULT),
-            &computador(PLACA_DO_WPC, "CASA"),
+            &computador_apresentado(PLACA_DO_WPC, "CASA"),
         )
         .unwrap();
 
         assert_eq!(
             apresentados(&arquivos, Path::new(VAULT)).unwrap(),
-            vec![computador(PLACA_DO_WPC, "CASA")]
+            vec![computador_apresentado(PLACA_DO_WPC, "CASA")]
         );
     }
 

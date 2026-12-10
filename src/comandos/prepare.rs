@@ -1512,17 +1512,7 @@ fn montar_as_imagens(imagens: &AsImagens) -> String {
             // A lista do `arca list`, sem descrição e sem o espaço livre:
             // a descrição não ajuda a decidir apagar, e o espaço livre de um
             // disco que vai ser apagado não diz nada.
-            let lista = list::montar_os_grupos(grupos, list::Descricoes::Omitir);
-            let recuada: String = lista
-                .lines()
-                .map(|linha| {
-                    if linha.is_empty() {
-                        "\n".to_string()
-                    } else {
-                        format!("    {linha}\n")
-                    }
-                })
-                .collect();
+            let recuada = list::montar_os_grupos(grupos, list::Descricoes::Omitir, "    ");
             format!("{TODAS}:\n\n{recuada}")
         }
     }
@@ -5103,7 +5093,6 @@ mod testes {
     /// `NOTE-TRABALHO` apresentados, uma imagem de cada e uma sem
     /// `Info-dmi.txt`.
     fn vault_de_dois_computadores(arquivos: ArquivosEmMemoria) -> ArquivosEmMemoria {
-        let info_dmi = |numero: &str| format!("System Information\n\tUUID: {numero}\n");
         arquivos
             .com(
                 format!(r"D:\ARCA-LOGS\sondagem-{PLACA_DO_WPC}\computador.txt"),
@@ -5114,11 +5103,14 @@ mod testes {
                 "NOTE-TRABALHO\n",
             )
             .com(r"D:\2026-08-22_Apps\MD5SUMS", "abc")
-            .com(r"D:\2026-08-22_Apps\Info-dmi.txt", &info_dmi(PLACA_DO_WPC))
+            .com(
+                r"D:\2026-08-22_Apps\Info-dmi.txt",
+                &crate::duplos::info_dmi(PLACA_DO_WPC),
+            )
             .com(r"D:\2026-09-03_Trabalho\MD5SUMS", "abc")
             .com(
                 r"D:\2026-09-03_Trabalho\Info-dmi.txt",
-                &info_dmi(PLACA_DO_NOTE),
+                &crate::duplos::info_dmi(PLACA_DO_NOTE),
             )
             .com(r"D:\2026-08-30_Antiga\MD5SUMS", "abc")
     }

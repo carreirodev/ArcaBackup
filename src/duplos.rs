@@ -1037,6 +1037,79 @@ pub fn placa_do_wpc() -> crate::computador::NumeroDaPlaca {
         .expect("a placa dos duplos tem a forma de um UUID")
 }
 
+/// O computador que o dispositivo apresenta com a `placa` e o `nome`, como o
+/// `arca sondar` o deixou nos `computador.txt`.
+///
+/// Existe desde a WPC-656: sete testes montavam este mesmo `Computador` a mao,
+/// cada um com o seu auxiliar, e o proximo campo dele teria de entrar nos sete.
+pub fn computador_apresentado(placa: &str, nome: &str) -> crate::computador::Computador {
+    crate::computador::Computador {
+        placa: crate::computador::NumeroDaPlaca::novo(placa)
+            .expect("a placa dos testes tem a forma de um UUID"),
+        nome: crate::computador::NomeDoComputador::novo(nome)
+            .expect("o nome do computador dos testes vale"),
+    }
+}
+
+/// Uma pasta de imagem do `ARCAVAULT`, ja julgada: sem data, sem descricao e
+/// sem placa.
+///
+/// E o unico lugar dos testes que escreve `Pasta { .. }` por extenso. Cada
+/// teste acrescenta o que lhe interessa com [`datada`], [`da_placa`] e
+/// [`com_descricao`], e o proximo campo de `Pasta` muda aqui e so aqui (o
+/// `placa` da WPC-666 entrou em seis modulos).
+pub fn pasta_de_imagem(
+    nome: &str,
+    tamanho_bytes: u64,
+    veredito: Option<crate::imagens::Veredito>,
+) -> crate::imagens::Pasta {
+    crate::imagens::Pasta {
+        nome: nome.to_string(),
+        tamanho_bytes,
+        modificado_em: None,
+        especie: crate::imagens::Especie::Imagem { veredito },
+        descricao: None,
+        placa: None,
+    }
+}
+
+/// Uma pasta sem `MD5SUMS`, o rastro de um backup interrompido. Ver
+/// [`pasta_de_imagem`].
+pub fn pasta_de_residuo(nome: &str, tamanho_bytes: u64) -> crate::imagens::Pasta {
+    crate::imagens::Pasta {
+        especie: crate::imagens::Especie::Residuo,
+        ..pasta_de_imagem(nome, tamanho_bytes, None)
+    }
+}
+
+/// A `pasta` com a data de modificacao `momento_iso`, no formato de [`momento`].
+pub fn datada(pasta: crate::imagens::Pasta, momento_iso: &str) -> crate::imagens::Pasta {
+    crate::imagens::Pasta {
+        modificado_em: Some(momento(momento_iso)),
+        ..pasta
+    }
+}
+
+/// A `pasta` gravada no computador de placa `numero`, como o `Info-dmi.txt`
+/// dela a diria.
+pub fn da_placa(pasta: crate::imagens::Pasta, numero: &str) -> crate::imagens::Pasta {
+    crate::imagens::Pasta {
+        placa: Some(
+            crate::computador::NumeroDaPlaca::novo(numero)
+                .expect("a placa dos testes tem a forma de um UUID"),
+        ),
+        ..pasta
+    }
+}
+
+/// A `pasta` com o `arca-descricao.txt` que diria `descricao` (L-3).
+pub fn com_descricao(pasta: crate::imagens::Pasta, descricao: &str) -> crate::imagens::Pasta {
+    crate::imagens::Pasta {
+        descricao: Some(descricao.to_string()),
+        ..pasta
+    }
+}
+
 /// A `operacao` com a imagem e o disco de sempre dos testes,
 /// `2026-08-22_Apps` e `nvme0n1`, no que ela nomeia.
 ///

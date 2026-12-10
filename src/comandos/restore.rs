@@ -1460,7 +1460,7 @@ fn ensaio_da_receita(
 #[cfg(test)]
 mod testes {
     use super::*;
-    use crate::duplos::{DiscosDeMentira, momento};
+    use crate::duplos::{DiscosDeMentira, da_placa, datada, pasta_de_imagem, pasta_de_residuo};
     use crate::portas::Medida;
 
     /// O `nvme0n1-gpt.sgdisk` de `E:\2026-08-22_Apps`, copiado do dispositivo.
@@ -1484,28 +1484,27 @@ Sector size (logical/physical): 512/512 bytes
     }
 
     fn imagem_de(nome: &str, veredito: Option<Veredito>, placa: Option<&str>) -> Pasta {
-        Pasta {
-            nome: nome.to_string(),
-            tamanho_bytes: 42_614_112_256,
-            modificado_em: Some(momento("2026-08-22T09:14:02")),
-            especie: Especie::Imagem { veredito },
-            descricao: None,
-            placa: placa.map(|numero| crate::computador::NumeroDaPlaca::novo(numero).unwrap()),
+        let pasta = datada(
+            pasta_de_imagem(nome, 42_614_112_256, veredito),
+            "2026-08-22T09:14:02",
+        );
+        match placa {
+            Some(numero) => da_placa(pasta, numero),
+            None => pasta,
         }
     }
 
     /// O `WPC` e o `NOTE-TRABALHO` apresentados ao dispositivo, vistos do
     /// `WPC`.
     fn donos() -> Donos {
-        let computador = |numero: &str, nome: &str| crate::computador::Computador {
-            placa: crate::computador::NumeroDaPlaca::novo(numero).unwrap(),
-            nome: NomeDoComputador::novo(nome).unwrap(),
-        };
         Donos::novo(
             Some(crate::duplos::placa_do_wpc()),
             vec![
-                computador(crate::duplos::PLACA_DO_WPC, "WPC"),
-                computador(crate::duplos::PLACA_DO_NOTE, "NOTE-TRABALHO"),
+                crate::duplos::computador_apresentado(crate::duplos::PLACA_DO_WPC, "WPC"),
+                crate::duplos::computador_apresentado(
+                    crate::duplos::PLACA_DO_NOTE,
+                    "NOTE-TRABALHO",
+                ),
             ],
         )
     }
@@ -1514,14 +1513,7 @@ Sector size (logical/physical): 512/512 bytes
     const PLACA_DE_FORA: &str = "9A8B7C6D-1111-2222-3333-444455556666";
 
     fn residuo(nome: &str) -> Pasta {
-        Pasta {
-            nome: nome.to_string(),
-            tamanho_bytes: 512,
-            modificado_em: Some(momento("2026-08-22T03:11:00")),
-            especie: Especie::Residuo,
-            descricao: None,
-            placa: None,
-        }
+        datada(pasta_de_residuo(nome, 512), "2026-08-22T03:11:00")
     }
 
     fn retrato() -> Retrato {
