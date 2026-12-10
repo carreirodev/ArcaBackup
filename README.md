@@ -2297,7 +2297,7 @@ O `estado.json` é um JSON escrito e lido à mão, sem dependência nova:
 }
 ```
 
-`nome` e `disco` vazios são sentinela: a sondagem não opera sobre imagem nenhuma e não nomeia disco. O `computador` é o número da placa-mãe, e só a sondagem o grava: é dele que sai a pasta onde o `arca status` e o `arca resultado` procuram o desfecho. Um `estado.json` de antes da WPC-663, sem essa chave, não se lê, e o próximo comando que arma o reescreve.
+`nome` e `disco` vazios são sentinela: a sondagem não opera sobre imagem nenhuma e não nomeia disco. O `computador` é o número da placa-mãe, e toda operação o grava desde a WPC-668: é dele que sai a pasta onde o `arca status` e o `arca resultado` procuram o desfecho da sondagem e da limpeza, e é ele que diz de qual computador é o job. Um `estado.json` de antes da WPC-663, sem essa chave, não se lê, e o próximo comando que arma o reescreve.
 
 ### No dispositivo — `ARCAVAULT` (NTFS)
 
