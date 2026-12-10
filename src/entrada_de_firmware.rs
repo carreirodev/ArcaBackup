@@ -59,6 +59,15 @@ const BOOTMGR: &str = "{bootmgr}";
 /// O alvo do `/enum` que traz as entradas de firmware.
 const FIRMWARE: &str = "firmware";
 
+/// O `/enum` da releitura, como o `alvo` de [`Erro::FirmwareIlegivel`] o
+/// nomeia.
+///
+/// A forma, e nao o identificador lido: o `alvo` e `&'static str`. Ate a
+/// revisao da WPC-664 (06/12/2026) a recusa dizia `firmware`, que e o `/enum`
+/// de todas as entradas, e mandava quem investiga o `arca.log` olhar a leitura
+/// errada.
+const A_ENTRADA: &str = "{guid}";
+
 /// O que a criação da entrada de firmware deixou.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EntradaCriada {
@@ -428,7 +437,7 @@ fn releitura(
         .entradas
         .into_iter()
         .find(|entrada| entrada.identificador.eq_ignore_ascii_case(identificador))
-        .ok_or(Erro::FirmwareIlegivel { alvo: FIRMWARE })
+        .ok_or(Erro::FirmwareIlegivel { alvo: A_ENTRADA })
 }
 
 #[cfg(test)]
@@ -594,6 +603,25 @@ mod testes {
             "{erro:?}"
         );
         assert!(erro.to_string().contains("nao foi renomeada"), "{erro}");
+    }
+
+    #[test]
+    fn a_releitura_que_nao_acha_a_entrada_nomeia_o_enum_dela() {
+        // Revisao da WPC-664, 06/12/2026: a releitura de C-3 e um
+        // `bcdedit /enum {guid}`, e a recusa dizia `firmware`, que e outra
+        // leitura — a de todas as entradas e da ordem. A tela e a mesma nos
+        // dois casos; o `alvo` vai so para o `arca.log`, e e por ele que quem
+        // investiga sabe qual `/enum` voltou sem a entrada.
+        let erro = criar_a_entrada_com(
+            &entrada_com(firmware::ARCA, "partition=X:", CAMINHO_DO_EFI),
+            "",
+        )
+        .expect_err("a entrada nao voltou na releitura, e isso e recusa");
+
+        assert!(
+            matches!(erro, Erro::FirmwareIlegivel { alvo: "{guid}" }),
+            "{erro:?}"
+        );
     }
 
     #[test]

@@ -568,6 +568,11 @@ fn marcar_o_boot_unico(
 }
 
 /// Relê uma entrada especifica depois de escrever nela (C-3).
+///
+/// Pelo `/enum firmware`, e por isso a recusa nomeia `firmware`. A revisao da
+/// WPC-664 (06/12/2026) pediu outro `alvo` para esta e para a de
+/// [`crate::entrada_de_firmware`]; conferido em 10/12/2026, so a de la le o
+/// `/enum {guid}`, e so ela mudou (WPC-656).
 fn releitura(ferramenta: &dyn Firmware, identificador: &str) -> Resultado<EntradaDeFirmware> {
     firmware::enumerar(ferramenta, FIRMWARE)?
         .entradas
