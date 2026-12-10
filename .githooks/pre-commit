@@ -3,7 +3,7 @@
 # Formatação, clippy, documentação e a suíte, antes de deixar commitar.
 #
 # Fica em `.githooks/` e não em `.git/hooks/` de propósito: assim ele é
-# versionado, e uma máquina nova o ganha com o `git clone`. O que falta é uma
+# versionado, e um computador novo o ganha com o `git clone`. O que falta é uma
 # linha, uma vez por cópia do repositório:
 #
 #     git config core.hooksPath .githooks

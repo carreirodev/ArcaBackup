@@ -24,7 +24,7 @@ O ARCA transforma um disco externo qualquer (SSD, HD ou pendrive) num **disposit
                                     │            │  executa a receita sozinho
                                     │            │  escreve arca-fim.txt
                                     │            │  poweroff
- arca resultado  ◀──────────────────┼────────────┘  (você religa a máquina)
+ arca resultado  ◀──────────────────┼────────────┘  (você religa o computador)
    ├─ lê o desfecho e confere o selo
    ├─ desarma o dispositivo
    └─ devolve o Windows ao topo da ordem de boot
@@ -70,7 +70,7 @@ O ARCA transforma um disco externo qualquer (SSD, HD ou pendrive) num **disposit
 
 - Uma ferramenta de **linha de comando** para Windows, escrita em Rust.
 - Um **preparador de dispositivos**: `arca prepare` pega um disco externo qualquer, particiona, instala o Clonezilla e cria a entrada de boot.
-- Um **disparador de operações desatendidas**: backup, restauração, verificação e sondagem — cada uma é um boot único que roda sozinho e, no fim, reinicia de volta ao Windows (a sondagem, a verificação e a restauração) ou desliga a máquina (o backup, [ADR-0032](docs/adr/0032-a-receita-volta-ao-windows-menos-no-backup.md)).
+- Um **disparador de operações desatendidas**: backup, restauração, verificação e sondagem — cada uma é um boot único que roda sozinho e, no fim, reinicia de volta ao Windows (a sondagem, a verificação e a restauração) ou desliga o computador (o backup, [ADR-0032](docs/adr/0032-a-receita-volta-ao-windows-menos-no-backup.md)).
 - Um **colhedor de desfechos**: na volta, ele lê o arquivo que o Clonezilla deixou, confere o selo, e diz o que aconteceu.
 
 ### Não é
@@ -201,7 +201,7 @@ O carimbo resolve isso:
 0.1.0 (aeef837 2026-08-24)                      ← árvore limpa
 0.1.0 (aeef837 2026-08-24, arvore suja)         ← havia mudanças não commitadas
 0.1.0 (aeef837 2026-08-24, arvore desconhecida) ← o `git status` não respondeu
-0.1.0 (sem git)                                 ← sem git na máquina, ou fora de um clone
+0.1.0 (sem git)                                 ← sem git no computador, ou fora de um clone
 ```
 
 > **`arvore suja` conta arquivos não rastreados também.** Um fonte novo que ainda não entrou no git muda o que o binário faz tanto quanto um fonte editado. E o carimbo **nunca derruba um build**: um carimbo ausente é informação a menos, e parar a compilação por causa dele seria pior do que o problema que ele resolve.
@@ -232,9 +232,9 @@ test result: ok. 753 passed; 0 failed; 0 ignored
      Running tests\b10_nada_e_apagado.rs ............ 2 passed
      Running tests\e10_preparar_o_dispositivo.rs .... 28 passed
      Running tests\e11_verificar_a_imagem.rs ........ 9 passed
-     Running tests\e12_sondar_a_maquina.rs .......... 18 passed
+     Running tests\e12_sondar_o_computador.rs .......... 18 passed
      Running tests\e1_dispositivo_conectado.rs ...... 5 passed
-     Running tests\e2_firmware_desta_maquina.rs ..... 6 passed
+     Running tests\e2_firmware_deste_computador.rs ..... 6 passed
      Running tests\e4_desarmar_o_dispositivo.rs ..... 6 passed
      Running tests\e7_armar_o_dispositivo.rs ........ 9 passed
      Running tests\e8_colher_o_desfecho.rs .......... 6 passed
@@ -246,7 +246,7 @@ test result: ok. 753 passed; 0 failed; 0 ignored
 
 **862 testes, e nenhum deles pede UAC.**
 
-Alguns testes de integração falam com o hardware desta mesa (o dispositivo conectado, o `bcdedit` desta máquina). Eles **se pulam sozinhos** quando o hardware não está lá, imprimindo o motivo:
+Alguns testes de integração falam com o hardware desta mesa (o dispositivo conectado, o `bcdedit` deste computador). Eles **se pulam sozinhos** quando o hardware não está lá, imprimindo o motivo:
 
 ```
 pulado: nenhum dispositivo ARCA conectado
@@ -257,7 +257,7 @@ Isso é deliberado: o teste não mente dizendo que passou sobre algo que não ol
 Para rodar um arquivo só, ou um teste só:
 
 ```powershell
-cargo test --test e12_sondar_a_maquina        # um arquivo de integração
+cargo test --test e12_sondar_o_computador # um arquivo de integração
 cargo test montar_backup                      # todo teste cujo nome contenha isso
 cargo test -- --nocapture                     # mostra o que os testes imprimem
 ```
@@ -477,7 +477,7 @@ arca desarmar             # devolve o dispositivo ao estado inerte
 
 Transforma um disco qualquer num dispositivo ARCA: apaga a tabela de partição, cria as duas partições, rotula, instala o Clonezilla, instala o ARCA e cria a entrada de boot no firmware.
 
-> ⚠️ **É a única operação do ARCA que destrói dados sem reiniciar a máquina.** E é a única que roda antes de existirem os rótulos pelos quais todas as outras se localizam.
+> ⚠️ **É a única operação do ARCA que destrói dados sem reiniciar o computador.** E é a única que roda antes de existirem os rótulos pelos quais todas as outras se localizam.
 
 #### Sintaxe
 
@@ -541,7 +541,7 @@ Com `--dispositivo` na linha, o menu **não aparece** — é o atalho de quem j�
 |---|---|---|
 | 1 | `MediaType` | O disco é **fixo** — ou de tipo que o Windows **não soube classificar**. "Não sei" recusa junto com "fixo": supor que o desconhecido é externo faria a defesa passar batido justamente onde ela mais importa |
 | 2 | `IsSystem` / `IsBoot` | É o disco do sistema ou o disco de boot **deste** boot |
-| 3 | `%SystemDrive%` | O disco carrega a letra onde o Windows que está rodando mora. É uma **segunda** pergunta, não a mesma da defesa 2: numa máquina com dois Windows as duas divergem |
+| 3 | `%SystemDrive%` | O disco carrega a letra onde o Windows que está rodando mora. É uma **segunda** pergunta, não a mesma da defesa 2: num computador com dois Windows as duas divergem |
 | 4 | Somente-leitura | Não há o que particionar |
 | 5 | Tamanho | Menor que 17,6 GB — os 1600 MiB do `ARCABOOT` mais os 16 GiB mínimos do `ARCAVAULT` |
 | 6 | `--dry-run` de primeira classe | É a **única forma de ver o plano de partições sem executá-lo** |
@@ -603,7 +603,7 @@ A velocidade e quanto falta são os mesmos números que julgam a fonte lenta, e 
 arca prepare --dispositivo 1 --iso D:\clonezilla-live-3.3.5-3-amd64.zip
 ```
 
-O SHA256 é conferido do mesmo jeito; só o `curl` é pulado. É o que salva quando a máquina que precisa preparar o dispositivo é justamente a que está sem Windows e sem rede.
+O SHA256 é conferido do mesmo jeito; só o `curl` é pulado. É o que salva quando o computador que precisa preparar o dispositivo é justamente o que está sem Windows e sem rede.
 
 **E o arquivo que passa fica guardado neste PC** (PR-2). No pré-voo, ele é copiado para o `.parcial`, conferido de novo e só então renomeado para o pacote guardado, e o próximo `arca prepare` sem `--iso` não baixa. Assim, quem baixou pelo navegador copia o arquivo uma vez por PC, e não a cada preparo. O arquivo do `--iso` fica onde está, e este preparo continua saindo dele: o passo 7, a extração e a cópia de PR-3. A cópia serve ao próximo preparo, e nunca recusa este. Quando ela dá certo, a tela não diz nada: o pacote já aparece como `Pacote do Clonezilla ... ok` e o preparo segue igual. Só a cópia que **não** se fez ganha uma linha, e o `arca.log` guarda o motivo completo ([ADR-0029](docs/adr/0029-a-fonte-lenta-perde-a-vez-e-o-iso-fica-guardado.md)):
 
@@ -681,7 +681,7 @@ E O QUE MAIS VAI ACONTECER:
      sozinho (PR-3)
   Uma entrada de boot chamada `ARCA` e criada no firmware, apontando para o
      ARCABOOT — e tirada da ordem permanente logo em seguida, para que
-     ligar a maquina continue subindo o Windows (C-5)
+     ligar o computador continue subindo o Windows (C-5)
   O proprio `arca.exe` e instalado no ARCABOOT, porque o que julga uma
      restauracao nao pode morar no disco que ela substitui (§4.1)
 
@@ -707,7 +707,7 @@ Dispositivo pronto.
   O `grub.cfg` esta INERTE: bootar neste dispositivo abre o menu do
   Clonezilla e espera alguem (§4.4). Nada roda sozinho ate um `arca backup`.
   A entrada de firmware existe e esta FORA da ordem permanente — ligar a
-  maquina continua subindo o Windows, com ou sem este dispositivo conectado.
+  computador continua subindo o Windows, com ou sem este dispositivo conectado.
 
   O ARCAVAULT esta em D: e o ARCABOOT em E:. As letras mudam de uma
   conexao para outra; os rotulos, nao — e e por rotulo que o ARCA acha o
@@ -778,7 +778,7 @@ Proximo passo:  arca sondar
 arca sondar [--dry-run]
 ```
 
-**Não aceita argumento nenhum**, e a ausência é decisão. Os outros três comandos que armam nomeiam uma imagem; a sondagem pergunta *"que discos há nesta máquina?"* — uma pergunta sem sujeito a escolher, feita justamente no dispositivo que ainda não tem imagem. Um argumento aqui seria um valor que receita nenhuma usa, e a linha de comando o recusa em vez de ignorar em silêncio.
+**Não aceita argumento nenhum**, e a ausência é decisão. Os outros três comandos que armam nomeiam uma imagem; a sondagem pergunta *"que discos há neste computador?"* — uma pergunta sem sujeito a escolher, feita justamente no dispositivo que ainda não tem imagem. Um argumento aqui seria um valor que receita nenhuma usa, e a linha de comando o recusa em vez de ignorar em silêncio.
 
 #### Por que ele existe
 
@@ -788,8 +788,8 @@ Há duas fontes para esse arquivo:
 
 | Fonte | Descreve | Existe quando |
 |---|---|---|
-| O `blkdev.list` de dentro de cada imagem **deste computador** | a máquina de **quando o backup foi feito** | há pelo menos uma imagem deste computador no dispositivo |
-| O `blkdev.list` da sondagem **deste computador** | a máquina de **agora** | depois de um `arca sondar` neste computador |
+| O `blkdev.list` de dentro de cada imagem **deste computador** | o computador de **quando o backup foi feito** | há pelo menos uma imagem deste computador no dispositivo |
+| O `blkdev.list` da sondagem **deste computador** | o computador de **agora** | depois de um `arca sondar` neste computador |
 
 Havendo as duas, **a sondagem ganha**, e a divergência é dita na tela — nunca resolvida em silêncio.
 
@@ -841,7 +841,7 @@ Num computador que **já tem** a entrada, a tela não fala dela: quem cuida da e
 
 #### É a mais barata das operações
 
-A receita da sondagem **não chama programa nenhum do Clonezilla** — nem `ocs-sr`, nem `ocs-chkimg` — e nada é escrito fora do `ARCAVAULT`. O pior caso é a máquina parar num menu, que é chato e não destrói nada. É a única operação de que isso se pode dizer: a limpeza ([§6.10](#610-arca-clean)) também não chama programa do Clonezilla, mas o `wipefs` dela grava no disco.
+A receita da sondagem **não chama programa nenhum do Clonezilla** — nem `ocs-sr`, nem `ocs-chkimg` — e nada é escrito fora do `ARCAVAULT`. O pior caso é o computador parar num menu, que é chato e não destrói nada. É a única operação de que isso se pode dizer: a limpeza ([§6.10](#610-arca-clean)) também não chama programa do Clonezilla, mas o `wipefs` dela grava no disco.
 
 #### A confirmação é uma tecla
 
@@ -935,7 +935,7 @@ Imagens em ARCAVAULT:
 
 ### 6.3 `arca backup`
 
-Monta a receita de backup, arma o boot único e reinicia a máquina. Do outro lado, o Clonezilla faz um `savedisk` do disco de sistema, verifica a imagem que acabou de criar e desliga.
+Monta a receita de backup, arma o boot único e reinicia o computador. Do outro lado, o Clonezilla faz um `savedisk` do disco de sistema, verifica a imagem que acabou de criar e desliga.
 
 #### Sintaxe
 
@@ -972,7 +972,7 @@ O nome é julgado **antes de tocar no dispositivo**: um nome recusado não preci
    - **C-10** — o `ARCAVAULT` e o volume de boot estão em discos físicos diferentes, como dois dispositivos meio prontos? (Mais de um dispositivo inteiro já foi recusado no passo 2.)
    - **O computador está apresentado?** O dispositivo tem de conhecê-lo, e o firmware dele tem de ter a entrada `ARCA`. Faltando uma das duas, recusa e manda rodar `arca sondar` ([ADR-0030](docs/adr/0030-um-dispositivo-serve-a-varios-computadores.md)). A placa-mãe sem número único também é recusada aqui: ela nunca pode ser apresentada.
 6. **Lê a Inicialização Rápida** (B-5) — direto do registro, em `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Power` → `HiberbootEnabled`. Nunca do `powercfg /a`, que responde traduzido. Valor ausente é **"não se sabe"**, nunca "desativada".
-7. **Roda `chkdsk /scan`** no volume do **sistema** (B-6) — julgado pelo **código de saída**, nunca pelo texto, que vem traduzido. Leva ~16 s nesta máquina.
+7. **Roda `chkdsk /scan`** no volume do **sistema** (B-6) — julgado pelo **código de saída**, nunca pelo texto, que vem traduzido. Leva ~16 s neste computador.
 8. **Descobre o disco de origem** no oráculo (§4.5). Se a linha dele traz uma sobra de outro sistema no disco inteiro, como um `zfs_member`, recusa aqui. Sendo `zfs_member`, a recusa manda rodar `arca clean` ([§6.10](#610-arca-clean)); sendo outra sobra, manda tirá-la fora do ARCA e rodar `arca sondar` (ver o diagnóstico de erros). O `--dry-run` avisa a mesma coisa no pré-voo, com o mesmo conselho.
 9. **Pede a confirmação por extenso** — o nome da imagem, comparação exata, uma tentativa só.
 10. **Arma**: grava a receita, reaponta a entrada de firmware, marca o boot único — e **relê cada uma** para provar que aconteceu. A entrada é a primeira: se a releitura mostra que ela não ficou apontando para o dispositivo, o comando recusa aqui, sem ter gravado receita nem marcado boot único (C-6).
@@ -1011,7 +1011,7 @@ Digite o nome do backup para confirmar: 2026-08-22_Apps
   Selo do job ..................... 7d2d2f5153625b38
   Desfecho esperado em ............ E:\ARCA-LOGS\backup-2026-08-22_Apps\arca-fim.txt
 
-A maquina vai reiniciar agora e desligar sozinha ao terminar.
+O computador vai reiniciar agora e desligar sozinho ao terminar.
 AO TERMINAR: remova o SSD antes de religar.
 
 Reiniciando...
@@ -1091,7 +1091,7 @@ Lê o desfecho do job pendente, julga-o pelo **selo**, desarma o dispositivo, de
 arca resultado
 ```
 
-Sem argumentos. É o comando que se roda **depois que a máquina voltou**, com o dispositivo conectado: religada por você, depois de um backup, ou reiniciada sozinha de volta ao Windows, depois de uma restauração, de uma verificação ou de uma sondagem. Depois do backup, o dispositivo é reconectado, porque foi removido antes de religar.
+Sem argumentos. É o comando que se roda **depois que o computador voltou**, com o dispositivo conectado: religado por você, depois de um backup, ou reiniciado sozinho de volta ao Windows, depois de uma restauração, de uma verificação ou de uma sondagem. Depois do backup, o dispositivo é reconectado, porque foi removido antes de religar.
 
 #### O que ele faz, na ordem
 
@@ -1346,7 +1346,7 @@ arca verify <NOME> [--completo] [--dry-run]
 |---|---|---|
 | Pergunta | *Os bytes que estão aqui são os que o Clonezilla gravou?* | *Esta imagem é restaurável?* |
 | Como | Soma cada arquivo listado no `MD5SUMS` e compara, **no Windows** | Arma um boot único que só roda o `ocs-chkimg` |
-| Reinicia | **não** | **sim** — e a máquina volta ao Windows sozinha |
+| Reinicia | **não** | **sim** — e o computador volta ao Windows sozinho |
 | Escreve | nada | o `arca-check.log` da imagem |
 | Muda a coluna do `arca list` | **não** | **sim** |
 | Custo medido | 202,8 s em 39,7 GB (≈ 200 MB/s) | 5 min 12 s na mesma imagem, mais o boot |
@@ -1434,7 +1434,7 @@ erro: a imagem `2026-08-22_Apps` foi reprovada: 2 arquivo(s) com erro, listados 
 arca verify 2026-08-22_Apps --completo
 ```
 
-Desarma primeiro, pede a confirmação digitada e reinicia — como os outros comandos que armam. E **pede a confirmação mesmo não destruindo nada**, pelo mesmo motivo que o `arca backup` a pede: a máquina vai reiniciar duas vezes, e quem digitou `--completo` sem ler está a um Enter de perder o que estiver aberto.
+Desarma primeiro, pede a confirmação digitada e reinicia — como os outros comandos que armam. E **pede a confirmação mesmo não destruindo nada**, pelo mesmo motivo que o `arca backup` a pede: o computador vai reiniciar duas vezes, e quem digitou `--completo` sem ler está a um Enter de perder o que estiver aberto.
 
 ```
 
@@ -1991,13 +1991,13 @@ O primeiro preparo de cada versão do Clonezilla começa baixando 488,6 MB no pr
 
 > Se você já tinha outro dispositivo ARCA conectado, **desconecte um dos dois agora**. O ARCA opera um por vez.
 
-### Passo 4 — Sondar a máquina
+### Passo 4 — Sondar o computador
 
 ```powershell
 arca sondar
 ```
 
-Aceita o nome sugerido com Enter (ou digita outro) e responde `s`. A máquina reinicia, roda o `lsblk` sozinha e **volta ao Windows**. Os ~1 min 40 s medidos são de quando a sondagem ainda desligava, e não incluem o boot do Windows.
+Aceita o nome sugerido com Enter (ou digita outro) e responde `s`. O computador reinicia, roda o `lsblk` sozinho e **volta ao Windows**. Os ~1 min 40 s medidos são de quando a sondagem ainda desligava, e não incluem o boot do Windows.
 
 **Quando o Windows voltar**, rode:
 
@@ -2027,13 +2027,13 @@ arca backup 2026-08-24_Primeiro
 
 Leia o pré-voo. Se algo estiver amarelo — Inicialização Rápida ligada, `chkdsk` acusando —, o ARCA diz o comando que resolve. Digite o nome da imagem por extenso.
 
-A máquina reinicia. **Não há mais nenhuma tela**: o Clonezilla monta o `ARCAVAULT`, faz o `savedisk`, roda o `ocs-chkimg` sobre a imagem que acabou de criar, escreve o desfecho e **desliga** — o backup é a operação que desliga, porque quem o arma vai embora ([ADR-0032](docs/adr/0032-a-receita-volta-ao-windows-menos-no-backup.md)).
+O computador reinicia. **Não há mais nenhuma tela**: o Clonezilla monta o `ARCAVAULT`, faz o `savedisk`, roda o `ocs-chkimg` sobre a imagem que acabou de criar, escreve o desfecho e **desliga** — o backup é a operação que desliga, porque quem o arma vai embora ([ADR-0032](docs/adr/0032-a-receita-volta-ao-windows-menos-no-backup.md)).
 
 > ⚠️ **Ao desligar, remova o dispositivo antes de religar.** O ciclo de boot pelo dispositivo põe a entrada dele na frente da ordem permanente — enquanto ele estiver conectado, todo reinício boota nele.
 
 ### Passo 7 — Colher
 
-Religue a máquina sem o dispositivo, reconecte-o e rode:
+Religue o computador sem o dispositivo, reconecte-o e rode:
 
 ```powershell
 arca resultado
@@ -2055,7 +2055,7 @@ arca verify 2026-08-24_Primeiro --completo # a imagem é restaurável? (reinicia
 arca restore
 ```
 
-Escolhe o número, confere o disco de destino que a tela mostra, digita o nome por extenso. A máquina reinicia, restaura e **reinicia de novo sozinha, de volta ao Windows**.
+Escolhe o número, confere o disco de destino que a tela mostra, digita o nome por extenso. O computador reinicia, restaura e **reinicia de novo sozinho, de volta ao Windows**.
 
 > **Se em vez do Windows aparecer o Clonezilla de novo**, o firmware bootou no dispositivo no reinício do fim. Isso **não restaura de novo**: a receita vê que este job já rodou, não faz nada e desliga (trava 1 de S-7). Aí sim, remova o dispositivo, religue, e só então reconecte. O `grub.cfg` continua armado até o `arca resultado`, que é quem o desarma.
 
@@ -2137,8 +2137,8 @@ poweroff
 | **Trava 2:** a placa não é a de quem armou | O dispositivo foi levado a outro computador. Uma restauração gravaria a imagem por cima do disco errado. Um `dmidecode` que falha também cai aqui: na dúvida, nada roda |
 | `ARCA_FIM` no fim | É o que separa um desfecho completo de um truncado por desligamento no meio |
 | `sleep 20` | Dá tempo de o `echo` chegar ao disco antes de o `poweroff` ou o `reboot` cortar, e de quem está na frente da tela ler a linha da trava |
-| `reboot; exit` depois do miolo (restauração, verificação, sondagem, limpeza) | Devolve a máquina ao Windows sem ninguém ligá-la. O `exit` é necessário porque o `reboot`, como o `poweroff`, **não interrompe o shell**: sem ele o `bash` cairia no `ARCA_FIM` comum e no `poweroff` do fim, e desligaria a máquina que acabou de pedir para reiniciar |
-| `poweroff` no fim comum | É onde caem o **backup** (quem o arma vai embora, e a máquina desliga; [ADR-0030](docs/adr/0030-um-dispositivo-serve-a-varios-computadores.md)) e as **duas recusas**, em qualquer receita. Uma recusa que reiniciasse, num firmware que insiste no dispositivo, bootaria de novo, recusaria de novo e reiniciaria para sempre |
+| `reboot; exit` depois do miolo (restauração, verificação, sondagem, limpeza) | Devolve o computador ao Windows sem ninguém ligá-lo. O `exit` é necessário porque o `reboot`, como o `poweroff`, **não interrompe o shell**: sem ele o `bash` cairia no `ARCA_FIM` comum e no `poweroff` do fim, e desligaria o computador que acabou de pedir para reiniciar |
+| `poweroff` no fim comum | É onde caem o **backup** (quem o arma vai embora, e o computador desliga; [ADR-0030](docs/adr/0030-um-dispositivo-serve-a-varios-computadores.md)) e as **duas recusas**, em qualquer receita. Uma recusa que reiniciasse, num firmware que insiste no dispositivo, bootaria de novo, recusaria de novo e reiniciaria para sempre |
 
 O miolo de cada receita é o que vem abaixo, e ele não mudou com as travas: usa os caminhos inteiros, como antes. As travas e o `cd` são código novo, e rodaram em hardware em 08/12/2026 (WPC-676): um backup com o `cd` concluiu aprovado, a trava 1 recusou um segundo boot do mesmo job, e a trava 2 recusou dois computadores que não eram o que armou. Veja o [ADR-0031](docs/adr/0031-a-receita-se-recusa-a-rodar-de-novo-ou-noutro-computador.md). O `reboot; exit` do fim da restauração, da verificação, da sondagem e da limpeza **ainda não rodou em hardware**: espera a conferência final do projeto num outro HD. O que o protege até lá é que a trava 1 já está provada, e que ela recusa e desliga se o firmware bootar o dispositivo em vez do Windows.
 
@@ -2178,7 +2178,7 @@ fi
 
 Sem verificação: aqui não há imagem nova para conferir. O log do Clonezilla vai para dentro do `ARCA-LOGS`, no `ARCAVAULT` — **que a restauração não toca**. A imagem substitui o disco interno, e o desfecho sobrevive num disco que não estava no caminho.
 
-Depois do miolo: `echo ARCA_FIM >> arca-fim.txt; sleep 20; reboot; exit` — a máquina volta ao Windows.
+Depois do miolo: `echo ARCA_FIM >> arca-fim.txt; sleep 20; reboot; exit` — o computador volta ao Windows.
 
 ### Miolo da verificação (`verify --completo`)
 
@@ -2191,7 +2191,7 @@ fi
 
 Note o `>>` no `arca-check.log`, onde o backup usa `>`: lá a imagem acabou de nascer e o log não existe; aqui ele existe, e o `>` **trunca ao abrir** — um desligamento nessa janela deixaria uma imagem boa com o log em zero byte.
 
-Depois do miolo: `echo ARCA_FIM >> arca-fim.txt; sleep 20; reboot; exit` — a máquina volta ao Windows.
+Depois do miolo: `echo ARCA_FIM >> arca-fim.txt; sleep 20; reboot; exit` — o computador volta ao Windows.
 
 ### Miolo da sondagem
 
@@ -2204,7 +2204,7 @@ fi
 
 Das quatro primeiras, a única que **não chama programa nenhum do Clonezilla**, e a única cuja pasta leva o número da placa-mãe do computador, e não o nome de uma imagem. A limpeza, que veio depois, tem as duas características (e a mesma pasta por computador), mas grava no disco. O `2>&1` aponta para o próprio `blkdev.list`: falhando o `lsblk`, o arquivo fica com a mensagem dele em vez de vazio, e a próxima sessão lê **qual** flag foi recusada em vez de deduzir.
 
-Depois do miolo: `echo ARCA_FIM >> arca-fim.txt; sleep 20; reboot; exit` — a máquina volta ao Windows.
+Depois do miolo: `echo ARCA_FIM >> arca-fim.txt; sleep 20; reboot; exit` — o computador volta ao Windows.
 
 ### Miolo da limpeza
 
@@ -2226,7 +2226,7 @@ lsblk -i -o KNAME,NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL > /home/partimag/ARCA-L
 | O `mkdir -p` antes dele | De rede: o `arca clean` recusa o computador sem sondagem, e a pasta já existe. Sem ele, uma pasta que faltasse faria o `>` falhar e a resposta sumir |
 | O `arca-wipefs.log` | Registro, e nunca juiz. O `wipefs --no-act` escreve a mesma frase *"were erased"* do comando de verdade; quem diz o que ficou no disco é a lista nova |
 
-Depois do miolo: `echo ARCA_FIM >> arca-fim.txt; sleep 20; reboot; exit` — a máquina volta ao Windows. O texto do issue da WPC-677 dizia que desligava; a regra do ADR-0032 veio um dia depois, e a limpeza entra nela ([ADR-0033](docs/adr/0033-a-limpeza-e-a-segunda-operacao-que-grava-no-disco.md)).
+Depois do miolo: `echo ARCA_FIM >> arca-fim.txt; sleep 20; reboot; exit` — o computador volta ao Windows. O texto do issue da WPC-677 dizia que desligava; a regra do ADR-0032 veio um dia depois, e a limpeza entra nela ([ADR-0033](docs/adr/0033-a-limpeza-e-a-segunda-operacao-que-grava-no-disco.md)).
 
 **A receita inteira, byte a byte**, como o ensaio a imprime para a placa `4C4C4544-0042-3510-8052-B4C04F4D3732`, o disco `nvme0n1` e um selo de exemplo — a mesma string que `recursos/ensaio-da-receita.sh` roda num bash de verdade (1295 caracteres):
 
@@ -2278,7 +2278,7 @@ Que imprime a receita gerada ao lado da que rodou em hardware, para comparação
 
 | Caminho | Quem escreve | Quem lê | O que é |
 |---|---|---|---|
-| `boot\grub\grub.cfg` | ARCA (armar/desarmar) e o pacote do Clonezilla | o grub, no boot | **A receita.** Único arquivo de que a máquina depende para bootar |
+| `boot\grub\grub.cfg` | ARCA (armar/desarmar) e o pacote do Clonezilla | o grub, no boot | **A receita.** Único arquivo de que o computador depende para bootar |
 | `arca\estado.json` | ARCA, ao armar e ao colher | ARCA (`resultado`, `status`) | O job: selo, operação, nome, disco, computador, momento, situação |
 | `arca\arca.exe` | ARCA (`prepare`) | você, quando o Windows não boota | O próprio ARCA, fora do disco que a restauração substitui |
 | `EFI\boot\bootx64.efi`, `live\` | o pacote do Clonezilla | o firmware | O ambiente de boot |
@@ -2468,7 +2468,7 @@ erro: a operacao nao deu certo
 - O computador voltou direto para o Windows, no tempo de um reinício normal? O firmware ignorou o boot único, mesmo com a entrada conferida. Aconteceu em 06/12/2026 com dois dispositivos, e o `arca status` não mostrava nada de errado. Faça um boot pelo dispositivo uma vez, à mão, pelo menu de boot do firmware (F8, F11 ou F12, conforme a placa): espere o menu do Clonezilla, desligue e arme de novo. Mexer na ordem de boot não reproduziu o problema, e por isso o ARCA não tem o que conferir antes de reiniciar (WPC-661).
 - O dispositivo estava conectado no momento do reinício?
 - A entrada de firmware ainda aponta para o `ARCABOOT` deste dispositivo? (`arca status`)
-- O `grub.cfg` do dispositivo ainda tem a receita? Se o Clonezilla abriu o menu e alguém desligou a máquina, o dispositivo continua armado.
+- O `grub.cfg` do dispositivo ainda tem a receita? Se o Clonezilla abriu o menu e alguém desligou o computador, o dispositivo continua armado.
 
 O comando desarma e encerra o job de qualquer forma — ausência de desfecho é um veredito.
 
@@ -2616,9 +2616,9 @@ A lista com o motivo de cada um vem impressa logo acima desta mensagem. As causa
 
 Nenhuma dessas recusas tem opção de forçar.
 
-### A máquina passou a bootar no Clonezilla sozinha
+### O computador passou a bootar no Clonezilla sozinho
 
-O ciclo de boot pelo dispositivo põe a entrada dele na frente da ordem permanente. É o que o aviso de C-9 previne no backup, que desliga — remover o dispositivo antes de religar. Na sondagem, na verificação e na restauração a máquina reinicia sozinha, e o que se vê é o Clonezilla de volta, que desliga sem fazer nada (trava 1 de S-7). Para consertar:
+O ciclo de boot pelo dispositivo põe a entrada dele na frente da ordem permanente. É o que o aviso de C-9 previne no backup, que desliga — remover o dispositivo antes de religar. Na sondagem, na verificação e na restauração o computador reinicia sozinho, e o que se vê é o Clonezilla de volta, que desliga sem fazer nada (trava 1 de S-7). Para consertar:
 
 ```powershell
 arca resultado      # ele devolve o {bootmgr} ao topo da ordem
@@ -2845,7 +2845,7 @@ src/
 
 ```powershell
 cargo test                                # 878 testes
-cargo test --test e12_sondar_a_maquina    # um arquivo
+cargo test --test e12_sondar_o_computador    # um arquivo
 cargo test -- --nocapture                 # mostrando o que os testes imprimem
 ```
 
@@ -2870,7 +2870,7 @@ Ele passa calado e só fala quando reprova. Numa emergência, `git commit
 
 **O workflow semanal** (`.github/workflows/semanal.yml`), que roda os mesmos
 passos num Windows que não é esta mesa, toda segunda às 06:00 UTC. Ele alcança o
-que o hook não alcança: um commit feito de outra máquina, um `--no-verify`, uma
+que o hook não alcança: um commit feito de outro computador, um `--no-verify`, uma
 dependência que mudou debaixo do `Cargo.lock`, ou um lint novo que veio com o
 Rust da semana. Dá para rodá-lo à mão pelo `workflow_dispatch`, sem esperar
 segunda.
@@ -2881,14 +2881,14 @@ dispositivo ARCA num runner, e o `bcdedit` recusa o `/enum` sem privilégio.
 | Arquivo | O que prova |
 |---|---|
 | `tests/e1_dispositivo_conectado.rs` | A descoberta acha **o hardware desta mesa** |
-| `tests/e2_firmware_desta_maquina.rs` | O parser lê o que o `bcdedit` **de verdade** escreve |
+| `tests/e2_firmware_deste_computador.rs` | O parser lê o que o `bcdedit` **de verdade** escreve |
 | `tests/e4_desarmar_o_dispositivo.rs` | O desarmar devolve o inerte no dispositivo real |
 | `tests/e7_armar_o_dispositivo.rs` | A ordem das três gravações e a releitura de cada uma |
 | `tests/e8_colher_o_desfecho.rs` | A colheita contra o desfecho real |
 | `tests/e9_restaurar_o_disco.rs` | R-7 contra o `MSFT_Disk` e o `sgdisk` da imagem |
 | `tests/e10_preparar_o_dispositivo.rs` | As sete defesas contra a estrutura medida |
 | `tests/e11_verificar_a_imagem.rs` | O `MD5SUMS` e o `certutil` |
-| `tests/e12_sondar_a_maquina.rs` | SD-1 a SD-6 |
+| `tests/e12_sondar_o_computador.rs` | SD-1 a SD-6 |
 | `tests/repasse_de_argumentos.rs` | **C-7 e C-8 contra o Windows de verdade** — quem julga se o escape está certo é o parser do Windows, não uma reimplementação dele |
 | `tests/s1_nenhum_acesso_raw.rs` | S-1 como propriedade da arquitetura |
 | `tests/s6_o_tempo_nao_decide.rs` | S-6: nenhum módulo que julga desfecho alcança o tempo |
@@ -2987,7 +2987,7 @@ O primeiro existe porque os testes provam o que a **string** contém, e não o q
 | **Dispositivo** | O disco externo (SSD, HD ou pendrive) que carrega o Clonezilla e as imagens juntos, com as partições `ARCABOOT` e `ARCAVAULT`. O que separa um disco de um dispositivo é o `arca prepare` — e não haver sido comprado como tal, nem o tipo do aparelho | pendrive, mídia, unidade, drive |
 | **Preparar** | Transformar um disco num dispositivo. É a **única** operação que destrói dados sem reiniciar | formatar, instalar, inicializar |
 | **Pacote guardado** | A cópia conferida do zip do Clonezilla neste PC, em `%LOCALAPPDATA%\ARCA\`, de onde o `arca prepare` sem `--iso` tira o Clonezilla. Vem de um download ou de um `--iso` que passou no SHA256. É conferida pelo SHA256 a cada uso. **Não é a cópia de PR-3**, que mora no `ARCAVAULT` do dispositivo e que o passo 5 do próximo preparo apaga | cache, cópia local, pacote baixado, ISO |
-| **`ARCABOOT`** | A partição FAT32 de onde a máquina boota. Guarda o Clonezilla, o `grub.cfg` e o estado do job. **Sempre fora da imagem**. O rótulo é `ARCABOOT`, ou `ARCA-<texto>` quando o dispositivo tem nome (C-16) | partição de boot, EFI |
+| **`ARCABOOT`** | A partição FAT32 de onde o computador boota. Guarda o Clonezilla, o `grub.cfg` e o estado do job. **Sempre fora da imagem**. O rótulo é `ARCABOOT`, ou `ARCA-<texto>` quando o dispositivo tem nome (C-16) | partição de boot, EFI |
 | **`ARCAVAULT`** | A partição NTFS onde as imagens e os logs ficam. É o que o Clonezilla monta como `/home/partimag` | repositório, storage, cofre |
 | **Imagem** | Uma pasta no `ARCAVAULT` com o resultado de um `savedisk`. Nomeada por você, **nunca sobrescrita** | backup, snapshot, ponto de restauração |
 | **Resíduo** | Pasta de imagem **sem `MD5SUMS`** — rastro de um backup interrompido. Não é imagem, e o ARCA nunca escreve por cima de uma | imagem corrompida, imagem parcial |
@@ -3004,7 +3004,7 @@ O primeiro existe porque os testes provam o que a **string** contém, e não o q
 | **Armar** | Gravar a receita no `grub.cfg` e marcar o boot único no firmware. **É o ponto sem volta** | agendar, disparar |
 | **Desarmar** | Devolver o `grub.cfg` ao estado inerte e limpar a marca de boot único. Acontece **incondicionalmente** como primeiro passo de todo comando que arma | cancelar, limpar, resetar |
 | **Boot único** | O `bootsequence` do `{fwbootmgr}`: a marca que manda o firmware bootar por uma entrada **no próximo reinício, uma vez só**. O firmware a consome ao usá-la | BootNext, boot temporário |
-| **Ordem permanente** | O `displayorder` do `{fwbootmgr}`: por onde a máquina boota quando ninguém pediu nada. Ela **é** a `BootOrder` da NVRAM, e tem quatro donos — nenhum deles é o ARCA armando | BootOrder, boot padrão |
+| **Ordem permanente** | O `displayorder` do `{fwbootmgr}`: por onde o computador boota quando ninguém pediu nada. Ela **é** a `BootOrder` da NVRAM, e tem quatro donos — nenhum deles é o ARCA armando | BootOrder, boot padrão |
 | **Estado inerte** | O `grub.cfg` sem `menuentry` do ARCA e com `set default="live-default"`, e o firmware sem `bootsequence`. Um dispositivo inerte boota no menu do Clonezilla e espera alguém | estado limpo, estado original |
 | **Selo** | Identificador aleatório gerado ao armar, embutido na receita e devolvido pelo Clonezilla junto do desfecho. **É o que liga um desfecho ao job que o produziu** — o relógio do Clonezilla não serve para isso | id, timestamp |
 | **Job fantasma** | Um desfecho encontrado no dispositivo que não pertence ao job pendente. Reconhecível porque o selo não bate | job órfão, estado sujo |

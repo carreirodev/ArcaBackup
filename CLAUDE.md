@@ -12,7 +12,7 @@ O `README.md` documenta os comandos, as receitas byte a byte, o diagnóstico de 
 
 ```powershell
 cargo test                                  # a suíte inteira
-cargo test --test e12_sondar_a_maquina      # um arquivo de integração
+cargo test --test e12_sondar_o_computador   # um arquivo de integração
 cargo test montar_backup                    # todo teste cujo nome contenha isso
 cargo test -- --nocapture                   # mostrando o que os testes imprimem
 cargo fmt --all --check
@@ -61,7 +61,7 @@ Os comentários deste projeto não dizem o que o código faz: dizem **por que el
 
 - **Três testes varrem `src/` atrás de padrões proibidos**, e falham nomeando um arquivo que você não tocou: `s1_nenhum_acesso_raw.rs` (acesso raw a disco), `s6_o_tempo_nao_decide.rs` (código que julga desfecho alcançando o relógio) e `b10_nada_e_apagado.rs` (qualquer forma de exclusão).
 - **`recursos/capturas/` é evidência, não fixture ajustável.** São saídas que outra ferramenta escreveu, e os testes de integração dizem explicitamente que o oráculo deles está fora deste repositório. Nunca edite uma captura para um teste passar.
-- **`.gitattributes` protege as duas coisas que a normalização quebraria**: `recursos/capturas/** -text`, porque o `bcdedit` escreve CRLF e o parser precisa aguentar o que chega dele em produção; e `*.sh text eol=lf`, porque um shebang com `\r` falha dizendo "bad interpreter", sem falar em fim de linha. Todo o resto é LF por `* text=auto eol=lf`, no índice e no checkout, seja qual for o `core.autocrlf` da máquina: um arquivo novo que precise guardar CRLF, como outra captura, tem de morar em `recursos/capturas/` ou ganhar uma regra `-text` própria.
+- **`.gitattributes` protege as duas coisas que a normalização quebraria**: `recursos/capturas/** -text`, porque o `bcdedit` escreve CRLF e o parser precisa aguentar o que chega dele em produção; e `*.sh text eol=lf`, porque um shebang com `\r` falha dizendo "bad interpreter", sem falar em fim de linha. Todo o resto é LF por `* text=auto eol=lf`, no índice e no checkout, seja qual for o `core.autocrlf` do computador: um arquivo novo que precise guardar CRLF, como outra captura, tem de morar em `recursos/capturas/` ou ganhar uma regra `-text` própria.
 - **C-2 proíbe não-ASCII na receita**, que é a string gravada no `grub.cfg` — é regra do conteúdo da receita, não dos identificadores do Rust.
 - **Contagens envelhecem sozinhas.** Quantos testes a suíte tem, quantos ADRs há: o README já traz dois números diferentes entre si e o PRD um terceiro. Ao escrever documentação, aponte para a coisa em vez de contá-la.
 

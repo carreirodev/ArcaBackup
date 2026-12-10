@@ -4,7 +4,7 @@
 # `.githooks/pre-commit`, que roda os mesmos passos — formatação, clippy,
 # documentação e a suíte — antes de deixar commitar.
 # Este workflow existe para as coisas que o hook não alcança — um commit feito
-# de outra máquina, um `--no-verify`, uma dependência que mudou debaixo do
+# de outro computador, um `--no-verify`, uma dependência que mudou debaixo do
 # `Cargo.lock`, ou um lint novo que veio com o Rust da semana.
 #
 # `workflow_dispatch` fica ligado para dar para rodar à mão sem esperar segunda.
@@ -43,7 +43,7 @@ jobs:
         run: cargo rustdoc --lib -- -D warnings
 
       # Os testes que leem o hardware desta mesa — o `grub.cfg` do dispositivo,
-      # o `bcdedit` da máquina — sabem pular quando o oráculo não está lá, e
+      # o `bcdedit` do computador — sabem pular quando o oráculo não está lá, e
       # aqui ele nunca está: não há dispositivo ARCA conectado num runner, e o
       # `bcdedit` recusa o `/enum` sem privilégio. O que sobra é a suíte que
       # não depende de hardware, e ela é a maior parte.
