@@ -31,7 +31,7 @@
 use arca::grub;
 use arca::menuentry;
 use arca::nome::Nome;
-use arca::receita::{Disco, Operacao, Pedido, Receita, Selo};
+use arca::receita::{Disco, Operacao, OperacaoPedida, Pedido, Receita, Selo};
 
 const INERTE: &str = include_str!("../recursos/capturas/grub-inerte-arcaboot.cfg");
 
@@ -44,9 +44,10 @@ const RESERVADO: usize = 512;
 fn pedido_do_marco() -> Pedido {
     Pedido {
         computador: arca::duplos::placa_do_wpc(),
-        operacao: Operacao::Backup,
-        nome: Some(Nome::novo("2026-08-22_Apps").expect("nome valido")),
-        disco: Some(Disco::novo("nvme0n1").expect("disco valido")),
+        operacao: OperacaoPedida::Backup {
+            nome: Nome::novo("2026-08-22_Apps").expect("nome valido"),
+            disco: Disco::novo("nvme0n1").expect("disco valido"),
+        },
         selo: Selo::novo("7d2d2f5153625b38").expect("o selo que o arca-fim.txt devolveu"),
     }
 }
@@ -134,16 +135,24 @@ fn main() {
     // restauracao e a verificacao levam o `reboot` depois do miolo, e a mais
     // longa podia deixar de ser a de backup. Medido em 08/12/2026, continua
     // sendo: 1510 parametros, contra 1450 da verificacao e 1304 da restauracao.
-    let nome_maximo = "A".repeat(arca::nome::LIMITE);
-    for (operacao, disco) in [
-        (Operacao::Backup, Some("nvme0n1")),
-        (Operacao::Restauracao, Some("nvme0n1")),
-        (Operacao::Verificacao, None),
+    let nome_maximo = Nome::novo(&"A".repeat(arca::nome::LIMITE)).expect("o teto de B-2");
+    let disco = Disco::novo("nvme0n1").expect("disco valido");
+    for pedida in [
+        OperacaoPedida::Backup {
+            nome: nome_maximo.clone(),
+            disco: disco.clone(),
+        },
+        OperacaoPedida::Restauracao {
+            nome: nome_maximo.clone(),
+            disco: disco.clone(),
+        },
+        OperacaoPedida::Verificacao {
+            nome: nome_maximo.clone(),
+        },
     ] {
+        let operacao = pedida.tipo();
         let pior = Receita::montar(&Pedido {
-            operacao,
-            nome: Some(Nome::novo(&nome_maximo).expect("o teto de B-2")),
-            disco: disco.map(|nome| Disco::novo(nome).expect("disco valido")),
+            operacao: pedida,
             ..pedido_do_marco()
         })
         .expect("cabe, e e o que o §10.2.3 preve");
@@ -172,9 +181,9 @@ fn main() {
     // depende de B-2: leva a placa duas vezes, na pasta dela e na da sondagem,
     // e o disco uma.
     let limpeza = Receita::montar(&Pedido {
-        operacao: Operacao::Limpeza,
-        nome: None,
-        disco: Some(Disco::novo("nvme0n1").expect("disco valido")),
+        operacao: OperacaoPedida::Limpeza {
+            disco: Disco::novo("nvme0n1").expect("disco valido"),
+        },
         ..pedido_do_marco()
     })
     .expect("cabe");

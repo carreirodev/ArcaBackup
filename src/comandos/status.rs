@@ -189,18 +189,7 @@ fn ler_o_job(
         return EstadoDoJob::Colhido { estado };
     }
 
-    // O `estado.json` ja passou pelo leitor, que cobra a coerencia de que a
-    // pasta sai. A recusa aqui e de um estado que ninguem escreve, e ela e
-    // dita como as outras: o estado nao serve.
-    let pasta_do_log = match estado.pasta_do_log() {
-        Ok(pasta) => pasta,
-        Err(recusa) => {
-            return EstadoDoJob::Ilegivel {
-                motivo: recusa.to_string(),
-            };
-        }
-    };
-
+    let pasta_do_log = estado.pasta_do_log();
     let onde = estado::caminho_do_desfecho(raiz_do_vault, &pasta_do_log);
 
     // Pelo mesmo caminho: "nao ha desfecho" quer dizer que o boot nao
@@ -671,11 +660,12 @@ fn secao_do_job(leitura: &Leitura, estado: &EstadoDoJob) -> String {
 #[cfg(test)]
 mod testes {
     use super::*;
-    use crate::duplos::{ArquivosEmMemoria, ArquivosQueRecusam, RelogioParado, momento, volume};
+    use crate::duplos::{
+        ArquivosEmMemoria, ArquivosQueRecusam, RelogioParado, momento, operacao_de_exemplo, volume,
+    };
     use crate::estado::{MomentoDoArmar, Situacao};
     use crate::imagens::{Especie, Veredito};
-    use crate::nome::Nome;
-    use crate::receita::{Disco, Operacao, Selo};
+    use crate::receita::{Operacao, OperacaoPedida, Selo};
 
     const PT: &str = include_str!("../../recursos/capturas/bcdedit-enum-firmware-pt.txt");
     const LEGADO: &str =
@@ -693,9 +683,7 @@ mod testes {
         Estado {
             computador: crate::duplos::placa_do_wpc(),
             selo: Selo::novo(DO_JOB).unwrap(),
-            comando: Operacao::Backup,
-            nome: Some(Nome::novo("2026-08-22_Apps").unwrap()),
-            disco: Some(Disco::novo("nvme0n1").unwrap()),
+            operacao: operacao_de_exemplo(Operacao::Backup),
             armado_em: MomentoDoArmar::agora(&RelogioParado::em("2026-08-22T18:14:03")),
             situacao: Situacao::Armado,
         }
@@ -1346,8 +1334,7 @@ mod testes {
         // job aparece pelo que ele e.
         let saida = com_estado(EstadoDoJob::Pendente {
             estado: crate::estado::Estado {
-                comando: crate::receita::Operacao::Verificacao,
-                disco: None,
+                operacao: operacao_de_exemplo(Operacao::Verificacao),
                 ..estado_gravado()
             },
             desfecho: Encontrado::SemArquivo,
@@ -1369,9 +1356,7 @@ mod testes {
         // de crases vazio no lugar do nome.
         let saida = com_estado(EstadoDoJob::Pendente {
             estado: crate::estado::Estado {
-                comando: crate::receita::Operacao::Sondagem,
-                nome: None,
-                disco: None,
+                operacao: OperacaoPedida::Sondagem,
                 ..estado_gravado()
             },
             desfecho: Encontrado::SemArquivo,

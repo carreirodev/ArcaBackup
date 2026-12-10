@@ -30,7 +30,7 @@ use arca::grub;
 use arca::menuentry;
 use arca::nome::Nome;
 use arca::portas::{Arquivos, Firmware};
-use arca::receita::{Disco, Operacao, Pedido, Receita, Selo};
+use arca::receita::{Disco, OperacaoPedida, Pedido, Receita, Selo};
 use std::path::PathBuf;
 
 const INERTE: &str = include_str!("../recursos/capturas/grub-inerte-arcaboot.cfg");
@@ -86,9 +86,10 @@ fn gerenciador() -> Option<firmware::Leitura> {
 fn receita() -> Receita {
     Receita::montar(&Pedido {
         computador: arca::duplos::placa_do_wpc(),
-        operacao: Operacao::Backup,
-        nome: Some(Nome::novo("2026-08-22_Apps").expect("nome valido")),
-        disco: Some(Disco::novo("nvme0n1").expect("disco valido")),
+        operacao: OperacaoPedida::Backup {
+            nome: Nome::novo("2026-08-22_Apps").expect("nome valido"),
+            disco: Disco::novo("nvme0n1").expect("disco valido"),
+        },
         selo: Selo::novo("a3f1c9e07b2d4856").expect("selo valido"),
     })
     .expect("a receita e valida por C-2")

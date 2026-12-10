@@ -59,7 +59,7 @@ use crate::imagens::{self, Especie, Pasta, Veredito};
 use crate::nome::Nome;
 use crate::portas::{Arquivos, DiscoFisico};
 use crate::prevoo;
-use crate::receita::{Disco, Operacao, Pedido, Receita, Selo};
+use crate::receita::{Disco, Operacao, OperacaoPedida, Pedido, Receita, Selo};
 use std::fmt;
 use std::path::Path;
 
@@ -1218,9 +1218,10 @@ pub fn executar(contexto: &Contexto, nome_pedido: Option<&str>) -> Resultado<()>
         contexto.relogio,
         &armar::Pedir {
             dispositivo: &dispositivo,
-            operacao: Operacao::Restauracao,
-            nome: Some(&nome),
-            disco: Some(&destino.disco),
+            operacao: OperacaoPedida::Restauracao {
+                nome: nome.clone(),
+                disco: destino.disco.clone(),
+            },
             computador: &placa,
         },
     )?;
@@ -1430,9 +1431,10 @@ fn ensaio_da_receita(
 ) -> Resultado<String> {
     // O selo de verdade nasce ao armar. Este e de ensaio, e a saida o diz.
     let receita = Receita::montar(&Pedido {
-        operacao: Operacao::Restauracao,
-        nome: Some(nome.clone()),
-        disco: Some(destino.disco.clone()),
+        operacao: OperacaoPedida::Restauracao {
+            nome: nome.clone(),
+            disco: destino.disco.clone(),
+        },
         computador: placa.clone(),
         selo: Selo::de_ensaio(),
     })

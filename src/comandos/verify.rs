@@ -50,7 +50,7 @@ use crate::formato::{dia_e_mes, linha, tamanho};
 use crate::imagens::{self, Especie, Pasta, Veredito};
 use crate::md5sums;
 use crate::nome::Nome;
-use crate::receita::{Operacao, Pedido, Receita, Selo};
+use crate::receita::{Operacao, OperacaoPedida, Pedido, Receita, Selo};
 use crate::verificacao::{self, Andamento, Conferencia, Plano};
 use std::fmt;
 use std::path::Path;
@@ -410,11 +410,7 @@ fn armada(
         contexto.relogio,
         &armar::Pedir {
             dispositivo,
-            operacao: Operacao::Verificacao,
-            nome: Some(nome),
-            // A verificacao nao nomeia disco: o `ocs-chkimg` opera sobre a
-            // imagem. Quem cobra essa coerencia e `Receita::montar`.
-            disco: None,
+            operacao: OperacaoPedida::Verificacao { nome: nome.clone() },
             computador: &placa,
         },
     )?;
@@ -461,9 +457,7 @@ pub fn montar_o_armado(armado: &armar::Armado) -> String {
 fn ensaio_da_receita(nome: &Nome, placa: &crate::computador::NumeroDaPlaca) -> Resultado<String> {
     // O selo de verdade nasce ao armar. Este e de ensaio, e a saida o diz.
     let receita = Receita::montar(&Pedido {
-        operacao: Operacao::Verificacao,
-        nome: Some(nome.clone()),
-        disco: None,
+        operacao: OperacaoPedida::Verificacao { nome: nome.clone() },
         computador: placa.clone(),
         selo: Selo::de_ensaio(),
     })

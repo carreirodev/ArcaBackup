@@ -27,10 +27,10 @@
 //! armar é o ponto sem volta.
 
 use arca::blkdev::{self, Fonte, Lista, Origem, SemNome};
-use arca::duplos::{ArquivosEmMemoria, PLACA_DO_WPC, momento, placa_do_wpc};
+use arca::duplos::{ArquivosEmMemoria, PLACA_DO_WPC, momento, operacao_de_exemplo, placa_do_wpc};
 use arca::estado::Estado;
 use arca::nome::Nome;
-use arca::receita::{Disco, Operacao, Pedido, Receita, Selo, Sujeito};
+use arca::receita::{Operacao, OperacaoPedida, Pedido, Receita, Selo, Sujeito};
 use arca::sondagem;
 use std::path::Path;
 
@@ -65,9 +65,7 @@ const DA_IMAGEM: &str = concat!(
 fn receita_da_sondagem() -> Receita {
     Receita::montar(&Pedido {
         computador: placa_do_wpc(),
-        operacao: Operacao::Sondagem,
-        nome: None,
-        disco: None,
+        operacao: OperacaoPedida::Sondagem,
         selo: Selo::de_ensaio(),
     })
     .expect("a receita da sondagem passa por C-2")
@@ -352,9 +350,9 @@ fn sd4_o_estado_de_uma_sondagem_da_a_volta_sem_nome_de_imagem() {
 
     let estado = Estado::de_json(&json).expect("o estado de uma sondagem é legível");
 
-    assert_eq!(estado.comando, Operacao::Sondagem);
-    assert_eq!(estado.nome, None);
-    assert_eq!(estado.disco, None);
+    assert_eq!(estado.operacao.tipo(), Operacao::Sondagem);
+    assert_eq!(estado.operacao.imagem(), None);
+    assert_eq!(estado.operacao.disco(), None);
     assert_eq!(estado.computador, placa_do_wpc());
     assert_eq!(estado.descricao(), "sondagem");
 }
@@ -537,7 +535,8 @@ fn a_tela_nao_estima_quanto_tempo_o_boot_do_clonezilla_leva() {
 fn a_sondagem_e_a_unica_das_quatro_que_nao_nomeia_imagem_nem_disco() {
     // A matriz inteira, num lugar só. Os dois eixos são independentes — a
     // verificação **não** nomeia disco e **nomeia** imagem —, e é isso que
-    // impede o `estado.json` de aceitar metade das combinações.
+    // impede o `estado.json` de aceitar metade das combinações. Desde a
+    // WPC-656 a matriz é a forma do `OperacaoPedida`, e o teste a lê dele.
     let matriz = [
         (Operacao::Backup, true, true),
         (Operacao::Restauracao, true, true),
@@ -546,27 +545,32 @@ fn a_sondagem_e_a_unica_das_quatro_que_nao_nomeia_imagem_nem_disco() {
     ];
 
     for (operacao, nomeia_imagem, nomeia_disco) in matriz {
+        let pedida = operacao_de_exemplo(operacao);
         assert_eq!(
-            operacao.nomeia_imagem(),
+            pedida.imagem().is_some(),
             nomeia_imagem,
             "{}",
             operacao.nome()
         );
-        assert_eq!(operacao.nomeia_disco(), nomeia_disco, "{}", operacao.nome());
-
-        // E `Receita::montar` cobra as duas, nos dois sentidos. O terceiro
-        // eixo, o computador, e so da sondagem (WPC-663).
         assert_eq!(
-            operacao.nomeia_computador(),
+            pedida.disco().is_some(),
+            nomeia_disco,
+            "{}",
+            operacao.nome()
+        );
+
+        // O terceiro eixo, o computador na pasta do desfecho, e so da
+        // sondagem entre as quatro (WPC-663).
+        let placa = placa_do_wpc();
+        assert_eq!(
+            matches!(pedida.sujeito(&placa), Sujeito::Computador(_)),
             operacao == Operacao::Sondagem,
             "{}",
             operacao.nome()
         );
         let montada = Receita::montar(&Pedido {
             computador: placa_do_wpc(),
-            operacao,
-            nome: nomeia_imagem.then(|| Nome::novo("2026-08-22_Apps").unwrap()),
-            disco: nomeia_disco.then(|| Disco::novo("nvme0n1").unwrap()),
+            operacao: pedida,
             selo: Selo::de_ensaio(),
         });
         assert!(

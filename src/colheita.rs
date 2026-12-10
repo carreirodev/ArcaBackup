@@ -197,7 +197,7 @@ fn colher_o_job_de_outro(
     // Pelo selo, e pela mesma leitura do `arca resultado` (S-6): a pasta e a
     // do job, e na sondagem e a do computador que armou, que o `estado.json`
     // traz.
-    let pasta_do_log = estado_do_job.pasta_do_log().map_err(Erro::EstadoRecusado)?;
+    let pasta_do_log = estado_do_job.pasta_do_log();
     let desfecho = resultado::ler_o_desfecho(
         contexto.arquivos,
         &raiz_do_vault,
@@ -205,7 +205,7 @@ fn colher_o_job_de_outro(
         &estado_do_job,
     );
 
-    let pasta = match &estado_do_job.nome {
+    let pasta = match estado_do_job.operacao.imagem() {
         Some(nome) => imagens::enumerar(contexto.arquivos, &raiz_do_vault)?
             .into_iter()
             .find(|pasta| pasta.nome.eq_ignore_ascii_case(nome.como_texto())),
@@ -414,8 +414,12 @@ pub fn falha_do_job_de_outro(antes: &AntesDoComando) -> Option<String> {
         return None;
     };
     job.encerramento.as_ref()?;
-    resultado::julgar_o_conjunto(&job.desfecho, job.pasta.as_ref(), job.estado.comando)
-        .map(|porque| format!("o job do {} colhido acima: {porque}", job.de))
+    resultado::julgar_o_conjunto(
+        &job.desfecho,
+        job.pasta.as_ref(),
+        job.estado.operacao.tipo(),
+    )
+    .map(|porque| format!("o job do {} colhido acima: {porque}", job.de))
 }
 
 /// O job de outro computador que a colheita acabou de encerrar, e o desarme
@@ -480,9 +484,9 @@ pub fn montar(antes: &AntesDoComando) -> String {
 /// so onde dizer `Havia` seria mentira: o ensaio, que nao colhe, e o job que
 /// continuou pendente.
 fn linha_do_job(job: &JobDeOutro) -> String {
-    let operacao = match &job.estado.nome {
-        Some(nome) => format!("{} {nome}", job.estado.comando.nome()),
-        None => job.estado.comando.nome().to_string(),
+    let operacao = match job.estado.operacao.imagem() {
+        Some(nome) => format!("{} {nome}", job.estado.operacao.tipo().nome()),
+        None => job.estado.operacao.tipo().nome().to_string(),
     };
     let resumo = resumo(job);
     let de = &job.de;
@@ -543,7 +547,10 @@ fn resumo(job: &JobDeOutro) -> String {
 /// imagem de origem, e o veredito dela nao fala desta operacao.
 fn veredito_que_desmente(job: &JobDeOutro) -> String {
     use crate::receita::Operacao;
-    if !matches!(job.estado.comando, Operacao::Backup | Operacao::Verificacao) {
+    if !matches!(
+        job.estado.operacao.tipo(),
+        Operacao::Backup | Operacao::Verificacao
+    ) {
         return String::new();
     }
     match job.pasta.as_ref().map(|pasta| &pasta.especie) {
@@ -915,11 +922,20 @@ mod testes {
         o_wpc_fez_o_backup_da_noite(&mesa, &wpc);
         antes_do_comando(&mesa.em(&note, false));
 
+        let do_wpc = mesa.estado();
+        let disco = do_wpc
+            .operacao
+            .disco()
+            .cloned()
+            .expect("o backup nomeia o disco");
         let do_note = Estado {
             computador: NumeroDaPlaca::novo(PLACA_DO_NOTE).unwrap(),
-            nome: Some(crate::nome::Nome::novo("2026-12-06_Trabalho").unwrap()),
+            operacao: crate::receita::OperacaoPedida::Backup {
+                nome: crate::nome::Nome::novo("2026-12-06_Trabalho").unwrap(),
+                disco,
+            },
             situacao: Situacao::Armado,
-            ..mesa.estado()
+            ..do_wpc
         };
         estado::gravar(&mesa.arquivos, Path::new(ESTADO), &do_note).unwrap();
 

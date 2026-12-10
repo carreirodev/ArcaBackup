@@ -307,8 +307,9 @@ const ESPERA_NO_FIM: u32 = 20;
 /// terceira a confere. A **sondagem** nao: ela roda `lsblk`, grava a saida e
 /// termina (desligava ate a WPC-671), e existe justamente para o dispositivo que **nao tem imagem
 /// nenhuma** (§4.5, P-26). Por isso o `nome` do [`Pedido`] e do
-/// [`crate::estado::Estado`] passa a ser opcional, como o `disco` passou a ser
-/// na E11 — e pelo mesmo argumento, que esta em [`Operacao::nomeia_imagem`].
+/// [`crate::estado::Estado`] passou a ser opcional, como o `disco` ja era
+/// desde a E11 — e pelo mesmo argumento, que desde a WPC-656 mora em
+/// [`OperacaoPedida`], o tipo que trocou os dois `Option`.
 ///
 /// Ver `docs/adr/0019-a-sondagem-e-a-quarta-operacao.md`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -397,62 +398,6 @@ impl Operacao {
         }
     }
 
-    /// Se esta operacao nomeia um disco na receita.
-    ///
-    /// O `savedisk` e o `restoredisk` nomeiam; o `ocs-chkimg` opera sobre a
-    /// **imagem**, e nao sobre disco nenhum, e o `lsblk` da sondagem olha
-    /// todos. E o que faz o `disco` do [`Pedido`] e do
-    /// [`crate::estado::Estado`] ser opcional a partir da E11.
-    ///
-    /// A limpeza nomeia: o `wipefs` grava num disco so, o que a sondagem
-    /// mostrou com a sobra (WPC-677).
-    pub fn nomeia_disco(self) -> bool {
-        match self {
-            Operacao::Backup | Operacao::Restauracao | Operacao::Limpeza => true,
-            Operacao::Verificacao | Operacao::Sondagem => false,
-        }
-    }
-
-    /// Se esta operacao nomeia uma imagem.
-    ///
-    /// # Por que isto e um segundo eixo, e nao o mesmo de [`nomeia_disco`]
-    ///
-    /// Os dois separam coisas diferentes, e a verificacao e a prova: ela **nao**
-    /// nomeia disco e **nomeia** imagem. Juntar os dois num campo so faria a
-    /// coerencia do `estado.json` parar de cobrir metade das combinacoes.
-    ///
-    /// A sondagem e a unica que nao nomeia nenhuma das duas: ela pergunta
-    /// *"que discos ha nesta maquina?"*, e a pergunta nao tem sujeito a
-    /// escolher. E por isso que a pasta do log dela nao leva nome
-    /// ([`pasta_do_log`]) e que o `nome` do [`Pedido`] e opcional.
-    ///
-    /// A limpeza tambem nao nomeia imagem: ela grava no disco, e nao le nem
-    /// escreve imagem nenhuma (WPC-677).
-    ///
-    /// [`nomeia_disco`]: Operacao::nomeia_disco
-    pub fn nomeia_imagem(self) -> bool {
-        match self {
-            Operacao::Backup | Operacao::Restauracao | Operacao::Verificacao => true,
-            Operacao::Sondagem | Operacao::Limpeza => false,
-        }
-    }
-
-    /// Se a pasta do desfecho desta operacao leva o numero da placa do
-    /// computador (WPC-663).
-    ///
-    /// A sondagem, e e o terceiro eixo pelo mesmo motivo do segundo: ela nao
-    /// nomeia imagem, e a pasta dela precisava de um sujeito para deixar de ser
-    /// uma so. Com um sujeito, cada computador tem a sua, e a de um nao
-    /// substitui a de outro (ADR-0030). A limpeza entra pelo mesmo motivo
-    /// (WPC-677): sem imagem, o sujeito dela e o computador cujo disco ela
-    /// limpa.
-    pub fn nomeia_computador(self) -> bool {
-        match self {
-            Operacao::Sondagem | Operacao::Limpeza => true,
-            Operacao::Backup | Operacao::Restauracao | Operacao::Verificacao => false,
-        }
-    }
-
     /// Se a receita, depois de rodar o miolo, reinicia o computador em vez de
     /// desligar (WPC-671).
     ///
@@ -505,6 +450,98 @@ impl fmt::Display for Sujeito<'_> {
         match self {
             Sujeito::Imagem(nome) => write!(f, "{nome}"),
             Sujeito::Computador(placa) => write!(f, "{placa}"),
+        }
+    }
+}
+
+/// A operacao e o que ela nomeia: a imagem, o disco, os dois ou nenhum.
+///
+/// # Um tipo so desde a WPC-656, e o que ele trocou
+///
+/// Ate 10/12/2026 a operacao andava com dois `Option` ao lado, o `nome` e o
+/// `disco`, no [`Pedido`], no [`crate::armar::Pedir`] e no
+/// [`crate::estado::Estado`]. A coerencia entre os tres era cobrada em tres
+/// lugares — [`Receita::montar`], o leitor do `estado.json` e o sujeito do
+/// estado —, e os dois que nao eram o leitor recusavam o que nenhum codigo do
+/// ARCA montava. A revisao da WPC-663 (06/12/2026) pegou o custo: acrescentar o
+/// `computador`, quando ainda era `Option`, obrigou a escrever `None` em
+/// cerca de 25 literais de teste.
+///
+/// Aqui cada operacao leva exatamente o que nomeia, e uma combinacao
+/// incoerente nao se monta. Quem ainda a recusa e so o leitor do
+/// `estado.json`, porque o arquivo vem do dispositivo e e fronteira de
+/// confianca; dali para dentro nao ha o que conferir.
+///
+/// # Os dois eixos, e por que sao dois
+///
+/// Nomear um disco e nomear uma imagem separam coisas diferentes, e a
+/// verificacao e a prova: ela **nao** nomeia disco e **nomeia** imagem. O
+/// `savedisk` e o `restoredisk` nomeiam os dois; o `ocs-chkimg` opera sobre a
+/// imagem, e nao sobre disco nenhum (E11); a limpeza nomeia o disco em que o
+/// `wipefs` grava, e nao le nem escreve imagem nenhuma (WPC-677). A sondagem e
+/// a unica que nao nomeia nenhum dos dois: ela pergunta *"que discos ha neste
+/// computador?"*, o `lsblk` olha todos, e a pergunta nao tem sujeito a escolher
+/// (E12).
+///
+/// O computador nao e um terceiro campo daqui. Toda operacao o leva desde a
+/// WPC-675, e por isso ele mora ao lado, no [`Pedido`] e no
+/// [`crate::estado::Estado`], e e passado a [`OperacaoPedida::sujeito`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OperacaoPedida {
+    Backup { nome: Nome, disco: Disco },
+    Restauracao { nome: Nome, disco: Disco },
+    Verificacao { nome: Nome },
+    Sondagem,
+    Limpeza { disco: Disco },
+}
+
+impl OperacaoPedida {
+    pub fn tipo(&self) -> Operacao {
+        match self {
+            OperacaoPedida::Backup { .. } => Operacao::Backup,
+            OperacaoPedida::Restauracao { .. } => Operacao::Restauracao,
+            OperacaoPedida::Verificacao { .. } => Operacao::Verificacao,
+            OperacaoPedida::Sondagem => Operacao::Sondagem,
+            OperacaoPedida::Limpeza { .. } => Operacao::Limpeza,
+        }
+    }
+
+    /// A imagem que a operacao nomeia, quando nomeia uma.
+    pub fn imagem(&self) -> Option<&Nome> {
+        match self {
+            OperacaoPedida::Backup { nome, .. }
+            | OperacaoPedida::Restauracao { nome, .. }
+            | OperacaoPedida::Verificacao { nome } => Some(nome),
+            OperacaoPedida::Sondagem | OperacaoPedida::Limpeza { .. } => None,
+        }
+    }
+
+    /// O disco que a receita nomeia, quando a operacao nomeia um.
+    pub fn disco(&self) -> Option<&Disco> {
+        match self {
+            OperacaoPedida::Backup { disco, .. }
+            | OperacaoPedida::Restauracao { disco, .. }
+            | OperacaoPedida::Limpeza { disco } => Some(disco),
+            OperacaoPedida::Verificacao { .. } | OperacaoPedida::Sondagem => None,
+        }
+    }
+
+    /// O que da nome a pasta do desfecho: a imagem, ou o `computador` que
+    /// arma nas duas que nao nomeiam imagem.
+    ///
+    /// A sondagem pelo computador desde a WPC-663: sem imagem, a pasta dela
+    /// precisava de um sujeito para deixar de ser uma so, e com ele cada
+    /// computador tem a sua, e a de um nao substitui a de outro (ADR-0030). A
+    /// limpeza pelo mesmo motivo (WPC-677): o sujeito dela e o computador cujo
+    /// disco ela limpa.
+    pub fn sujeito<'a>(&'a self, computador: &'a NumeroDaPlaca) -> Sujeito<'a> {
+        match self {
+            OperacaoPedida::Backup { nome, .. }
+            | OperacaoPedida::Restauracao { nome, .. }
+            | OperacaoPedida::Verificacao { nome } => Sujeito::Imagem(nome),
+            OperacaoPedida::Sondagem | OperacaoPedida::Limpeza { .. } => {
+                Sujeito::Computador(computador)
+            }
         }
     }
 }
@@ -656,20 +693,6 @@ pub enum RecusaDaReceita {
         tem: usize,
         teto: usize,
     },
-
-    /// A operacao e o disco nao combinam: um `savedisk` sem disco, ou um
-    /// `ocs-chkimg` com um.
-    DiscoIncoerente {
-        operacao: Operacao,
-        tem_disco: bool,
-    },
-
-    /// A operacao e a imagem nao combinam: um `savedisk` sem nome, ou uma
-    /// sondagem com um.
-    NomeIncoerente {
-        operacao: Operacao,
-        tem_nome: bool,
-    },
 }
 
 // WPC-670, 08/12/2026: a tela diz só o que aconteceu e o que fazer; o porquê
@@ -685,9 +708,11 @@ pub enum RecusaDaReceita {
 //   gravacao e a execucao, e o que se validou deixa de ser o que roda;
 // - a receita e uma linha so do `grub.cfg`, e nada nela pode quebrar linha;
 // - acima do teto o kernel trunca a linha em silencio, e uma receita truncada
-//   abre o menu interativo do Clonezilla;
-// - um disco ou um nome carregado ate uma receita que nao o usa e um valor
-//   que ninguem confere.
+//   abre o menu interativo do Clonezilla.
+//
+// Havia mais duas, de um disco ou um nome carregado ate uma receita que nao o
+// usa. Sairam na WPC-656, em 10/12/2026: o [`OperacaoPedida`] nao deixa
+// montar essa receita.
 //
 // Quase todas sao defeito do ARCA, e nao da pessoa: o nome ja passou por B-2
 // e o disco pelo validador de [`Disco`] antes de chegar aqui. So o tamanho da
@@ -723,38 +748,6 @@ impl fmt::Display for RecusaDaReceita {
                 f,
                 "a receita passa do limite ({tem} de {teto} caracteres). Use um nome de imagem mais curto"
             ),
-            RecusaDaReceita::DiscoIncoerente {
-                operacao,
-                tem_disco: true,
-            } => write!(
-                f,
-                "a operacao `{}` nao usa disco, e veio um",
-                operacao.nome()
-            ),
-            RecusaDaReceita::DiscoIncoerente {
-                operacao,
-                tem_disco: false,
-            } => write!(
-                f,
-                "a operacao `{}` precisa de um disco, e nenhum foi dado",
-                operacao.nome()
-            ),
-            RecusaDaReceita::NomeIncoerente {
-                operacao,
-                tem_nome: true,
-            } => write!(
-                f,
-                "a operacao `{}` nao usa imagem, e veio um nome",
-                operacao.nome()
-            ),
-            RecusaDaReceita::NomeIncoerente {
-                operacao,
-                tem_nome: false,
-            } => write!(
-                f,
-                "a operacao `{}` precisa de uma imagem, e nenhuma foi nomeada",
-                operacao.nome()
-            ),
         }
     }
 }
@@ -762,25 +755,8 @@ impl fmt::Display for RecusaDaReceita {
 /// O que se pede a uma receita.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pedido {
-    pub operacao: Operacao,
-
-    /// A imagem sobre a qual a receita opera, quando ha uma.
-    ///
-    /// `None` na sondagem e na limpeza, e [`Receita::montar`] cobra a
-    /// coerencia nos dois sentidos, como ja faz com o [`Pedido::disco`]. A sondagem pergunta
-    /// *"que discos ha nesta maquina?"*, e a pergunta nao tem imagem por
-    /// sujeito — ela existe justamente para o dispositivo que ainda nao tem
-    /// nenhuma (§4.5, P-26).
-    pub nome: Option<Nome>,
-
-    /// O disco que a receita nomeia, quando a operacao nomeia algum.
-    ///
-    /// `None` **so** na verificacao, e [`Receita::montar`] cobra a coerencia
-    /// nos dois sentidos: um backup sem disco e recusado, e uma verificacao
-    /// **com** disco tambem. O segundo importa tanto quanto o primeiro — um
-    /// disco carregado ate uma receita que nao o usa e um valor que ninguem
-    /// confere, num arquivo que arma operacao destrutiva.
-    pub disco: Option<Disco>,
+    /// A operacao, com a imagem e o disco que ela nomeia.
+    pub operacao: OperacaoPedida,
 
     /// O numero da placa do computador que arma o job. Obrigatorio nas quatro
     /// operacoes desde a WPC-675.
@@ -837,51 +813,19 @@ pub struct Receita {
 impl Receita {
     /// Monta e valida (C-2). Recusa antes de devolver, nunca depois de gravar.
     pub fn montar(pedido: &Pedido) -> Result<Receita, RecusaDaReceita> {
-        // A coerencia entre a operacao e o disco e cobrada **aqui**, nos dois
-        // sentidos, e nao dentro de cada montagem: e a unica porta por onde uma
-        // receita nasce, e um `Option` destravado dentro de `montar_backup`
-        // deixaria a incoerencia virar um `unwrap` em vez de uma recusa com
-        // nome.
-        // A coerencia da **imagem** vem primeiro, e por um motivo pratico: as
-        // tres montagens que nomeiam imagem recebem o `Nome` ja destravado, e
-        // sem esta porta cada uma teria de destrava-lo por conta — que e o
-        // `unwrap` que este bloco existe para nao haver.
-        if pedido.operacao.nomeia_imagem() != pedido.nome.is_some() {
-            return Err(RecusaDaReceita::NomeIncoerente {
-                operacao: pedido.operacao,
-                tem_nome: pedido.nome.is_some(),
-            });
-        }
-
-        let (miolo, sujeito) = match (pedido.operacao, &pedido.nome, &pedido.disco) {
-            (Operacao::Backup, Some(nome), Some(disco)) => {
-                (montar_backup(pedido, nome, disco), Sujeito::Imagem(nome))
-            }
-            (Operacao::Restauracao, Some(nome), Some(disco)) => (
-                montar_restauracao(pedido, nome, disco),
-                Sujeito::Imagem(nome),
-            ),
-            (Operacao::Verificacao, Some(nome), None) => {
-                (montar_verificacao(pedido, nome), Sujeito::Imagem(nome))
-            }
-            (Operacao::Sondagem, None, None) => {
-                let placa = &pedido.computador;
-                (montar_sondagem(pedido, placa), Sujeito::Computador(placa))
-            }
-            (Operacao::Limpeza, None, Some(disco)) => {
-                let placa = &pedido.computador;
-                (
-                    montar_limpeza(pedido, placa, disco),
-                    Sujeito::Computador(placa),
-                )
-            }
-            (operacao, _, disco) => {
-                return Err(RecusaDaReceita::DiscoIncoerente {
-                    operacao,
-                    tem_disco: disco.is_some(),
-                });
-            }
+        // Ate a WPC-656 este era o lugar que cobrava a coerencia entre a
+        // operacao, o `nome` e o `disco`, para nenhuma montagem destravar um
+        // `Option` com `unwrap`. Com o [`OperacaoPedida`] cada montagem recebe
+        // o que nomeia ja destravado, e nao ha combinacao a recusar.
+        let placa = &pedido.computador;
+        let miolo = match &pedido.operacao {
+            OperacaoPedida::Backup { nome, disco } => montar_backup(pedido, nome, disco),
+            OperacaoPedida::Restauracao { nome, disco } => montar_restauracao(pedido, nome, disco),
+            OperacaoPedida::Verificacao { nome } => montar_verificacao(pedido, nome),
+            OperacaoPedida::Sondagem => montar_sondagem(pedido, placa),
+            OperacaoPedida::Limpeza { disco } => montar_limpeza(pedido, placa, disco),
         };
+        let sujeito = pedido.operacao.sujeito(placa);
 
         let comando = envolver_nas_travas(pedido, sujeito, &miolo);
         validar(&comando)?;
@@ -918,8 +862,8 @@ impl Receita {
         ];
 
         let receita = Receita {
-            operacao: pedido.operacao,
-            pasta_do_log: pasta_do_log(pedido.operacao, sujeito),
+            operacao: pedido.operacao.tipo(),
+            pasta_do_log: pasta_do_log(pedido.operacao.tipo(), sujeito),
             comando,
             parametros,
         };
@@ -993,7 +937,7 @@ impl Receita {
 ///
 /// # A sondagem tem uma pasta **por computador**, e a anterior dele e substituida
 ///
-/// Ela nao nomeia imagem ([`Operacao::nomeia_imagem`]). Da E12 a WPC-663 nao
+/// Ela nao nomeia imagem ([`OperacaoPedida`]). Da E12 a WPC-663 nao
 /// havia o que pôr depois do hifen, a pasta era `sondagem`, e a sondagem de um
 /// computador apagava a de outro (ADR-0030). Desde a WPC-663 vai ali o numero
 /// da placa: `sondagem-4C4C4544-...`. Duas sondagens **do mesmo computador**
@@ -1115,8 +1059,8 @@ fn envolver_nas_travas(pedido: &Pedido, sujeito: Sujeito<'_>, miolo: &str) -> St
     let Pedido {
         selo, computador, ..
     } = pedido;
-    let log = log_do_job(pedido.operacao, sujeito);
-    let fecho_do_miolo = if pedido.operacao.reinicia_ao_terminar() {
+    let log = log_do_job(pedido.operacao.tipo(), sujeito);
+    let fecho_do_miolo = if pedido.operacao.tipo().reinicia_ao_terminar() {
         format!("; echo {MARCA_DO_FIM} >> {ARCA_FIM}; sleep {ESPERA_NO_FIM}; reboot; exit")
     } else {
         String::new()
@@ -1149,8 +1093,8 @@ fn envolver_nas_travas(pedido: &Pedido, sujeito: Sujeito<'_>, miolo: &str) -> St
 /// truncado (§5.5), a espera e o `poweroff` — e comum as quatro, e mora em
 /// [`envolver_nas_travas`] desde a WPC-675.
 fn montar_backup(pedido: &Pedido, nome: &Nome, disco: &Disco) -> String {
-    let marcador = pedido.operacao.marcador();
-    let desfecho = arquivo_do_desfecho(pedido.operacao, Sujeito::Imagem(nome));
+    let marcador = pedido.operacao.tipo().marcador();
+    let desfecho = arquivo_do_desfecho(pedido.operacao.tipo(), Sujeito::Imagem(nome));
     let veredito = format!("{PARTIMAG}/{nome}/{}", CHECK_LOG);
 
     format!(
@@ -1170,9 +1114,9 @@ fn montar_backup(pedido: &Pedido, nome: &Nome, disco: &Disco) -> String {
 /// lado: no backup o `ocs-chkimg` e um segundo sinal independente, e aqui o
 /// unico juiz e o Windows subir ou nao.
 fn montar_restauracao(pedido: &Pedido, nome: &Nome, disco: &Disco) -> String {
-    let marcador = pedido.operacao.marcador();
-    let log = log_do_job(pedido.operacao, Sujeito::Imagem(nome));
-    let desfecho = arquivo_do_desfecho(pedido.operacao, Sujeito::Imagem(nome));
+    let marcador = pedido.operacao.tipo().marcador();
+    let log = log_do_job(pedido.operacao.tipo(), Sujeito::Imagem(nome));
+    let desfecho = arquivo_do_desfecho(pedido.operacao.tipo(), Sujeito::Imagem(nome));
 
     // §10.2: o log mora no `ARCAVAULT`, que a restauracao nao toca. A imagem
     // substitui o `nvme0n1`, e o desfecho sobrevive num disco que nao estava
@@ -1274,8 +1218,8 @@ fn montar_restauracao(pedido: &Pedido, nome: &Nome, disco: &Disco) -> String {
 /// duas marcas nunca ficam no mesmo arquivo, porque cada verificacao o
 /// substitui. A defesa fica; o caso que ela pega e que nao ocorre.
 fn montar_verificacao(pedido: &Pedido, nome: &Nome) -> String {
-    let marcador = pedido.operacao.marcador();
-    let desfecho = arquivo_do_desfecho(pedido.operacao, Sujeito::Imagem(nome));
+    let marcador = pedido.operacao.tipo().marcador();
+    let desfecho = arquivo_do_desfecho(pedido.operacao.tipo(), Sujeito::Imagem(nome));
     let veredito = format!("{PARTIMAG}/{nome}/{}", CHECK_LOG);
 
     format!(
@@ -1350,9 +1294,9 @@ fn montar_verificacao(pedido: &Pedido, nome: &Nome) -> String {
 /// bate, e [`crate::blkdev::ler`] devolve lista vazia, que e o que ela devolve
 /// para tudo o que nao entende.
 fn montar_sondagem(pedido: &Pedido, placa: &NumeroDaPlaca) -> String {
-    let marcador = pedido.operacao.marcador();
-    let log = log_do_job(pedido.operacao, Sujeito::Computador(placa));
-    let desfecho = arquivo_do_desfecho(pedido.operacao, Sujeito::Computador(placa));
+    let marcador = pedido.operacao.tipo().marcador();
+    let log = log_do_job(pedido.operacao.tipo(), Sujeito::Computador(placa));
+    let desfecho = arquivo_do_desfecho(pedido.operacao.tipo(), Sujeito::Computador(placa));
     let saida = format!("{log}/{ARQUIVO_DA_SONDAGEM}");
 
     format!(
@@ -1399,9 +1343,9 @@ fn montar_sondagem(pedido: &Pedido, placa: &NumeroDaPlaca) -> String {
 /// sondagem de depois, e nao o texto dele: o `arca-wipefs.log` e registro
 /// para quem for investigar, e o desfecho sai do codigo de saida (R-5).
 fn montar_limpeza(pedido: &Pedido, placa: &NumeroDaPlaca, disco: &Disco) -> String {
-    let marcador = pedido.operacao.marcador();
-    let log = log_do_job(pedido.operacao, Sujeito::Computador(placa));
-    let desfecho = arquivo_do_desfecho(pedido.operacao, Sujeito::Computador(placa));
+    let marcador = pedido.operacao.tipo().marcador();
+    let log = log_do_job(pedido.operacao.tipo(), Sujeito::Computador(placa));
+    let desfecho = arquivo_do_desfecho(pedido.operacao.tipo(), Sujeito::Computador(placa));
     let sondagem = log_do_job(Operacao::Sondagem, Sujeito::Computador(placa));
 
     format!(
@@ -1533,33 +1477,43 @@ mod testes {
         depois[..depois.find(FECHAMENTO).expect("a receita fecha")].to_string()
     }
 
-    fn pedido(operacao: Operacao, nome: &str, disco: &str) -> Pedido {
+    /// O pedido do `WPC`, com o selo de sempre destes testes.
+    fn pedido(operacao: OperacaoPedida) -> Pedido {
         Pedido {
             computador: placa_do_wpc(),
             operacao,
-            nome: Some(Nome::novo(nome).expect("nome valido")),
-            disco: Some(Disco::novo(disco).expect("disco valido")),
             selo: Selo::novo("a3f1c9e07b2d4856").expect("selo valido"),
         }
     }
 
+    /// O backup da imagem `nome` no `nvme0n1`, o disco das tres capturas.
+    fn backup_de(nome: &str) -> OperacaoPedida {
+        OperacaoPedida::Backup {
+            nome: Nome::novo(nome).expect("nome valido"),
+            disco: Disco::novo("nvme0n1").expect("disco valido"),
+        }
+    }
+
+    fn restauracao_de(nome: &str) -> OperacaoPedida {
+        OperacaoPedida::Restauracao {
+            nome: Nome::novo(nome).expect("nome valido"),
+            disco: Disco::novo("nvme0n1").expect("disco valido"),
+        }
+    }
+
     fn backup() -> Receita {
-        Receita::montar(&pedido(Operacao::Backup, "2026-08-22_Apps", "nvme0n1")).unwrap()
+        Receita::montar(&pedido(backup_de("2026-08-22_Apps"))).unwrap()
     }
 
     fn restauracao() -> Receita {
-        Receita::montar(&pedido(Operacao::Restauracao, "2026-08-22_Apps", "nvme0n1")).unwrap()
+        Receita::montar(&pedido(restauracao_de("2026-08-22_Apps"))).unwrap()
     }
 
     /// A terceira, da E11. Sem disco: o `ocs-chkimg` opera sobre a imagem.
     fn verificacao() -> Receita {
-        Receita::montar(&Pedido {
-            computador: placa_do_wpc(),
-            operacao: Operacao::Verificacao,
-            nome: Some(Nome::novo("2026-08-22_Apps").expect("nome valido")),
-            disco: None,
-            selo: Selo::novo("a3f1c9e07b2d4856").expect("selo valido"),
-        })
+        Receita::montar(&pedido(OperacaoPedida::Verificacao {
+            nome: Nome::novo("2026-08-22_Apps").expect("nome valido"),
+        }))
         .unwrap()
     }
 
@@ -1584,8 +1538,7 @@ mod testes {
 
     #[test]
     fn o_ocs_sr_do_backup_e_o_que_rodou_em_hardware() {
-        let gerada =
-            Receita::montar(&pedido(Operacao::Backup, "ARCA-TESTE-02", "nvme0n1")).unwrap();
+        let gerada = Receita::montar(&pedido(backup_de("ARCA-TESTE-02"))).unwrap();
         let original = receita_da_captura(BACKUP_02);
 
         let trecho = format!("ocs-sr {FLAGS_DE_BACKUP} savedisk ARCA-TESTE-02 nvme0n1");
@@ -1604,8 +1557,7 @@ mod testes {
     fn o_ocs_chkimg_e_o_que_rodou_em_hardware() {
         // B-9 com saida redirecionada, transcrito de ARCA-TESTE-03 — a unica
         // das tres que redirecionou.
-        let gerada =
-            Receita::montar(&pedido(Operacao::Backup, "ARCA-TESTE-03", "nvme0n1")).unwrap();
+        let gerada = Receita::montar(&pedido(backup_de("ARCA-TESTE-03"))).unwrap();
         let original = receita_da_captura(BACKUP_03);
 
         let trecho = format!(
@@ -1632,8 +1584,7 @@ mod testes {
         let que_rodou = "ocs-sr -e1 auto -e2 -batch -j2 -k0 -iefi -p poweroff restoredisk ARCA-TESTE-02 nvme0n1";
         assert!(original.contains(que_rodou), "a captura mudou:\n{original}");
 
-        let gerada =
-            Receita::montar(&pedido(Operacao::Restauracao, "ARCA-TESTE-02", "nvme0n1")).unwrap();
+        let gerada = Receita::montar(&pedido(restauracao_de("ARCA-TESTE-02"))).unwrap();
         assert!(
             gerada.comando().contains(
                 "ocs-sr -e1 auto -e2 -batch -j2 -k0 -iefi -p true restoredisk ARCA-TESTE-02 nvme0n1"
@@ -2077,7 +2028,7 @@ mod testes {
         // do pedido, e nao uma fixa.
         let do_note = Receita::montar(&Pedido {
             computador: NumeroDaPlaca::novo(crate::duplos::PLACA_DO_NOTE).unwrap(),
-            ..pedido(Operacao::Backup, "2026-08-22_Apps", "nvme0n1")
+            ..pedido(backup_de("2026-08-22_Apps"))
         })
         .unwrap();
         assert!(
@@ -2304,14 +2255,7 @@ mod testes {
     /// A sondagem do `WPC`. Sem nome e sem disco: ela lê os discos do
     /// computador, e grava na pasta dele.
     fn sondagem() -> Receita {
-        Receita::montar(&Pedido {
-            computador: placa_do_wpc(),
-            operacao: Operacao::Sondagem,
-            nome: None,
-            disco: None,
-            selo: Selo::novo("a3f1c9e07b2d4856").expect("selo valido"),
-        })
-        .expect("a receita da sondagem monta")
+        Receita::montar(&pedido(OperacaoPedida::Sondagem)).expect("a receita da sondagem monta")
     }
 
     #[test]
@@ -2457,10 +2401,7 @@ mod testes {
         // segundo computador truncava a do primeiro (ADR-0030).
         let do_note = Receita::montar(&Pedido {
             computador: NumeroDaPlaca::novo(crate::duplos::PLACA_DO_NOTE).unwrap(),
-            operacao: Operacao::Sondagem,
-            nome: None,
-            disco: None,
-            selo: Selo::novo("a3f1c9e07b2d4856").unwrap(),
+            ..pedido(OperacaoPedida::Sondagem)
         })
         .unwrap();
 
@@ -2484,72 +2425,12 @@ mod testes {
         assert!(comando.contains("; sleep 20; reboot; exit;"), "{comando}");
     }
 
-    #[test]
-    fn a_sondagem_com_nome_de_imagem_e_recusada() {
-        // A coerencia do **nome**, no sentido que quase ninguem testa: a
-        // sondagem nao opera sobre imagem nenhuma, e um nome carregado ate uma
-        // receita que nao o usa e um valor que ninguem confere. E o mesmo
-        // argumento do `disco` da E11, no outro eixo.
-        let erro = Receita::montar(&Pedido {
-            computador: placa_do_wpc(),
-            operacao: Operacao::Sondagem,
-            nome: Some(Nome::novo("2026-08-22_Apps").unwrap()),
-            disco: None,
-            selo: Selo::novo("a3f1c9e07b2d4856").unwrap(),
-        })
-        .unwrap_err();
-
-        assert_eq!(
-            erro,
-            RecusaDaReceita::NomeIncoerente {
-                operacao: Operacao::Sondagem,
-                tem_nome: true
-            }
-        );
-    }
-
-    #[test]
-    fn as_tres_que_nomeiam_imagem_sem_nome_sao_recusadas() {
-        // O outro sentido, e e o que dói: a pasta do desfecho sai do nome, e um
-        // backup sem nome escreveria o desfecho na pasta da sondagem.
-        for operacao in [
-            Operacao::Backup,
-            Operacao::Restauracao,
-            Operacao::Verificacao,
-        ] {
-            let erro = Receita::montar(&Pedido {
-                computador: placa_do_wpc(),
-                operacao,
-                nome: None,
-                disco: operacao
-                    .nomeia_disco()
-                    .then(|| Disco::novo("nvme0n1").unwrap()),
-                selo: Selo::novo("a3f1c9e07b2d4856").unwrap(),
-            })
-            .unwrap_err();
-
-            assert_eq!(
-                erro,
-                RecusaDaReceita::NomeIncoerente {
-                    operacao,
-                    tem_nome: false
-                },
-                "`{}` sem nome tinha de ser recusada",
-                operacao.nome()
-            );
-        }
-    }
-
     // ────────── a limpeza (WPC-677) ──────────
 
     fn limpeza() -> Receita {
-        Receita::montar(&Pedido {
-            computador: placa_do_wpc(),
-            operacao: Operacao::Limpeza,
-            nome: None,
-            disco: Some(Disco::novo("nvme0n1").expect("disco valido")),
-            selo: Selo::novo("a3f1c9e07b2d4856").expect("selo valido"),
-        })
+        Receita::montar(&pedido(OperacaoPedida::Limpeza {
+            disco: Disco::novo("nvme0n1").expect("disco valido"),
+        }))
         .expect("a receita da limpeza monta")
     }
 
@@ -2559,10 +2440,9 @@ mod testes {
         // apagaria a GPT, a copia dela e o MBR de protecao, que foram as tres
         // linhas que sobraram no `CARR` depois do `wipefs` medido a mao.
         for disco in ["nvme0n1", "sda"] {
-            let receita = Receita::montar(&Pedido {
-                disco: Some(Disco::novo(disco).unwrap()),
-                ..limpeza_pedida()
-            })
+            let receita = Receita::montar(&pedido(OperacaoPedida::Limpeza {
+                disco: Disco::novo(disco).unwrap(),
+            }))
             .unwrap();
             let comando = receita.comando();
 
@@ -2577,16 +2457,6 @@ mod testes {
                 "{comando}"
             );
             assert_eq!(SOBRA_QUE_SE_TIRA, "zfs_member");
-        }
-    }
-
-    fn limpeza_pedida() -> Pedido {
-        Pedido {
-            computador: placa_do_wpc(),
-            operacao: Operacao::Limpeza,
-            nome: None,
-            disco: Some(Disco::novo("nvme0n1").unwrap()),
-            selo: Selo::novo("a3f1c9e07b2d4856").unwrap(),
         }
     }
 
@@ -2654,30 +2524,6 @@ mod testes {
     }
 
     #[test]
-    fn a_limpeza_sem_disco_ou_com_imagem_e_recusada() {
-        assert_eq!(
-            Receita::montar(&Pedido {
-                disco: None,
-                ..limpeza_pedida()
-            }),
-            Err(RecusaDaReceita::DiscoIncoerente {
-                operacao: Operacao::Limpeza,
-                tem_disco: false
-            })
-        );
-        assert_eq!(
-            Receita::montar(&Pedido {
-                nome: Some(Nome::novo("2026-08-22_Apps").unwrap()),
-                ..limpeza_pedida()
-            }),
-            Err(RecusaDaReceita::NomeIncoerente {
-                operacao: Operacao::Limpeza,
-                tem_nome: true
-            })
-        );
-    }
-
-    #[test]
     fn a_limpeza_passa_pelo_porteiro_de_c2_e_cabe_na_linha() {
         let receita = limpeza();
         assert!(validar(receita.comando()).is_ok());
@@ -2699,53 +2545,6 @@ mod testes {
             receita.parametros_do_grub().chars().count() < TETO_DOS_PARAMETROS,
             "a receita mais curta das quatro estourou o orcamento"
         );
-    }
-
-    #[test]
-    fn a_verificacao_com_disco_e_recusada() {
-        // A coerencia nos **dois** sentidos. Um disco carregado ate uma
-        // receita que nao o usa e um valor que ninguem confere, e o lugar de
-        // recusar e a unica porta por onde uma receita nasce.
-        let erro = Receita::montar(&Pedido {
-            computador: placa_do_wpc(),
-            operacao: Operacao::Verificacao,
-            nome: Some(Nome::novo("2026-08-22_Apps").unwrap()),
-            disco: Some(Disco::novo("nvme0n1").unwrap()),
-            selo: Selo::novo("a3f1c9e07b2d4856").unwrap(),
-        })
-        .unwrap_err();
-
-        assert_eq!(
-            erro,
-            RecusaDaReceita::DiscoIncoerente {
-                operacao: Operacao::Verificacao,
-                tem_disco: true
-            }
-        );
-    }
-
-    #[test]
-    fn backup_e_restauracao_sem_disco_sao_recusados() {
-        for operacao in [Operacao::Backup, Operacao::Restauracao] {
-            let erro = Receita::montar(&Pedido {
-                computador: placa_do_wpc(),
-                operacao,
-                nome: Some(Nome::novo("2026-08-22_Apps").unwrap()),
-                disco: None,
-                selo: Selo::novo("a3f1c9e07b2d4856").unwrap(),
-            })
-            .unwrap_err();
-
-            assert_eq!(
-                erro,
-                RecusaDaReceita::DiscoIncoerente {
-                    operacao,
-                    tem_disco: false
-                },
-                "{} sem disco tinha de ser recusado",
-                operacao.nome()
-            );
-        }
     }
 
     #[test]
@@ -2813,34 +2612,36 @@ mod testes {
         // As tres que nomeiam imagem, e nao so as duas que ja existiam na E3:
         // as travas da WPC-675 cresceram as tres, e a sondagem, sem nome, e a
         // mais curta delas (`a_sondagem_passa_pelo_porteiro_de_c2_e_cabe_na_linha`).
-        let mais_longo = "n".repeat(crate::nome::LIMITE);
+        let mais_longo =
+            Nome::novo(&"n".repeat(crate::nome::LIMITE)).expect("o nome mais longo que B-2 aceita");
+        let disco = Disco::novo("nvme0n1").unwrap();
 
         for operacao in [
-            Operacao::Backup,
-            Operacao::Restauracao,
-            Operacao::Verificacao,
+            OperacaoPedida::Backup {
+                nome: mais_longo.clone(),
+                disco: disco.clone(),
+            },
+            OperacaoPedida::Restauracao {
+                nome: mais_longo.clone(),
+                disco: disco.clone(),
+            },
+            OperacaoPedida::Verificacao {
+                nome: mais_longo.clone(),
+            },
         ] {
+            let qual = operacao.tipo().nome();
             let receita = Receita::montar(&Pedido {
-                computador: placa_do_wpc(),
-                operacao,
-                nome: Some(Nome::novo(&mais_longo).expect("o nome mais longo que B-2 aceita")),
-                disco: operacao
-                    .nomeia_disco()
-                    .then(|| Disco::novo("nvme0n1").unwrap()),
                 selo: Selo::de_ensaio(),
+                ..pedido(operacao)
             })
             .unwrap_or_else(|recusa| {
-                panic!(
-                    "o nome mais longo que B-2 aceita nao cabe na receita de {}: {recusa}",
-                    operacao.nome()
-                )
+                panic!("o nome mais longo que B-2 aceita nao cabe na receita de {qual}: {recusa}")
             });
 
             let ocupa = receita.parametros_do_grub().chars().count();
             assert!(
                 ocupa <= TETO_DOS_PARAMETROS,
-                "a {} com o nome mais longo ocupa {ocupa}, e o orcamento e {TETO_DOS_PARAMETROS}",
-                operacao.nome()
+                "a {qual} com o nome mais longo ocupa {ocupa}, e o orcamento e {TETO_DOS_PARAMETROS}"
             );
         }
     }
@@ -2879,11 +2680,11 @@ mod testes {
         // este teste monta o `Nome` por dentro, para exercitar a barreira que
         // fica **depois** dela.
         let receita = Receita::montar(&Pedido {
-            computador: placa_do_wpc(),
-            operacao: Operacao::Backup,
-            nome: Some(Nome::sem_julgar_para_teste(&"n".repeat(400))),
-            disco: Some(Disco::novo("nvme0n1").unwrap()),
             selo: Selo::de_ensaio(),
+            ..pedido(OperacaoPedida::Backup {
+                nome: Nome::sem_julgar_para_teste(&"n".repeat(400)),
+                disco: Disco::novo("nvme0n1").unwrap(),
+            })
         });
 
         assert!(matches!(

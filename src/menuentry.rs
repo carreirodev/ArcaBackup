@@ -244,8 +244,7 @@ fn terminador_da(linha: &str) -> &'static str {
 #[cfg(test)]
 mod testes {
     use super::*;
-    use crate::nome::Nome;
-    use crate::receita::{Disco, Operacao, Pedido, Receita, Selo};
+    use crate::receita::{Operacao, Pedido, Receita, Selo};
 
     const INERTE: &str = include_str!("../recursos/capturas/grub-inerte-arcaboot.cfg");
     const TESTE_02: &str = include_str!("../recursos/capturas/grub-backup-arca-teste-02.cfg");
@@ -445,9 +444,7 @@ mod testes {
         // derivacao a aceite inteira e a ponha onde a `teste-02` a punha.
         let receita = Receita::montar(&Pedido {
             computador: crate::duplos::placa_do_wpc(),
-            operacao: Operacao::Backup,
-            nome: Some(Nome::novo("2026-08-22_Apps").unwrap()),
-            disco: Some(Disco::novo("nvme0n1").unwrap()),
+            operacao: crate::duplos::operacao_de_exemplo(Operacao::Backup),
             selo: Selo::novo("a3f1c9e07b2d4856").unwrap(),
         })
         .expect("monta");

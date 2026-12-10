@@ -37,7 +37,7 @@ use arca::gpt;
 use arca::imagens;
 use arca::nome::Nome;
 use arca::portas::{Arquivos, DiscoFisico, Discos};
-use arca::receita::{Disco, Operacao, Pedido, Receita, Selo};
+use arca::receita::{Disco, Operacao, OperacaoPedida, Pedido, Receita, Selo};
 use std::path::PathBuf;
 
 fn dispositivo() -> Option<Dispositivo> {
@@ -415,7 +415,7 @@ fn o_desfecho_da_restauracao_e_julgado_como_operacao_concluida() {
     );
     let estado = Estado::de_json(&de_hoje).expect("o estado.json do marco e legivel");
     assert_eq!(
-        estado.comando,
+        estado.operacao.tipo(),
         Operacao::Restauracao,
         "o estado do marco da E9 tem de ser de uma restauracao"
     );
@@ -471,9 +471,10 @@ fn a_receita_da_restauracao_escreve_o_marcador_que_o_original_traz() {
 
     let pedido = Pedido {
         computador: arca::duplos::placa_do_wpc(),
-        operacao: Operacao::Restauracao,
-        nome: Some(Nome::novo("2026-08-22_Apps").expect("o nome do marco passa por B-2")),
-        disco: Some(Disco::novo("nvme0n1").expect("disco valido")),
+        operacao: OperacaoPedida::Restauracao {
+            nome: Nome::novo("2026-08-22_Apps").expect("o nome do marco passa por B-2"),
+            disco: Disco::novo("nvme0n1").expect("disco valido"),
+        },
         selo: Selo::novo("ce04819cf0ee96f7").expect("o selo do marco"),
     };
     let receita = Receita::montar(&pedido).expect("a receita do marco continua valida");

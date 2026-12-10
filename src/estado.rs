@@ -48,7 +48,7 @@ use crate::dispositivo::ARCA_LOGS;
 use crate::erro::{Erro, Resultado};
 use crate::nome::Nome;
 use crate::portas::{Arquivos, Entropia, Relogio};
-use crate::receita::{BYTES_DO_SELO, Disco, Operacao, Selo, Sujeito};
+use crate::receita::{BYTES_DO_SELO, Disco, Operacao, OperacaoPedida, Selo, Sujeito};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -215,48 +215,40 @@ impl fmt::Display for Situacao {
 pub struct Estado {
     /// O que liga este job ao desfecho que o Clonezilla escrever (§4.3).
     pub selo: Selo,
-    pub comando: Operacao,
 
-    /// A imagem sobre a qual a operacao roda, quando ha uma.
+    /// A operacao, com a imagem e o disco que ela nomeia.
     ///
-    /// # `None` na sondagem, e o sentinela e o mesmo argumento do `disco`
+    /// No arquivo sao tres chaves, `comando`, `nome` e `disco`, desde antes
+    /// de a WPC-656 juntar os tres num tipo so, em 10/12/2026. O formato nao
+    /// mudou com isso: so o que esta do lado de dentro do leitor.
     ///
-    /// A E12 trouxe uma operacao que **nao opera sobre imagem nenhuma**: o
-    /// `lsblk` da sondagem lê os discos da maquina, e ela existe justamente
-    /// para o dispositivo que ainda nao tem imagem (§4.5, P-26).
+    /// # O que a operacao nao nomeia vai como string vazia
     ///
-    /// A chave continua obrigatoria no JSON, pela razao do campo abaixo, e o
-    /// valor ausente e a **string vazia**. O precedente e da E11 e o argumento
-    /// e o mesmo, conferido antes de ser reusado: [`Nome::novo`] recusa o
-    /// vazio com [`crate::nome::Recusa::Vazio`] desde a E1, entao o vazio
-    /// nunca foi um nome de imagem possivel e nao pode colidir com nenhum. Um
-    /// sentinela como `sondagem` colidiria — B-2 o aceita como nome de imagem.
-    pub nome: Option<Nome>,
-
-    /// O disco que a receita nomeia, com o nome que o Linux lhe da.
+    /// As duas chaves continuam obrigatorias — o leitor recusa chave
+    /// faltando, e afrouxar isso para um campo so tiraria a propriedade que o
+    /// torna confiavel —, e o "nenhum" e a **string vazia**. O disco ganhou o
+    /// vazio na E11, quando a verificacao chegou sem disco nenhum: o
+    /// `ocs-chkimg` opera sobre a imagem. O nome o ganhou na E12, quando a
+    /// sondagem chegou sem imagem nenhuma: ela existe justamente para o
+    /// dispositivo que ainda nao tem imagem (§4.5, P-26).
     ///
-    /// # `None` na verificacao, e como isso cabe no arquivo
-    ///
-    /// A E11 trouxe uma operacao que **nao nomeia disco nenhum**: o
-    /// `ocs-chkimg` opera sobre a imagem. O campo continua obrigatorio no JSON
-    /// — o leitor recusa chave faltando, e afrouxar isso para um campo so
-    /// tiraria a propriedade que torna o leitor confiavel —, e o valor
-    /// ausente e a **string vazia**.
-    ///
-    /// A escolha nao e arbitraria: `Disco::novo("")` ja recusava, com
-    /// [`crate::receita::RecusaDaReceita::DiscoVazio`], desde a E3. O vazio
-    /// nunca foi um nome de disco possivel, entao usa-lo para dizer "nenhum"
-    /// **nao pode colidir** com nome nenhum que o Linux de. Um sentinela como
-    /// `nenhum` colidiria: `[a-z][a-z0-9]*` o aceitaria.
+    /// A escolha nao e arbitraria, e foi conferida nos dois eixos antes de ser
+    /// reusada: `Disco::novo("")` recusa com
+    /// [`crate::receita::RecusaDaReceita::DiscoVazio`] desde a E3, e
+    /// [`Nome::novo`] com [`crate::nome::Recusa::Vazio`] desde a E1. O vazio
+    /// nunca foi um disco nem um nome possivel, entao nao pode colidir com
+    /// nenhum. Um sentinela como `nenhum` ou `sondagem` colidiria: o alfabeto
+    /// do disco e B-2 os aceitam.
     ///
     /// E a premissa do [ADR-0006](../docs/adr/0006-o-selo-e-o-estado-sem-dependencia-nova.md)
     /// continua de pe — a string vazia nao alcanca `"`, `\`, controle nem
     /// nao-ASCII, e por isso escrever o JSON a mao continua defensavel.
     ///
-    /// O leitor cobra a **coerencia** com o comando: `verificacao` exige vazio,
-    /// e as outras duas exigem nome. Aceitar as quatro combinacoes deixaria
-    /// passar um `estado.json` que arma `restauracao` sem dizer em que disco.
-    pub disco: Option<Disco>,
+    /// O leitor cobra a **coerencia** com o comando, e e o unico lugar que a
+    /// cobra: o arquivo vem do dispositivo, e um `estado.json` que dissesse
+    /// `restauracao` sem disco armaria uma gravacao sem dizer em qual. Ver
+    /// [`OperacaoPedida`].
+    pub operacao: OperacaoPedida,
 
     /// O numero da placa do computador que armou o job. Obrigatorio em toda
     /// operacao desde a WPC-668.
@@ -313,30 +305,26 @@ impl Estado {
     /// separadas divergiriam, e a diferenca apareceria como uma tela dizendo
     /// ``sondagem ` ` `` — um par de crases vazio no lugar de um nome.
     pub fn descricao(&self) -> String {
-        match &self.nome {
-            Some(nome) => format!("{} `{nome}`", self.comando.nome()),
-            None => self.comando.nome().to_string(),
+        let operacao = self.operacao.tipo().nome();
+        match self.operacao.imagem() {
+            Some(nome) => format!("{operacao} `{nome}`"),
+            None => operacao.to_string(),
         }
     }
 
     /// O que da nome a pasta do desfecho deste job.
     ///
-    /// Recusa so um estado que ninguem escreve: o leitor cobra a mesma
-    /// coerencia, e quem arma monta o estado de um pedido que
-    /// [`crate::receita::Receita::montar`] ja aceitou.
-    pub fn sujeito(&self) -> Result<Sujeito<'_>, RecusaDoEstado> {
-        match &self.nome {
-            Some(nome) if self.comando.nomeia_imagem() => Ok(Sujeito::Imagem(nome)),
-            None if self.comando.nomeia_computador() => Ok(Sujeito::Computador(&self.computador)),
-            _ => Err(RecusaDoEstado::SemPastaDoDesfecho {
-                comando: self.comando.nome(),
-            }),
-        }
+    /// Recusava, ate a WPC-656, um estado que ninguem escrevia: a operacao
+    /// sem o nome ou o computador de que sai a pasta. Desde 10/12/2026 esse
+    /// estado nao se monta, e quatro chamadores deixaram de tratar uma recusa
+    /// que nao acontecia.
+    pub fn sujeito(&self) -> Sujeito<'_> {
+        self.operacao.sujeito(&self.computador)
     }
 
     /// A pasta do desfecho deste job, dentro de `ARCA-LOGS`.
-    pub fn pasta_do_log(&self) -> Result<String, RecusaDoEstado> {
-        Ok(crate::receita::pasta_do_log(self.comando, self.sujeito()?))
+    pub fn pasta_do_log(&self) -> String {
+        crate::receita::pasta_do_log(self.operacao.tipo(), self.sujeito())
     }
 
     /// O `estado.json`, em texto.
@@ -348,11 +336,12 @@ impl Estado {
     pub fn como_json(&self) -> Result<String, RecusaDoEstado> {
         let valores = [
             self.selo.como_texto(),
-            self.comando.nome(),
-            // O vazio e o "nenhuma imagem" da sondagem — ver o campo.
-            self.nome.as_ref().map_or("", Nome::como_texto),
+            self.operacao.tipo().nome(),
+            // O vazio e o "nenhuma imagem" da sondagem e da limpeza — ver o
+            // campo.
+            self.operacao.imagem().map_or("", Nome::como_texto),
             // O vazio e o "nenhum disco" da verificacao e da sondagem.
-            self.disco.as_ref().map_or("", Disco::como_texto),
+            self.operacao.disco().map_or("", Disco::como_texto),
             self.computador.como_texto(),
             self.armado_em.como_texto(),
             self.situacao.nome(),
@@ -408,39 +397,48 @@ impl Estado {
         // `Selo` em maos.
         let comando = operacao_de_texto(&comando)?;
 
-        // A coerencia entre o comando e o disco, nos **dois** sentidos. Um
-        // `estado.json` que dissesse `restauracao` com disco vazio armaria uma
-        // operacao destrutiva sem dizer sobre o que; um que dissesse
-        // `verificacao` com disco nomeado carregaria um valor que nenhuma
-        // receita usa, e que ninguem conferiria.
-        let disco = match (comando.nomeia_disco(), disco.is_empty()) {
-            (true, false) => Some(
-                Disco::novo(&disco).map_err(|_| RecusaDoEstado::DiscoInvalido { tem: disco })?,
-            ),
-            (false, true) => None,
-            (nomeia, _) => {
-                return Err(RecusaDoEstado::DiscoIncoerente {
-                    comando: comando.nome(),
-                    tem: disco,
-                    nomeia_disco: nomeia,
-                });
+        // A coerencia entre o comando, o disco e o nome, nos **dois** sentidos
+        // de cada eixo. Um `estado.json` que dissesse `restauracao` com disco
+        // vazio armaria uma operacao destrutiva sem dizer sobre o que; um que
+        // dissesse `verificacao` com disco nomeado carregaria um valor que
+        // nenhuma receita usa, e que ninguem conferiria. No nome (E12), um
+        // `backup` com nome vazio armaria uma gravacao sem dizer com que nome
+        // — e a pasta do desfecho sai do nome, entao o desfecho iria para o
+        // lugar da sondagem.
+        //
+        // O disco antes do nome, em cada braco: e a ordem em que o leitor os
+        // cobrava antes da WPC-656, e um arquivo errado nos dois eixos continua
+        // recusado pelo mesmo motivo.
+        let operacao = match comando {
+            Operacao::Backup => {
+                let disco = disco_que_vem(comando, disco)?;
+                OperacaoPedida::Backup {
+                    nome: nome_que_vem(comando, nome)?,
+                    disco,
+                }
             }
-        };
-
-        // A mesma cobranca, no outro eixo e nos dois sentidos (E12). Um
-        // `estado.json` dizendo `sondagem` com nome de imagem carregaria um
-        // valor que receita nenhuma usa; um dizendo `backup` com nome vazio
-        // armaria uma gravacao sem dizer com que nome — e a pasta do desfecho
-        // sai do nome, entao o desfecho iria para o lugar da sondagem.
-        let nome = match (comando.nomeia_imagem(), nome.is_empty()) {
-            (true, false) => Some(Nome::novo(&nome).map_err(RecusaDoEstado::NomeInvalido)?),
-            (false, true) => None,
-            (nomeia, _) => {
-                return Err(RecusaDoEstado::NomeIncoerente {
-                    comando: comando.nome(),
-                    tem: nome,
-                    nomeia_imagem: nomeia,
-                });
+            Operacao::Restauracao => {
+                let disco = disco_que_vem(comando, disco)?;
+                OperacaoPedida::Restauracao {
+                    nome: nome_que_vem(comando, nome)?,
+                    disco,
+                }
+            }
+            Operacao::Verificacao => {
+                nenhum_disco(comando, disco)?;
+                OperacaoPedida::Verificacao {
+                    nome: nome_que_vem(comando, nome)?,
+                }
+            }
+            Operacao::Sondagem => {
+                nenhum_disco(comando, disco)?;
+                nenhum_nome(comando, nome)?;
+                OperacaoPedida::Sondagem
+            }
+            Operacao::Limpeza => {
+                let disco = disco_que_vem(comando, disco)?;
+                nenhum_nome(comando, nome)?;
+                OperacaoPedida::Limpeza { disco }
             }
         };
 
@@ -459,9 +457,7 @@ impl Estado {
 
         Ok(Estado {
             selo: Selo::novo(&selo).map_err(|_| RecusaDoEstado::SeloInvalido { tem: selo })?,
-            comando,
-            nome,
-            disco,
+            operacao,
             computador,
             armado_em: MomentoDoArmar::de_texto(&armado_em)?,
             situacao: situacao_de_texto(&situacao)?,
@@ -667,6 +663,50 @@ fn operacao_de_texto(bruto: &str) -> Result<Operacao, RecusaDoEstado> {
     })
 }
 
+fn disco_que_vem(comando: Operacao, bruto: String) -> Result<Disco, RecusaDoEstado> {
+    if bruto.is_empty() {
+        return Err(RecusaDoEstado::DiscoIncoerente {
+            comando: comando.nome(),
+            tem: bruto,
+            nomeia_disco: true,
+        });
+    }
+    Disco::novo(&bruto).map_err(|_| RecusaDoEstado::DiscoInvalido { tem: bruto })
+}
+
+fn nenhum_disco(comando: Operacao, bruto: String) -> Result<(), RecusaDoEstado> {
+    if bruto.is_empty() {
+        return Ok(());
+    }
+    Err(RecusaDoEstado::DiscoIncoerente {
+        comando: comando.nome(),
+        tem: bruto,
+        nomeia_disco: false,
+    })
+}
+
+fn nome_que_vem(comando: Operacao, bruto: String) -> Result<Nome, RecusaDoEstado> {
+    if bruto.is_empty() {
+        return Err(RecusaDoEstado::NomeIncoerente {
+            comando: comando.nome(),
+            tem: bruto,
+            nomeia_imagem: true,
+        });
+    }
+    Nome::novo(&bruto).map_err(RecusaDoEstado::NomeInvalido)
+}
+
+fn nenhum_nome(comando: Operacao, bruto: String) -> Result<(), RecusaDoEstado> {
+    if bruto.is_empty() {
+        return Ok(());
+    }
+    Err(RecusaDoEstado::NomeIncoerente {
+        comando: comando.nome(),
+        tem: bruto,
+        nomeia_imagem: false,
+    })
+}
+
 /// Por que um `estado.json` nao serve.
 ///
 /// Uma variante por motivo, como em toda recusa deste projeto: quem abrir um
@@ -710,7 +750,7 @@ pub enum RecusaDoEstado {
 
     /// O comando e o disco nao combinam: uma `verificacao` com disco nomeado,
     /// ou um `backup`/`restauracao` sem. Ver o campo
-    /// [`Estado::disco`].
+    /// [`Estado::operacao`].
     DiscoIncoerente {
         comando: &'static str,
         tem: String,
@@ -732,13 +772,6 @@ pub enum RecusaDoEstado {
     },
     ComputadorInvalido {
         tem: String,
-    },
-
-    /// Um estado montado em codigo sem o sujeito que a pasta do desfecho
-    /// pede. O leitor nunca o produz — ele recusa antes, com a incoerencia
-    /// pelo nome.
-    SemPastaDoDesfecho {
-        comando: &'static str,
     },
 
     MomentoInvalido {
@@ -840,10 +873,6 @@ impl fmt::Display for RecusaDoEstado {
             RecusaDoEstado::ComputadorInvalido { tem } => {
                 write!(f, "`{tem}` nao e numero de placa-mae que o ARCA aceite")
             }
-            RecusaDoEstado::SemPastaDoDesfecho { comando } => write!(
-                f,
-                "o estado diz `{comando}` sem o nome ou o computador de que sai a pasta do desfecho"
-            ),
             RecusaDoEstado::MomentoInvalido { tem } => write!(
                 f,
                 "`{tem}` nao tem a forma de um momento (`2026-08-22T18:14:03-03:00`)"
@@ -865,7 +894,7 @@ impl fmt::Display for RecusaDoEstado {
 #[cfg(test)]
 mod testes {
     use super::*;
-    use crate::duplos::{ArquivosEmMemoria, EntropiaDeMentira, RelogioParado};
+    use crate::duplos::{ArquivosEmMemoria, EntropiaDeMentira, RelogioParado, operacao_de_exemplo};
 
     const CAMINHO: &str = r"R:\arca\estado.json";
 
@@ -873,9 +902,7 @@ mod testes {
         Estado {
             computador: crate::duplos::placa_do_wpc(),
             selo: Selo::novo("a3f1c9e07b2d4856").unwrap(),
-            comando: Operacao::Backup,
-            nome: Some(Nome::novo("2026-08-22_Apps").unwrap()),
-            disco: Some(Disco::novo("nvme0n1").unwrap()),
+            operacao: operacao_de_exemplo(Operacao::Backup),
             armado_em: MomentoDoArmar::agora(&RelogioParado::em("2026-08-22T18:14:03")),
             situacao: Situacao::Armado,
         }
@@ -885,8 +912,7 @@ mod testes {
     /// `ocs-chkimg` opera sobre a imagem.
     fn estado_de_verificacao() -> Estado {
         Estado {
-            comando: Operacao::Verificacao,
-            disco: None,
+            operacao: operacao_de_exemplo(Operacao::Verificacao),
             ..estado()
         }
     }
@@ -899,8 +925,8 @@ mod testes {
         let volta = Estado::de_json(&original.como_json().unwrap()).unwrap();
 
         assert_eq!(volta, original);
-        assert_eq!(volta.comando, Operacao::Verificacao);
-        assert_eq!(volta.disco, None);
+        assert_eq!(volta.operacao.tipo(), Operacao::Verificacao);
+        assert_eq!(volta.operacao.disco(), None);
     }
 
     #[test]
@@ -950,7 +976,7 @@ mod testes {
         // dizer sobre que disco. "Nao ha disco" nunca pode virar "tanto faz".
         for operacao in [Operacao::Backup, Operacao::Restauracao] {
             let json = Estado {
-                comando: operacao,
+                operacao: operacao_de_exemplo(operacao),
                 ..estado()
             }
             .como_json()
@@ -979,13 +1005,7 @@ mod testes {
         // `limpeza`, da WPC-677.
         for operacao in Operacao::TODAS {
             let original = Estado {
-                comando: operacao,
-                nome: operacao
-                    .nomeia_imagem()
-                    .then(|| Nome::novo("2026-08-22_Apps").unwrap()),
-                disco: operacao
-                    .nomeia_disco()
-                    .then(|| Disco::novo("nvme0n1").unwrap()),
+                operacao: operacao_de_exemplo(operacao),
                 ..estado()
             };
             let volta = Estado::de_json(&original.como_json().unwrap())
@@ -1023,9 +1043,7 @@ mod testes {
 
     fn estado_de_sondagem() -> Estado {
         Estado {
-            comando: Operacao::Sondagem,
-            nome: None,
-            disco: None,
+            operacao: OperacaoPedida::Sondagem,
             ..estado()
         }
     }
@@ -1086,10 +1104,7 @@ mod testes {
             Operacao::Verificacao,
         ] {
             let json = Estado {
-                comando: operacao,
-                disco: operacao
-                    .nomeia_disco()
-                    .then(|| Disco::novo("nvme0n1").unwrap()),
+                operacao: operacao_de_exemplo(operacao),
                 ..estado()
             }
             .como_json()
@@ -1116,7 +1131,7 @@ mod testes {
         // `/home/partimag/ARCA-LOGS/sondagem-<placa>/arca-fim.txt`, e a
         // colheita procura em `E:\ARCA-LOGS\sondagem-<placa>\arca-fim.txt`. A
         // placa vem do `estado.json`, e nao de quem colhe (WPC-663).
-        let pasta = estado_de_sondagem().pasta_do_log().unwrap();
+        let pasta = estado_de_sondagem().pasta_do_log();
 
         assert_eq!(
             caminho_do_desfecho(Path::new(r"E:\"), &pasta),
@@ -1132,14 +1147,12 @@ mod testes {
         // WPC-677: sem imagem, o sujeito da limpeza e o computador, como na
         // sondagem; e com disco, como no backup, porque o `wipefs` grava num.
         let limpeza = Estado {
-            comando: Operacao::Limpeza,
-            nome: None,
-            disco: Some(Disco::novo("nvme0n1").unwrap()),
+            operacao: operacao_de_exemplo(Operacao::Limpeza),
             ..estado()
         };
 
         assert_eq!(
-            caminho_do_desfecho(Path::new(r"E:\"), &limpeza.pasta_do_log().unwrap()),
+            caminho_do_desfecho(Path::new(r"E:\"), &limpeza.pasta_do_log()),
             PathBuf::from(format!(
                 r"E:\ARCA-LOGS\limpeza-{}\arca-fim.txt",
                 crate::duplos::PLACA_DO_WPC
@@ -1147,12 +1160,13 @@ mod testes {
         );
         assert_eq!(limpeza.descricao(), "limpeza");
 
-        let sem_disco = Estado {
-            disco: None,
-            ..limpeza.clone()
-        };
+        // Sem disco ela nao se monta; so um arquivo mexido a mao a traz assim.
+        let sem_disco = limpeza
+            .como_json()
+            .unwrap()
+            .replace("\"disco\": \"nvme0n1\"", "\"disco\": \"\"");
         assert!(matches!(
-            Estado::de_json(&sem_disco.como_json().unwrap()),
+            Estado::de_json(&sem_disco),
             Err(RecusaDoEstado::DiscoIncoerente { .. })
         ));
     }
@@ -1180,13 +1194,7 @@ mod testes {
         // de boot de quem armou.
         for operacao in Operacao::TODAS {
             let json = Estado {
-                comando: operacao,
-                nome: operacao
-                    .nomeia_imagem()
-                    .then(|| Nome::novo("2026-08-22_Apps").unwrap()),
-                disco: operacao
-                    .nomeia_disco()
-                    .then(|| Disco::novo("nvme0n1").unwrap()),
+                operacao: operacao_de_exemplo(operacao),
                 ..estado()
             }
             .como_json()
@@ -1337,18 +1345,21 @@ mod testes {
 
         assert_eq!(volta, original);
         assert_eq!(volta.selo.como_texto(), "a3f1c9e07b2d4856");
-        assert_eq!(volta.comando, Operacao::Backup);
+        assert_eq!(volta.operacao.tipo(), Operacao::Backup);
         assert_eq!(
-            volta.nome.as_ref().map(Nome::como_texto),
+            volta.operacao.imagem().map(Nome::como_texto),
             Some("2026-08-22_Apps")
         );
-        assert_eq!(volta.disco.as_ref().map(Disco::como_texto), Some("nvme0n1"));
+        assert_eq!(
+            volta.operacao.disco().map(Disco::como_texto),
+            Some("nvme0n1")
+        );
     }
 
     #[test]
     fn a_restauracao_tambem_da_a_volta() {
         let original = Estado {
-            comando: Operacao::Restauracao,
+            operacao: operacao_de_exemplo(Operacao::Restauracao),
             ..estado()
         };
         let volta = Estado::de_json(&original.como_json().unwrap()).unwrap();
@@ -1612,7 +1623,7 @@ mod testes {
         let primeiro = estado();
         let segundo = Estado {
             selo: Selo::novo("ffffffffffffffff").unwrap(),
-            comando: Operacao::Restauracao,
+            operacao: operacao_de_exemplo(Operacao::Restauracao),
             ..estado()
         };
 
@@ -1674,9 +1685,10 @@ mod testes {
         let nome = Nome::novo("2026-08-22_Apps").unwrap();
         let receita = Receita::montar(&Pedido {
             computador: crate::duplos::placa_do_wpc(),
-            operacao: Operacao::Backup,
-            nome: Some(nome.clone()),
-            disco: Some(Disco::novo("nvme0n1").unwrap()),
+            operacao: OperacaoPedida::Backup {
+                nome: nome.clone(),
+                disco: Disco::novo("nvme0n1").unwrap(),
+            },
             selo: Selo::de_ensaio(),
         })
         .unwrap();

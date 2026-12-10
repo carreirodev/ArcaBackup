@@ -43,7 +43,7 @@ use crate::formato::{dia_e_hora, gigabytes, linha};
 use crate::limpeza;
 use crate::portas::DiscoFisico;
 use crate::prevoo;
-use crate::receita::{Disco, Operacao, Pedido, Receita, Selo};
+use crate::receita::{Disco, Operacao, OperacaoPedida, Pedido, Receita, Selo};
 
 pub fn executar(contexto: &Contexto) -> Resultado<()> {
     let dispositivo = dispositivo::encontrar(contexto.discos)?;
@@ -127,11 +127,9 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
         contexto.relogio,
         &armar::Pedir {
             dispositivo: &dispositivo,
-            operacao: Operacao::Limpeza,
-            // A limpeza nao opera sobre imagem nenhuma, e nomeia o disco que o
-            // `wipefs` recebe. Quem cobra a coerencia e `Receita::montar`.
-            nome: None,
-            disco: Some(&achado.disco),
+            operacao: OperacaoPedida::Limpeza {
+                disco: achado.disco.clone(),
+            },
             computador: &placa,
         },
     )?;
@@ -221,9 +219,9 @@ pub fn montar_o_armado(armado: &armar::Armado) -> String {
 fn ensaio_da_receita(disco: &Disco, placa: &NumeroDaPlaca) -> Resultado<String> {
     // O selo de verdade nasce ao armar. Este e de ensaio, e a saida o diz.
     let receita = Receita::montar(&Pedido {
-        operacao: Operacao::Limpeza,
-        nome: None,
-        disco: Some(disco.clone()),
+        operacao: OperacaoPedida::Limpeza {
+            disco: disco.clone(),
+        },
         computador: placa.clone(),
         selo: Selo::de_ensaio(),
     })

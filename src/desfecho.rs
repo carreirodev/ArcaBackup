@@ -335,21 +335,9 @@ impl fmt::Display for OsDoisComputadores {
     }
 }
 
-/// O nome da pasta em que este job escreve o desfecho, para a tela.
-///
-/// Quem chega aqui ja achou o desfecho por [`crate::estado::Estado::pasta_do_log`],
-/// entao a recusa nao acontece na pratica. Se acontecer, a tela diz o motivo
-/// no lugar da pasta — e nao uma pasta que o desfecho nunca teve.
-pub fn pasta_do_job(estado: &crate::estado::Estado) -> String {
-    estado
-        .pasta_do_log()
-        .unwrap_or_else(|recusa| format!("(sem pasta: {recusa})"))
-}
-
 #[cfg(test)]
 mod testes {
     use super::*;
-    use crate::nome::Nome;
     use crate::receita::{ARCA_FIM, Operacao};
 
     const DO_JOB: &str = "a3f1c9e07b2d4856";
@@ -767,7 +755,7 @@ mod testes {
         // O oraculo e a receita, e nao um arquivo que este teste inventou. Os
         // dois lados do reinicio tem de concordar em **tres** coisas: o
         // marcador, a ordem das linhas e o selo estar na primeira.
-        use crate::receita::{Disco, Pedido, Receita};
+        use crate::receita::{Pedido, Receita};
 
         // As **quatro**: a `Verificacao` entrou na E11 e escreve
         // `ARCA_VERIFY=`, a `Sondagem` na E12 e escreve `ARCA_PROBE=`, e este
@@ -780,15 +768,7 @@ mod testes {
 
             let receita = Receita::montar(&Pedido {
                 computador: crate::duplos::placa_do_wpc(),
-                operacao,
-                nome: operacao
-                    .nomeia_imagem()
-                    .then(|| Nome::novo("2026-08-22_Apps").unwrap()),
-                // So as duas primeiras nomeiam disco; o `ocs-chkimg` opera
-                // sobre a imagem, e `Receita::montar` recusa a incoerencia.
-                disco: operacao
-                    .nomeia_disco()
-                    .then(|| Disco::novo("nvme0n1").unwrap()),
+                operacao: crate::duplos::operacao_de_exemplo(operacao),
                 selo: esperado.clone(),
             })
             .unwrap();

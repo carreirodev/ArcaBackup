@@ -35,7 +35,7 @@ use crate::imagens::{self, Pasta};
 use crate::nome::Nome;
 use crate::portas::{Arquivos, DiscoFisico};
 use crate::prevoo::{self, Chkdsk, DiscoDeOrigem, InicializacaoRapida, PreVoo};
-use crate::receita::{Disco, Operacao, Pedido, Receita, Selo};
+use crate::receita::{Disco, Operacao, OperacaoPedida, Pedido, Receita, Selo};
 use std::path::Path;
 
 /// O disco de origem quando a descoberta nao tem de onde tirar o nome.
@@ -274,9 +274,10 @@ fn armar_e_reiniciar(
         contexto.relogio,
         &armar::Pedir {
             dispositivo,
-            operacao: Operacao::Backup,
-            nome: Some(nome),
-            disco: Some(disco),
+            operacao: OperacaoPedida::Backup {
+                nome: nome.clone(),
+                disco: disco.clone(),
+            },
             computador: placa,
         },
     )?;
@@ -494,9 +495,10 @@ fn ensaio_das_receitas(
     let selo = Selo::de_ensaio();
 
     let backup = Receita::montar(&Pedido {
-        operacao: Operacao::Backup,
-        nome: Some(nome.clone()),
-        disco: Some(o_disco.clone()),
+        operacao: OperacaoPedida::Backup {
+            nome: nome.clone(),
+            disco: o_disco.clone(),
+        },
         computador: placa.clone(),
         selo: selo.clone(),
     })
@@ -582,9 +584,7 @@ mod testes {
     fn receita(operacao: Operacao) -> Receita {
         Receita::montar(&Pedido {
             computador: crate::duplos::placa_do_wpc(),
-            operacao,
-            nome: Some(Nome::novo("2026-08-22_Apps").unwrap()),
-            disco: Some(Disco::novo(DISCO_DE_EXEMPLO).unwrap()),
+            operacao: crate::duplos::operacao_de_exemplo(operacao),
             selo: Selo::de_ensaio(),
         })
         .unwrap()

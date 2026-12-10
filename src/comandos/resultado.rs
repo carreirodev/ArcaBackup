@@ -183,7 +183,7 @@ pub fn executar(
         };
     }
 
-    let pasta_do_log = estado_do_job.pasta_do_log().map_err(Erro::EstadoRecusado)?;
+    let pasta_do_log = estado_do_job.pasta_do_log();
     let desfecho = ler_o_desfecho(
         contexto.arquivos,
         &raiz_do_vault,
@@ -219,7 +219,7 @@ pub fn executar(
     // nao opera sobre imagem nenhuma. Procurar assim mesmo faria o `find`
     // comparar contra a string vazia — e `Nome` nunca e vazia, entao daria
     // `None` por acaso em vez de por decisao.
-    let pasta = estado_do_job.nome.as_ref().and_then(|nome| {
+    let pasta = estado_do_job.operacao.imagem().and_then(|nome| {
         pastas
             .iter()
             .find(|pasta| pasta.nome.eq_ignore_ascii_case(nome.como_texto()))
@@ -288,7 +288,7 @@ pub fn executar(
     }
 
     let limpeza = depois_da_limpeza(&estado_do_job, &desfecho, sondagem.as_deref());
-    match julgar_o_conjunto(&desfecho, pasta, estado_do_job.comando)
+    match julgar_o_conjunto(&desfecho, pasta, estado_do_job.operacao.tipo())
         .or_else(|| limpeza.as_ref().and_then(julgar_a_limpeza))
     {
         Some(porque) => Err(Erro::OperacaoNaoConcluida(porque)),
@@ -304,7 +304,8 @@ fn ler_a_sondagem_do_job(
     estado: &Estado,
 ) -> Option<Vec<crate::blkdev::DiscoDaImagem>> {
     estado
-        .comando
+        .operacao
+        .tipo()
         .grava_a_sondagem()
         .then_some(&estado.computador)
         // A sondagem do computador que armou, e nao a deste: e ela que o job
@@ -325,7 +326,7 @@ fn depois_da_limpeza(
     desfecho: &Encontrado,
     sondagem: Option<&[crate::blkdev::DiscoDaImagem]>,
 ) -> Option<Depois> {
-    if estado.comando != Operacao::Limpeza
+    if estado.operacao.tipo() != Operacao::Limpeza
         || !matches!(
             desfecho,
             Encontrado::Arquivo(Julgamento::Concluida | Julgamento::Falhou)
@@ -333,7 +334,7 @@ fn depois_da_limpeza(
     {
         return None;
     }
-    Some(limpeza::julgar_depois(sondagem, estado.disco.as_ref()?))
+    Some(limpeza::julgar_depois(sondagem, estado.operacao.disco()?))
 }
 
 /// S-5 aplicado a limpeza: `concluida` e o `wipefs` ter saido com zero, e o
@@ -527,8 +528,10 @@ pub fn montar(colheita: &Colheita) -> String {
     // tamanho da pasta na mesma linha. Sem pasta nao ha o que acrescentar: na
     // sondagem e o normal, e no backup a linha do veredito ja diz que ela
     // falta.
-    saida.push_str(&com_inicial_maiuscula(colheita.estado.comando.nome()));
-    if let Some(nome) = &colheita.estado.nome {
+    saida.push_str(&com_inicial_maiuscula(
+        colheita.estado.operacao.tipo().nome(),
+    ));
+    if let Some(nome) = colheita.estado.operacao.imagem() {
         saida.push_str(&format!(" {nome}"));
     }
     if let Some(pasta) = colheita.pasta {
@@ -555,7 +558,7 @@ pub fn montar(colheita: &Colheita) -> String {
 
     // A segunda linha muda de **rotulo** conforme a operacao, e na restauracao
     // nao existe: ver o `///` acima.
-    match colheita.estado.comando {
+    match colheita.estado.operacao.tipo() {
         Operacao::Backup => saida.push_str(&format!(
             "  Verificacao: {}\n",
             descrever_veredito(colheita.pasta)
@@ -617,8 +620,8 @@ pub fn montar(colheita: &Colheita) -> String {
 fn nome_da_pasta(colheita: &Colheita) -> String {
     colheita
         .estado
-        .nome
-        .as_ref()
+        .operacao
+        .imagem()
         .map(|nome| nome.to_string())
         .unwrap_or_default()
 }
@@ -642,7 +645,7 @@ fn conselho_da_limpeza(colheita: &Colheita) -> String {
         Some(Depois::Ficou { .. }) => format!(
             "\n  A sobra continua no disco. O que o wipefs disse esta em\n\
              \x20 ARCA-LOGS\\{}\\{}\n",
-            crate::desfecho::pasta_do_job(colheita.estado),
+            colheita.estado.pasta_do_log(),
             crate::receita::REGISTRO_DO_WIPEFS
         ),
         Some(Depois::NaoSeSabe) | None => {
@@ -731,7 +734,7 @@ fn conselho(colheita: &Colheita) -> String {
         // tem nenhum: la o exito e exito, e ha dois sinais independentes
         // dizendo isso. Aqui ha um so.
         Encontrado::Arquivo(Julgamento::Concluida)
-            if colheita.estado.comando == Operacao::Restauracao =>
+            if colheita.estado.operacao.tipo() == Operacao::Restauracao =>
         {
             conselho_da_restauracao()
         }
@@ -740,13 +743,13 @@ fn conselho(colheita: &Colheita) -> String {
         // para dizer: o oraculo do §4.5 passou a existir, e o comando que
         // recusava agora funciona.
         Encontrado::Arquivo(Julgamento::Concluida)
-            if colheita.estado.comando == Operacao::Sondagem =>
+            if colheita.estado.operacao.tipo() == Operacao::Sondagem =>
         {
             conselho_da_sondagem(colheita)
         }
 
         Encontrado::Arquivo(Julgamento::Concluida)
-            if colheita.estado.comando == Operacao::Limpeza =>
+            if colheita.estado.operacao.tipo() == Operacao::Limpeza =>
         {
             conselho_da_limpeza(colheita)
         }
@@ -771,7 +774,7 @@ fn conselho(colheita: &Colheita) -> String {
         // tres. Ela nao aparece para restaurar (L-2), e o ARCA nao a apaga
         // (B-10).
         Encontrado::Arquivo(Julgamento::Truncado)
-            if colheita.estado.comando == Operacao::Backup =>
+            if colheita.estado.operacao.tipo() == Operacao::Backup =>
         {
             format!(
                 "\n  O backup parou no meio, e a pasta `{}` ficou incompleta.\n\
@@ -828,29 +831,31 @@ fn conselho(colheita: &Colheita) -> String {
         // Medido na falha forçada de 24/08/2026: `lsblk: unknown column:
         // FLAGQUENAOEXISTE`, quarenta bytes, no `blkdev.list`.
         Encontrado::Arquivo(Julgamento::Falhou)
-            if colheita.estado.comando == Operacao::Sondagem =>
+            if colheita.estado.operacao.tipo() == Operacao::Sondagem =>
         {
             format!(
                 "\n  A sondagem falhou. A mensagem do erro esta em\n\
                  \x20 ARCA-LOGS\\{}\\blkdev.list\n",
-                crate::desfecho::pasta_do_job(colheita.estado)
+                colheita.estado.pasta_do_log()
             )
         }
 
         // Na limpeza o log e uma linha so, a do `wipefs`, e a tela o nomeia
         // pela razao da sondagem acima (WPC-677).
-        Encontrado::Arquivo(Julgamento::Falhou) if colheita.estado.comando == Operacao::Limpeza => {
+        Encontrado::Arquivo(Julgamento::Falhou)
+            if colheita.estado.operacao.tipo() == Operacao::Limpeza =>
+        {
             format!(
                 "\n  O wipefs falhou. A mensagem dele esta em\n\
                  \x20 ARCA-LOGS\\{}\\{}\n",
-                crate::desfecho::pasta_do_job(colheita.estado),
+                colheita.estado.pasta_do_log(),
                 crate::receita::REGISTRO_DO_WIPEFS
             )
         }
 
         Encontrado::Arquivo(Julgamento::Falhou) => format!(
             "\n  O Clonezilla falhou. O log esta em ARCA-LOGS\\{}\\\n",
-            crate::desfecho::pasta_do_job(colheita.estado)
+            colheita.estado.pasta_do_log()
         ),
         // O arquivo continua onde estava: o ARCA nao acredita nele (C-11) e
         // nao o apaga (B-10).
@@ -1079,7 +1084,7 @@ pub fn montar_colhido_acima(colheita: &Colheita) -> String {
 /// Windows restaurado e a lista sao do dono do job. O `concluido` da linha de
 /// cima basta.
 fn conselho_do_job_de_outro(colheita: &Colheita) -> String {
-    match (colheita.desfecho, colheita.estado.comando) {
+    match (colheita.desfecho, colheita.estado.operacao.tipo()) {
         (
             Encontrado::Arquivo(Julgamento::Concluida),
             Operacao::Restauracao | Operacao::Sondagem | Operacao::Limpeza,
@@ -1114,11 +1119,10 @@ mod testes {
     use super::*;
     use crate::desarme::MarcaDeBootUnico;
     use crate::desfecho::NaoEDesfecho;
-    use crate::duplos::momento;
+    use crate::duplos::{momento, operacao_de_exemplo};
     use crate::estado::MomentoDoArmar;
     use crate::imagens::Especie;
-    use crate::nome::Nome;
-    use crate::receita::{Disco, Operacao, Selo};
+    use crate::receita::{Operacao, OperacaoPedida, Selo};
     use std::path::PathBuf;
 
     const DO_JOB: &str = "a3f1c9e07b2d4856";
@@ -1139,9 +1143,7 @@ mod testes {
         Estado {
             computador: placa_do_wpc(),
             selo: Selo::novo(DO_JOB).unwrap(),
-            comando: Operacao::Backup,
-            nome: Some(Nome::novo("2026-08-22_Apps").unwrap()),
-            disco: Some(Disco::novo("nvme0n1").unwrap()),
+            operacao: operacao_de_exemplo(Operacao::Backup),
             armado_em: MomentoDoArmar::agora(&crate::duplos::RelogioParado::em(
                 "2026-08-22T19:14:03",
             )),
@@ -1370,7 +1372,7 @@ mod testes {
 
     fn restauracao_do_wpc() -> Estado {
         Estado {
-            comando: Operacao::Restauracao,
+            operacao: operacao_de_exemplo(Operacao::Restauracao),
             ..estado(Situacao::Armado)
         }
     }
@@ -1487,7 +1489,7 @@ mod testes {
     /// A mesma colheita, com o job sendo uma **restauracao**.
     fn colher_restauracao(desfecho: Encontrado, veredito: Option<Veredito>) -> String {
         let estado = Estado {
-            comando: Operacao::Restauracao,
+            operacao: operacao_de_exemplo(Operacao::Restauracao),
             ..estado(Situacao::Armado)
         };
         let pastas = vec![imagem("2026-08-22_Apps", veredito)];
@@ -1527,9 +1529,7 @@ mod testes {
     /// A mesma colheita, com o job sendo uma **verificacao armada** (V-2, E11).
     fn colher_verificacao(desfecho: Encontrado, veredito: Option<Veredito>) -> String {
         let estado = Estado {
-            comando: Operacao::Verificacao,
-            // O `ocs-chkimg` opera sobre a imagem, e nao sobre disco nenhum.
-            disco: None,
+            operacao: operacao_de_exemplo(Operacao::Verificacao),
             ..estado(Situacao::Armado)
         };
         let pastas = vec![imagem("2026-08-22_Apps", veredito)];
@@ -1852,9 +1852,7 @@ mod testes {
 
     fn estado_da_limpeza() -> Estado {
         Estado {
-            comando: Operacao::Limpeza,
-            nome: None,
-            disco: Some(crate::receita::Disco::novo("nvme0n1").unwrap()),
+            operacao: operacao_de_exemplo(Operacao::Limpeza),
             computador: placa_do_wpc(),
             ..estado(Situacao::Armado)
         }
@@ -1988,9 +1986,7 @@ mod testes {
             "../../recursos/capturas/blkdev-list-da-sondagem-2026-12-07-disco-com-zfs-member.txt"
         ));
         let estado = Estado {
-            comando: Operacao::Sondagem,
-            nome: None,
-            disco: None,
+            operacao: OperacaoPedida::Sondagem,
             computador: placa_do_wpc(),
             ..estado(Situacao::Armado)
         };
@@ -2030,9 +2026,7 @@ mod testes {
             "nvme0n1   nvme0n1     465.8G disk                   KINGSTON SNV3S500G\n",
         ));
         let estado = Estado {
-            comando: Operacao::Sondagem,
-            nome: None,
-            disco: None,
+            operacao: OperacaoPedida::Sondagem,
             computador: placa_do_wpc(),
             ..estado(Situacao::Armado)
         };
@@ -2088,9 +2082,7 @@ mod testes {
             "nvme0n1   nvme0n1     465.8G disk                   KINGSTON SNV3S500G\n",
         ));
         let estado = Estado {
-            comando: Operacao::Sondagem,
-            nome: None,
-            disco: None,
+            operacao: OperacaoPedida::Sondagem,
             computador: placa_do_wpc(),
             ..estado(Situacao::Armado)
         };
@@ -2153,9 +2145,7 @@ mod testes {
         // conselho é só o arquivo: por que a mensagem sobreviveu (`2>&1`) e a
         // causa provável (as flags são reconstrução) moram no código.
         let estado = Estado {
-            comando: Operacao::Sondagem,
-            nome: None,
-            disco: None,
+            operacao: OperacaoPedida::Sondagem,
             computador: placa_do_wpc(),
             ..estado(Situacao::Armado)
         };
@@ -2197,9 +2187,7 @@ mod testes {
         // que o `if` da receita torna raro — com o `lsblk` falhando o desfecho
         // diria `FALHOU` —, e este ramo cobre o que sobra dele.
         let estado = Estado {
-            comando: Operacao::Sondagem,
-            nome: None,
-            disco: None,
+            operacao: OperacaoPedida::Sondagem,
             computador: placa_do_wpc(),
             ..estado(Situacao::Armado)
         };
@@ -2549,8 +2537,7 @@ mod testes {
         ));
         let sondagem = colhido_acima(
             Estado {
-                comando: Operacao::Sondagem,
-                nome: None,
+                operacao: OperacaoPedida::Sondagem,
                 ..estado(Situacao::Armado)
             },
             Encontrado::Arquivo(Julgamento::Concluida),

@@ -1056,6 +1056,33 @@ pub fn placa_do_wpc() -> crate::computador::NumeroDaPlaca {
         .expect("a placa dos duplos tem a forma de um UUID")
 }
 
+/// A `operacao` com a imagem e o disco de sempre dos testes,
+/// `2026-08-22_Apps` e `nvme0n1`, no que ela nomeia.
+///
+/// Existe para os testes que percorrem [`crate::receita::Operacao::TODAS`]:
+/// ate a WPC-656 eles montavam o `nome` e o `disco` com os `nomeia_*` da
+/// operacao. Com o `match` aqui dentro, uma sexta operacao nao compila sem
+/// dizer o que nomeia.
+pub fn operacao_de_exemplo(operacao: crate::receita::Operacao) -> crate::receita::OperacaoPedida {
+    use crate::receita::{Disco, Operacao, OperacaoPedida};
+
+    let nome = || crate::nome::Nome::novo("2026-08-22_Apps").expect("o nome dos testes vale");
+    let disco = || Disco::novo("nvme0n1").expect("o disco dos testes vale");
+    match operacao {
+        Operacao::Backup => OperacaoPedida::Backup {
+            nome: nome(),
+            disco: disco(),
+        },
+        Operacao::Restauracao => OperacaoPedida::Restauracao {
+            nome: nome(),
+            disco: disco(),
+        },
+        Operacao::Verificacao => OperacaoPedida::Verificacao { nome: nome() },
+        Operacao::Sondagem => OperacaoPedida::Sondagem,
+        Operacao::Limpeza => OperacaoPedida::Limpeza { disco: disco() },
+    }
+}
+
 /// O `computador.txt` do `WPC` num `ARCAVAULT` em `E:`: com ele, o dispositivo
 /// dos duplos conhece o computador padrao de [`SistemaDeMentira`].
 ///

@@ -67,7 +67,7 @@ use crate::erro::{Erro, Resultado};
 use crate::firmware;
 use crate::formato::{dia_e_hora, gigabytes, linha};
 use crate::prevoo;
-use crate::receita::{Operacao, Pedido, Receita, Selo};
+use crate::receita::{Operacao, OperacaoPedida, Pedido, Receita, Selo};
 use crate::sondagem;
 
 pub fn executar(contexto: &Contexto) -> Resultado<()> {
@@ -199,11 +199,7 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
         contexto.relogio,
         &armar::Pedir {
             dispositivo: &dispositivo,
-            operacao: Operacao::Sondagem,
-            // A sondagem nao opera sobre imagem nenhuma, e nao nomeia disco: o
-            // `lsblk` olha todos. Quem cobra essa coerencia e `Receita::montar`.
-            nome: None,
-            disco: None,
+            operacao: OperacaoPedida::Sondagem,
             computador: &placa,
         },
     )?;
@@ -444,9 +440,7 @@ pub fn montar_o_armado(armado: &armar::Armado) -> String {
 fn ensaio_da_receita(placa: &NumeroDaPlaca) -> Resultado<String> {
     // O selo de verdade nasce ao armar. Este e de ensaio, e a saida o diz.
     let receita = Receita::montar(&Pedido {
-        operacao: Operacao::Sondagem,
-        nome: None,
-        disco: None,
+        operacao: OperacaoPedida::Sondagem,
         computador: placa.clone(),
         selo: Selo::de_ensaio(),
     })

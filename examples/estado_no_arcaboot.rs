@@ -32,7 +32,7 @@ fn main() {
     use arca::estado::{Estado, MomentoDoArmar, Situacao, gerar_selo};
     use arca::nome::Nome;
     use arca::portas::Arquivos;
-    use arca::receita::{Disco, Operacao};
+    use arca::receita::{Disco, OperacaoPedida};
 
     let arquivos = ArquivosDoSistema;
 
@@ -91,9 +91,10 @@ fn main() {
         // forma que o leitor aceita.
         computador: arca::duplos::placa_do_wpc(),
         selo,
-        comando: Operacao::Backup,
-        nome: Some(Nome::novo("2026-08-22_Medicao").expect("nome valido")),
-        disco: Some(Disco::novo("nvme0n1").expect("disco valido")),
+        operacao: OperacaoPedida::Backup {
+            nome: Nome::novo("2026-08-22_Medicao").expect("nome valido"),
+            disco: Disco::novo("nvme0n1").expect("disco valido"),
+        },
         armado_em: MomentoDoArmar::agora(&RelogioDoSistema),
         situacao: Situacao::Armado,
     };

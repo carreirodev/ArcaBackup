@@ -10,7 +10,7 @@
 //! montagem e codigo puro.
 
 use arca::nome::Nome;
-use arca::receita::{Disco, Operacao, Pedido, Receita, Selo};
+use arca::receita::{Disco, OperacaoPedida, Pedido, Receita, Selo};
 
 const BACKUP_02: &str = include_str!("../recursos/capturas/grub-backup-arca-teste-02.cfg");
 const BACKUP_03: &str = include_str!("../recursos/capturas/grub-backup-arca-teste-03.cfg");
@@ -27,15 +27,28 @@ fn receita_da_captura(grub_cfg: &str) -> String {
     depois[..depois.find("'\"").unwrap()].to_string()
 }
 
-fn gerar(operacao: Operacao, nome: &str) -> Receita {
+fn gerar(operacao: OperacaoPedida) -> Receita {
     Receita::montar(&Pedido {
         computador: arca::duplos::placa_do_wpc(),
         operacao,
-        nome: Some(Nome::novo(nome).expect("nome valido")),
-        disco: Some(Disco::novo("nvme0n1").expect("disco valido")),
         selo: Selo::novo("a3f1c9e07b2d4856").expect("selo valido"),
     })
     .expect("a receita passa por C-2")
+}
+
+/// O `ARCA-TESTE-02` no `nvme0n1`, como as capturas os nomeiam.
+fn backup_02() -> OperacaoPedida {
+    OperacaoPedida::Backup {
+        nome: Nome::novo("ARCA-TESTE-02").expect("nome valido"),
+        disco: Disco::novo("nvme0n1").expect("disco valido"),
+    }
+}
+
+fn restauracao_02() -> OperacaoPedida {
+    OperacaoPedida::Restauracao {
+        nome: Nome::novo("ARCA-TESTE-02").expect("nome valido"),
+        disco: Disco::novo("nvme0n1").expect("disco valido"),
+    }
 }
 
 fn main() {
@@ -45,16 +58,13 @@ fn main() {
     println!("o que rodou (ARCA-TESTE-03, E:\\ARCA-LOGS\\grub.cfg.original):\n");
     println!("  {}\n", receita_da_captura(BACKUP_03));
     println!("o que o ARCA gera:\n");
-    println!("  {}\n", gerar(Operacao::Backup, "ARCA-TESTE-02").comando());
+    println!("  {}\n", gerar(backup_02()).comando());
 
     println!("═══ RESTAURACAO ═══\n");
     println!("o que rodou (ARCA-TESTE-02, R:\\boot\\grub\\grub.cfg.teste02):\n");
     println!("  {}\n", receita_da_captura(RESTAURACAO_02));
     println!("o que o ARCA gera:\n");
-    println!(
-        "  {}\n",
-        gerar(Operacao::Restauracao, "ARCA-TESTE-02").comando()
-    );
+    println!("  {}\n", gerar(restauracao_02()).comando());
 
     // As duas que nao tem captura ao lado, e por razoes diferentes: a
     // verificacao (E11) rodou em hardware e o `grub.cfg` dela nao foi
@@ -68,9 +78,9 @@ fn main() {
         "  {}\n",
         Receita::montar(&Pedido {
             computador: arca::duplos::placa_do_wpc(),
-            operacao: Operacao::Verificacao,
-            nome: Some(Nome::novo("ARCA-TESTE-02").expect("nome valido")),
-            disco: None,
+            operacao: OperacaoPedida::Verificacao {
+                nome: Nome::novo("ARCA-TESTE-02").expect("nome valido"),
+            },
             selo: Selo::novo("a3f1c9e07b2d4856").expect("selo valido"),
         })
         .expect("a receita passa por C-2")
@@ -87,9 +97,7 @@ fn main() {
         "  {}\n",
         Receita::montar(&Pedido {
             computador: arca::duplos::placa_do_wpc(),
-            operacao: Operacao::Sondagem,
-            nome: None,
-            disco: None,
+            operacao: OperacaoPedida::Sondagem,
             selo: Selo::novo("a3f1c9e07b2d4856").expect("selo valido"),
         })
         .expect("a receita passa por C-2")
@@ -97,8 +105,5 @@ fn main() {
     );
 
     println!("═══ A LINHA INTEIRA, COMO ENTRA NO grub.cfg ═══\n");
-    println!(
-        "  {}\n",
-        gerar(Operacao::Backup, "ARCA-TESTE-02").parametros_do_grub()
-    );
+    println!("  {}\n", gerar(backup_02()).parametros_do_grub());
 }

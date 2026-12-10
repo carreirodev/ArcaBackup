@@ -60,9 +60,8 @@ use crate::estado::{self, Estado, MomentoDoArmar};
 use crate::firmware::{self, Alvo, EntradaDeFirmware, Procedencia};
 use crate::grub;
 use crate::menuentry;
-use crate::nome::Nome;
 use crate::portas::{Arquivos, Entropia, Firmware, Relogio};
-use crate::receita::{Disco, Operacao, Pedido, Receita, Selo};
+use crate::receita::{Operacao, OperacaoPedida, Pedido, Receita, Selo};
 use std::path::PathBuf;
 
 /// O objeto do `bcdedit` que guarda a ordem de boot e a marca de boot unico.
@@ -115,18 +114,11 @@ pub struct Armado {
 /// O pedido de armar, ja com tudo julgado pelo pre-voo.
 pub struct Pedir<'a> {
     pub dispositivo: &'a Dispositivo,
-    pub operacao: Operacao,
-    /// A imagem sobre a qual a operacao roda, quando ha uma.
-    ///
-    /// `None` so na sondagem da E12, e quem cobra a coerencia entre os dois e
-    /// [`Receita::montar`] — aqui ele so atravessa, como o `disco`.
-    pub nome: Option<&'a Nome>,
 
-    /// O disco que a receita nomeia, quando a operacao nomeia algum.
-    ///
-    /// `None` so na verificacao da E11, e quem cobra a coerencia entre os dois
-    /// e [`Receita::montar`] — aqui ele so atravessa.
-    pub disco: Option<&'a Disco>,
+    /// A operacao, com a imagem e o disco que ela nomeia. Atravessa ate a
+    /// receita e o `estado.json` sem que nada aqui a confira: desde a WPC-656
+    /// nao ha o que conferir.
+    pub operacao: OperacaoPedida,
 
     /// O numero da placa do computador que arma.
     ///
@@ -189,9 +181,7 @@ pub fn executar(
     // A receita e montada com o selo dentro, e ja sai validada por C-2.
     let selo = estado::gerar_selo(entropia)?;
     let receita = Receita::montar(&Pedido {
-        operacao: pedido.operacao,
-        nome: pedido.nome.cloned(),
-        disco: pedido.disco.cloned(),
+        operacao: pedido.operacao.clone(),
         computador: pedido.computador.clone(),
         selo: selo.clone(),
     })
@@ -209,9 +199,7 @@ pub fn executar(
     // 1. Quem e este job.
     let estado_do_job = Estado {
         selo: selo.clone(),
-        comando: pedido.operacao,
-        nome: pedido.nome.cloned(),
-        disco: pedido.disco.cloned(),
+        operacao: pedido.operacao.clone(),
         computador: pedido.computador.clone(),
         armado_em: MomentoDoArmar::agora(relogio),
         situacao: estado::Situacao::Armado,
@@ -596,6 +584,8 @@ mod testes {
         ArquivosEmMemoria, DiscosDeMentira, EntropiaDeMentira, FirmwareDeMentira, RelogioParado,
     };
     use crate::grub::ID_DO_ARCA;
+    use crate::nome::Nome;
+    use crate::receita::Disco;
 
     const INERTE: &str = include_str!("../recursos/capturas/grub-inerte-arcaboot.cfg");
     const PT: &str = include_str!("../recursos/capturas/bcdedit-enum-firmware-pt.txt");
@@ -786,14 +776,6 @@ mod testes {
         dispositivo::encontrar(&DiscosDeMentira::com_dispositivo()).unwrap()
     }
 
-    fn nome() -> Nome {
-        Nome::novo("2026-08-22_Apps").unwrap()
-    }
-
-    fn disco() -> Disco {
-        Disco::novo("nvme0n1").unwrap()
-    }
-
     /// O firmware desta maquina: entrada `ARCA`, sem boot unico.
     fn firmware_desta_maquina() -> FirmwareDeMentira {
         FirmwareDeMentira::novo()
@@ -811,8 +793,6 @@ mod testes {
         ferramenta: &FirmwareDeMentira,
     ) -> Resultado<Armado> {
         let dispositivo = dispositivo();
-        let nome = nome();
-        let disco = disco();
         executar(
             arquivos,
             ferramenta,
@@ -821,9 +801,7 @@ mod testes {
             &Pedir {
                 computador: &crate::duplos::placa_do_wpc(),
                 dispositivo: &dispositivo,
-                operacao: Operacao::Backup,
-                nome: Some(&nome),
-                disco: Some(&disco),
+                operacao: crate::duplos::operacao_de_exemplo(Operacao::Backup),
             },
         )
     }
@@ -1309,8 +1287,6 @@ mod testes {
         // reclamar. A recusa acontece **antes** das tres gravacoes.
         let arquivos = arquivos();
         let dispositivo = dispositivo();
-        let nome = nome();
-        let disco = disco();
 
         let erro = executar(
             &arquivos,
@@ -1320,9 +1296,7 @@ mod testes {
             &Pedir {
                 computador: &crate::duplos::placa_do_wpc(),
                 dispositivo: &dispositivo,
-                operacao: Operacao::Backup,
-                nome: Some(&nome),
-                disco: Some(&disco),
+                operacao: crate::duplos::operacao_de_exemplo(Operacao::Backup),
             },
         )
         .unwrap_err();
@@ -1342,12 +1316,15 @@ mod testes {
 
         let lido = estado::ler(&arquivos, &armado.caminho_do_estado).expect("relê");
         assert_eq!(lido.selo, armado.selo);
-        assert_eq!(lido.comando, Operacao::Backup);
+        assert_eq!(lido.operacao.tipo(), Operacao::Backup);
         assert_eq!(
-            lido.nome.as_ref().map(Nome::como_texto),
+            lido.operacao.imagem().map(Nome::como_texto),
             Some("2026-08-22_Apps")
         );
-        assert_eq!(lido.disco.as_ref().map(Disco::como_texto), Some("nvme0n1"));
+        assert_eq!(
+            lido.operacao.disco().map(Disco::como_texto),
+            Some("nvme0n1")
+        );
         assert_eq!(lido.situacao, estado::Situacao::Armado);
     }
 }

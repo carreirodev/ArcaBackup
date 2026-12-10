@@ -18,7 +18,7 @@ use arca::menuentry;
 use arca::nome::Nome;
 use arca::pacote;
 use arca::preparacao;
-use arca::receita::{Disco, Operacao, Pedido, Receita, Selo};
+use arca::receita::{Disco, OperacaoPedida, Pedido, Receita, Selo};
 
 /// O `boot/grub/grub.cfg` de dentro do `clonezilla-live-3.3.3-15-amd64.zip`,
 /// baixado do SourceForge em 23/08/2026 e extraído com o `bsdtar` do
@@ -240,9 +240,10 @@ fn o_bloco_do_arca_deriva_do_live_toram_do_pacote() {
     // sobre o `grub.cfg` do pacote.
     let receita = Receita::montar(&Pedido {
         computador: arca::duplos::placa_do_wpc(),
-        operacao: Operacao::Backup,
-        nome: Some(Nome::novo("2026-08-23_Novo").expect("nome valido por B-2")),
-        disco: Some(Disco::novo("nvme0n1").expect("nome de disco valido")),
+        operacao: OperacaoPedida::Backup {
+            nome: Nome::novo("2026-08-23_Novo").expect("nome valido por B-2"),
+            disco: Disco::novo("nvme0n1").expect("nome de disco valido"),
+        },
         selo: Selo::de_ensaio(),
     })
     .expect("a receita passa por C-2");
@@ -345,9 +346,10 @@ fn o_bloco_do_arca_deriva_do_live_toram_do_pacote_da_3_3_5_3() {
     let inerte = grub::desarmar(DO_PACOTE_3_3_5_3).expect("desarma").texto;
     let receita = Receita::montar(&Pedido {
         computador: arca::duplos::placa_do_wpc(),
-        operacao: Operacao::Backup,
-        nome: Some(Nome::novo("2026-12-06_Novo").expect("nome valido por B-2")),
-        disco: Some(Disco::novo("nvme0n1").expect("nome de disco valido")),
+        operacao: OperacaoPedida::Backup {
+            nome: Nome::novo("2026-12-06_Novo").expect("nome valido por B-2"),
+            disco: Disco::novo("nvme0n1").expect("nome de disco valido"),
+        },
         selo: Selo::de_ensaio(),
     })
     .expect("a receita passa por C-2");
