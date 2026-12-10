@@ -27,8 +27,10 @@
 #![cfg(windows)]
 
 use arca::adaptadores::ArquivosDoSistema;
+use arca::adaptadores::windows::sistema::SistemaDoWindows;
 use arca::adaptadores::windows::volumes::VolumesDoWindows;
 use arca::blkdev;
+use arca::computador::NumeroDaPlaca;
 use arca::desfecho::{self, Julgamento};
 use arca::dispositivo::{self, Dispositivo};
 use arca::estado::{Estado, Situacao};
@@ -36,7 +38,7 @@ use arca::firmware;
 use arca::gpt;
 use arca::imagens;
 use arca::nome::Nome;
-use arca::portas::{Arquivos, DiscoFisico, Discos};
+use arca::portas::{Arquivos, DiscoFisico, Discos, Sistema};
 use arca::receita::{Disco, Operacao, OperacaoPedida, Pedido, Receita, Selo};
 use std::path::PathBuf;
 
@@ -96,6 +98,38 @@ fn origens() -> Vec<(String, gpt::OrigemDaImagem)> {
     achadas
 }
 
+/// Os nomes das imagens do dispositivo que saíram **deste** computador, pela
+/// placa-mãe que o `Info-dmi.txt` de cada uma registra (WPC-656).
+///
+/// `None` quando não dá para saber quem este computador é, e então o teste se
+/// pula. O número da placa nunca é impresso: o repositório é público.
+fn imagens_deste_computador() -> Option<Vec<String>> {
+    let do_windows = match SistemaDoWindows.computador() {
+        Ok(do_windows) => do_windows,
+        Err(_) => {
+            eprintln!("pulado: o Windows nao respondeu qual e a placa deste computador");
+            return None;
+        }
+    };
+    let Ok(este) = NumeroDaPlaca::novo(&do_windows.numero_da_placa) else {
+        eprintln!("pulado: a placa deste computador nao tem numero unico");
+        return None;
+    };
+    let raiz = raiz_do_vault()?;
+    let Ok(pastas) = imagens::enumerar(&ArquivosDoSistema, &raiz) else {
+        eprintln!("pulado: nao deu para enumerar o ARCAVAULT");
+        return None;
+    };
+
+    Some(
+        pastas
+            .into_iter()
+            .filter(|pasta| pasta.e_imagem() && pasta.placa.as_ref() == Some(&este))
+            .map(|pasta| pasta.nome)
+            .collect(),
+    )
+}
+
 #[test]
 fn toda_imagem_aprovada_deste_dispositivo_traz_a_medida_da_origem() {
     // R-7 so se responde se a imagem disser de que tamanho era o disco. Este
@@ -153,11 +187,30 @@ fn o_msft_disk_bate_byte_a_byte_com_a_gpt_de_dentro_da_imagem() {
     // comparacao de R-7 — o destino, medido pelo Windows, e a origem, lida da
     // imagem — tem de sair da mesma regua. Este teste falha no dia em que
     // alguem trocar a fonte do destino de volta para o `Win32_DiskDrive`.
-    let (Some(discos), origens) = (discos(), origens()) else {
+    //
+    // # So as imagens deste computador contam (WPC-656, 10/12/2026)
+    //
+    // Desde o ADR-0030 o dispositivo carrega imagens de varios computadores, e
+    // um dispositivo so com imagens de outro e um estado normal: nenhum disco
+    // desta maquina casa com elas, e o teste nao tem o que conferir. Separar
+    // as imagens pela placa do `Info-dmi.txt` mantem a defesa do `assert` do
+    // fim: se **ha** imagem deste computador e nenhum disco casou, falha.
+    let (Some(discos), todas) = (discos(), origens()) else {
         return;
     };
-    if origens.is_empty() {
+    if todas.is_empty() {
         eprintln!("pulado: nao ha imagem com medida");
+        return;
+    }
+    let Some(deste_computador) = imagens_deste_computador() else {
+        return;
+    };
+    let origens: Vec<_> = todas
+        .into_iter()
+        .filter(|(imagem, _)| deste_computador.contains(imagem))
+        .collect();
+    if origens.is_empty() {
+        eprintln!("pulado: o dispositivo so tem imagens de outro computador");
         return;
     }
 
