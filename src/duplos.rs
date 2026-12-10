@@ -598,7 +598,6 @@ pub fn volume(rotulo: &str, letra: char, total_bytes: u64, livre_bytes: u64) -> 
         sistema_de_arquivos: "NTFS".to_string(),
         total_bytes,
         livre_bytes,
-        tipo_de_midia: TipoDeMidia::DiscoFixo,
     }
 }
 
@@ -672,7 +671,6 @@ pub fn discos_desta_mesa() -> Vec<DiscoFisico> {
                 bytes_por_setor: 512,
             }),
             em_uso_bytes: 112_973_562_368,
-            tipo_de_midia: TipoDeMidia::DiscoFixo,
             letras: vec!['C'],
         },
         DiscoFisico {
@@ -684,26 +682,9 @@ pub fn discos_desta_mesa() -> Vec<DiscoFisico> {
                 bytes_por_setor: 512,
             }),
             em_uso_bytes: 78_660_457_472,
-            tipo_de_midia: TipoDeMidia::DiscoExterno,
             letras: vec!['E', 'R'],
         },
     ]
-}
-
-/// Os discos de [`discos_desta_mesa`], com o do dispositivo etiquetado pelo
-/// Windows como `Removable Media`.
-///
-/// **Este disco não foi medido em lugar nenhum.** Os números são os do SSD
-/// desta mesa, e só a etiqueta muda: até 09/12/2026 (WPC-693) ela bastava para
-/// o pré-voo recusar o dispositivo, e os testes de cada comando que arma usam
-/// isto para cobrar que ela não recusa mais. O que um computador faz com um
-/// disco assim é do marco em hardware (WPC-690), e não destes testes.
-pub fn discos_desta_mesa_com_midia_removivel() -> Vec<DiscoFisico> {
-    let mut discos = discos_desta_mesa();
-    for do_dispositivo in discos.iter_mut().filter(|disco| disco.tem_a_letra('R')) {
-        do_dispositivo.tipo_de_midia = TipoDeMidia::Removivel;
-    }
-    discos
 }
 
 impl Discos for DiscosDeMentira {

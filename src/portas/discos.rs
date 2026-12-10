@@ -43,7 +43,6 @@ pub struct Volume {
     pub sistema_de_arquivos: String,
     pub total_bytes: u64,
     pub livre_bytes: u64,
-    pub tipo_de_midia: TipoDeMidia,
 }
 
 /// O tamanho de um disco na regua que casa com a GPT de dentro de uma imagem
@@ -121,20 +120,6 @@ pub struct DiscoFisico {
     /// o lado seguro de uma regra que responde "cabe uma imagem?". E, o que
     /// vale mais: o nome do campo passa a ser verdade.
     pub em_uso_bytes: u64,
-
-    /// Como o Windows classifica a midia deste disco.
-    ///
-    /// Aqui a distincao **existe de verdade**, ao contrario do que sai do
-    /// `GetDriveType` em [`Volume::tipo_de_midia`]: o `MediaType` do WMI
-    /// responde literalmente `External hard disk media` para o SSD externo e
-    /// `Fixed hard disk media` para o interno. Sao as palavras da §3.1 do PRD,
-    /// que o `bcdedit` nao produz (D10) — elas saem daqui.
-    ///
-    /// **Nenhuma decisao lê este campo desde 09/12/2026 (WPC-693).** Ele era o
-    /// sinal com que o pre-voo recusava `Removable Media` antes da
-    /// confirmacao, e essa recusa saiu: ver [`TipoDeMidia`]. O `arca prepare`
-    /// decide pela mesma etiqueta, lida pela porta do particionador.
-    pub tipo_de_midia: TipoDeMidia,
 
     /// O tamanho na regua que casa com a GPT da imagem (R-7). Ver [`Medida`]
     /// para por que ele nao substitui o [`DiscoFisico::tamanho_bytes`].

@@ -15,12 +15,11 @@
 //!
 //! - **Fecha a pendencia de [`crate::dispositivo::Dispositivo::boot`]**: os
 //!   dois rotulos estao no mesmo disco fisico, e agora da para provar.
-//! - **Traz `External hard disk media`**, as palavras da §3.1 do PRD que o
-//!   `bcdedit` nao produz (D10) e que o `GetDriveType` nao distingue: ele
-//!   classifica o SSD externo como disco fixo. Ate 09/12/2026 (WPC-693) elas
-//!   eram o sinal com que o pre-voo recusava `Removable Media` antes da
-//!   confirmacao. A recusa saiu, porque nunca teve medicao por tras, e a
-//!   etiqueta ficou sendo so o que o Windows diz do disco.
+//! - **Trazia `External hard disk media`**, as palavras da §3.1 do PRD que o
+//!   `bcdedit` nao produz (D10) e que o `GetDriveType` nao distingue. Esta
+//!   consulta deixou de pedir o `MediaType` em 10/12/2026 (WPC-656): desde
+//!   09/12/2026 (WPC-693) nenhuma decisao lia o campo do `DiscoFisico`, e o
+//!   `arca prepare` pergunta a etiqueta na consulta propria do particionador.
 //! - **Traz o tamanho e as letras por disco**, que e o que B-4 precisa.
 //!
 //! # Por que processo filho, e nao COM
@@ -105,7 +104,7 @@ $discos = Get-CimInstance Win32_DiskDrive | ForEach-Object {
     if ($ld) { $livre += $ld.FreeSpace }
   }
   $medido = $msft[[int]$d.Index]
-  [pscustomobject]@{ Index=$d.Index; Model=$d.Model; Size=$d.Size; MediaType=$d.MediaType; Letras=$letras; Livre=$livre; MedidaBytes=$medido.Bytes; MedidaSetor=$medido.Setor }
+  [pscustomobject]@{ Index=$d.Index; Model=$d.Model; Size=$d.Size; Letras=$letras; Livre=$livre; MedidaBytes=$medido.Bytes; MedidaSetor=$medido.Setor }
 }
 ConvertTo-Json -InputObject @($discos) -Compress -Depth 4"#;
 
@@ -297,7 +296,6 @@ pub fn ler(json: &str) -> Resultado<Vec<DiscoFisico>> {
             // Superestima, e superestimar e o lado seguro de "cabe uma
             // imagem?" — ver o campo em [`DiscoFisico`].
             em_uso_bytes: tamanho_bytes.saturating_sub(livre),
-            tipo_de_midia: tipo_de_midia(cadeia(&objeto, "MediaType").as_deref()),
             letras: letras(&objeto),
         });
     }
@@ -505,9 +503,9 @@ mod testes {
     /// A resposta desta maquina, copiada da execucao de 22/08/2026.
     const DESTA_MAQUINA: &str = concat!(
         r#"[{"Index":0,"Model":"KINGSTON SNV3S500G","Size":500105249280,"#,
-        r#""MediaType":"Fixed hard disk media","Letras":["C:"],"Livre":387131686912},"#,
+        r#""Letras":["C:"],"Livre":387131686912},"#,
         r#"{"Index":1,"Model":"KGSSE100 256 SCSI Disk Device","Size":256052966400,"#,
-        r#""MediaType":"External hard disk media","Letras":["E:","R:"],"Livre":177392508928}]"#
+        r#""Letras":["E:","R:"],"Livre":177392508928}]"#
     );
 
     #[test]
@@ -518,7 +516,6 @@ mod testes {
         assert_eq!(discos[0].indice, 0);
         assert_eq!(discos[0].modelo, "KINGSTON SNV3S500G");
         assert_eq!(discos[0].tamanho_bytes, 500_105_249_280);
-        assert_eq!(discos[0].tipo_de_midia, TipoDeMidia::DiscoFixo);
         assert_eq!(discos[0].letras, vec!['C']);
 
         assert_eq!(discos[1].indice, 1);
@@ -526,11 +523,29 @@ mod testes {
     }
 
     #[test]
-    fn o_ssd_externo_sai_como_externo_e_e_isso_que_o_bcdedit_nao_diz() {
-        // As palavras da §3.1 do PRD saem daqui, e nao do `bcdedit` (D10) nem
-        // do `GetDriveType`, que classifica este mesmo disco como fixo.
-        let discos = ler(DESTA_MAQUINA).unwrap();
-        assert_eq!(discos[1].tipo_de_midia, TipoDeMidia::DiscoExterno);
+    fn a_etiqueta_do_media_type_e_reconhecida_e_o_que_nao_se_reconhece_nao_vira_disco_fixo() {
+        // Dizer "interno" do que o WMI nao classificou seria afirmar o que
+        // nao se leu. Quem usa esta leitura e o `arca prepare` (PR-5), que
+        // recusa os dois e da a cada um a sua frase.
+        assert_eq!(
+            tipo_de_midia(Some("Fixed hard disk media")),
+            TipoDeMidia::DiscoFixo
+        );
+        assert_eq!(
+            tipo_de_midia(Some("External hard disk media")),
+            TipoDeMidia::DiscoExterno
+        );
+        assert_eq!(
+            tipo_de_midia(Some("Removable Media")),
+            TipoDeMidia::Removivel
+        );
+        for bruto in [None, Some("Alguma coisa nova"), Some("")] {
+            assert_eq!(
+                tipo_de_midia(bruto),
+                TipoDeMidia::Desconhecido,
+                "`{bruto:?}` virou outra coisa"
+            );
+        }
     }
 
     #[test]
@@ -563,39 +578,13 @@ mod testes {
     }
 
     #[test]
-    fn midia_removivel_e_reconhecida() {
-        let json = r#"[{"Index":2,"Model":"USB","Size":1000,"MediaType":"Removable Media","Letras":["F:"],"Livre":500}]"#;
-        assert_eq!(ler(json).unwrap()[0].tipo_de_midia, TipoDeMidia::Removivel);
-    }
-
-    #[test]
-    fn midia_que_nao_se_reconhece_nao_vira_disco_fixo() {
-        // Dizer "interno" do que o WMI nao classificou seria afirmar o que
-        // nao se leu. O `arca prepare` recusa os dois (PR-5), e a frase do
-        // desconhecido e outra: "o Windows nao diz se e um disco externo".
-        for bruto in [
-            r#""MediaType":null"#,
-            r#""MediaType":"Alguma coisa nova""#,
-            r#""MediaType":"""#,
-        ] {
-            let json =
-                format!(r#"[{{"Index":0,"Model":"X","Size":1000,{bruto},"Letras":[],"Livre":0}}]"#);
-            assert_eq!(
-                ler(&json).unwrap()[0].tipo_de_midia,
-                TipoDeMidia::Desconhecido,
-                "`{bruto}` virou outra coisa"
-            );
-        }
-    }
-
-    #[test]
     fn um_campo_que_falta_e_recusa_e_nao_um_valor_inventado() {
         // Zero em `tamanho_bytes` faria a regra de espaco de B-4 aprovar
         // qualquer coisa: `em uso × 0,45` daria zero, e todo dispositivo teria
         // espaco de sobra. Modelo vazio viajaria ate a linha `Disco de origem`
         // do pre-voo. Os quatro campos sao exigidos — a revisao da E6 pegou dois
         // que adivinhavam.
-        let completo = r#"{"Index":0,"Model":"X","Size":1000,"MediaType":"Fixed hard disk media","Letras":["C:"],"Livre":100}"#;
+        let completo = r#"{"Index":0,"Model":"X","Size":1000,"Letras":["C:"],"Livre":100}"#;
         assert!(
             ler(&format!("[{completo}]")).is_ok(),
             "o completo tem de passar"
@@ -626,9 +615,9 @@ mod testes {
         // dois discos se fundem num so **em silencio**.
         let json = concat!(
             r#"[{"Index":0,"Model":"SAMSUNG 2.5\" SSD","Size":1000,"#,
-            r#""MediaType":"Fixed hard disk media","Letras":["C:"],"Livre":100},"#,
+            r#""Letras":["C:"],"Livre":100},"#,
             r#"{"Index":1,"Model":"KGSSE100","Size":2000,"#,
-            r#""MediaType":"External hard disk media","Letras":["E:","R:"],"Livre":200}]"#
+            r#""Letras":["E:","R:"],"Livre":200}]"#
         );
 
         let discos = ler(json).expect("os dois discos se leem");
@@ -646,9 +635,9 @@ mod testes {
         // letra mora — C-10 — passaria sem dizer nada.
         let json = concat!(
             r#"[{"Index":0,"Model":"ACME 3\" DISK","Size":1000,"#,
-            r#""MediaType":"Fixed hard disk media","Letras":["C:"],"Livre":100},"#,
+            r#""Letras":["C:"],"Livre":100},"#,
             r#"{"Index":1,"Model":"PENDRIVE","Size":2000,"#,
-            r#""MediaType":"Removable Media","Letras":["E:","R:"],"Livre":200}]"#
+            r#""Letras":["E:","R:"],"Livre":200}]"#
         );
 
         let discos = ler(json).unwrap();
@@ -657,12 +646,12 @@ mod testes {
             .find(|disco| disco.tem_a_letra('R'))
             .expect("o disco do dispositivo continua na lista");
 
-        assert_eq!(do_dispositivo.tipo_de_midia, TipoDeMidia::Removivel);
+        assert_eq!(do_dispositivo.indice, 1);
     }
 
     #[test]
     fn a_barra_invertida_no_modelo_atravessa() {
-        let json = r#"[{"Index":0,"Model":"A\\B","Size":1,"MediaType":"Fixed hard disk media","Letras":[],"Livre":0}]"#;
+        let json = r#"[{"Index":0,"Model":"A\\B","Size":1,"Letras":[],"Livre":0}]"#;
         assert_eq!(ler(json).unwrap()[0].modelo, "A\\B");
     }
 
@@ -677,7 +666,8 @@ mod testes {
     fn o_modelo_com_virgula_ou_chave_nao_reparte_o_objeto() {
         // O `Model` e texto livre do fabricante. Um `{` dentro dele repartiria
         // a leitura se ela contasse chaves sem saber onde comecam as aspas.
-        let json = r#"[{"Index":0,"Model":"AC{ME, Inc} }","Size":1000,"MediaType":"Fixed hard disk media","Letras":["C:"],"Livre":100}]"#;
+        let json =
+            r#"[{"Index":0,"Model":"AC{ME, Inc} }","Size":1000,"Letras":["C:"],"Livre":100}]"#;
         let discos = ler(json).unwrap();
 
         assert_eq!(discos.len(), 1, "o objeto foi repartido");

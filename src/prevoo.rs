@@ -611,14 +611,14 @@ mod testes {
     use crate::computador::NomeDoComputador;
     use crate::duplos::{PLACA_DO_NOTE, PLACA_DO_WPC, volume};
     use crate::imagens::Especie;
-    use crate::portas::{TipoDeMidia, Volume};
+    use crate::portas::Volume;
     use crate::receita::Disco;
 
     const MAIOR_IMAGEM: u64 = 38_823_813_652;
     const EM_USO: u64 = 112_973_562_368;
     const LIVRE: u64 = 176_291_147_776;
 
-    fn disco(indice: u32, modelo: &str, letras: &[char], midia: TipoDeMidia) -> DiscoFisico {
+    fn disco(indice: u32, modelo: &str, letras: &[char]) -> DiscoFisico {
         DiscoFisico {
             indice,
             modelo: modelo.to_string(),
@@ -628,7 +628,6 @@ mod testes {
                 bytes_por_setor: 512,
             }),
             em_uso_bytes: EM_USO,
-            tipo_de_midia: midia,
             letras: letras.to_vec(),
         }
     }
@@ -636,13 +635,8 @@ mod testes {
     /// Os dois discos desta maquina.
     fn discos() -> Vec<DiscoFisico> {
         vec![
-            disco(0, "KINGSTON SNV3S500G", &['C'], TipoDeMidia::DiscoFixo),
-            disco(
-                1,
-                "KGSSE100 256 SCSI Disk Device",
-                &['E', 'R'],
-                TipoDeMidia::DiscoExterno,
-            ),
+            disco(0, "KINGSTON SNV3S500G", &['C']),
+            disco(1, "KGSSE100 256 SCSI Disk Device", &['E', 'R']),
         ]
     }
 
@@ -965,9 +959,9 @@ mod testes {
         // contagem de C-10 passa, e mesmo assim sao dois dispositivos: a
         // receita e o estado iriam para um e as imagens estariam no outro.
         let partidos = vec![
-            disco(0, "INTERNO", &['C'], TipoDeMidia::DiscoFixo),
-            disco(1, "PRIMEIRO", &['E'], TipoDeMidia::DiscoExterno),
-            disco(2, "SEGUNDO", &['R'], TipoDeMidia::DiscoExterno),
+            disco(0, "INTERNO", &['C']),
+            disco(1, "PRIMEIRO", &['E']),
+            disco(2, "SEGUNDO", &['R']),
         ];
 
         let estimativa = estimar(&pastas(), &sem_donos(), &partidos[0], LIVRE);
@@ -1007,41 +1001,7 @@ mod testes {
         );
     }
 
-    // ─────────────── a etiqueta do Windows nao recusa (WPC-693) ───────────────
-
-    #[test]
-    fn midia_removivel_passa_pelo_pre_voo() {
-        // Ate 09/12/2026 (WPC-693) este teste se chamava
-        // `midia_removivel_e_recusa_e_o_sinal_vem_do_wmi` e cobrava o
-        // contrario: o disco que o `MediaType` do WMI chama de `Removable
-        // Media` era recusado aqui, antes da confirmacao. Essa recusa nunca
-        // teve medicao por tras, e no unico caso medido a etiqueta errou: o
-        // Kingston DataTraveler Max e `External hard disk media`, foi
-        // recusado pelo `bcdedit` em 25/08/2026 e aceito em 09/12/2026. Quem
-        // julga e a releitura de [`crate::armar`] (C-6).
-        //
-        // **Um disco `Removable Media` nunca foi medido.** O que este teste
-        // prova e que o ARCA o deixa passar, e nao que o computador boota
-        // nele.
-        let com_pendrive = vec![
-            disco(0, "INTERNO", &['C'], TipoDeMidia::DiscoFixo),
-            disco(1, "PENDRIVE", &['E', 'R'], TipoDeMidia::Removivel),
-        ];
-
-        let estimativa = estimar(&pastas(), &sem_donos(), &com_pendrive[0], LIVRE);
-        assert_eq!(
-            julgar(
-                &nome("2026-08-22_Apps"),
-                &pastas(),
-                &estimativa,
-                &dispositivo(),
-                &com_pendrive,
-                &sem_donos()
-            ),
-            Ok(())
-        );
-        assert_eq!(julgar_o_dispositivo(&dispositivo(), &com_pendrive), Ok(()));
-    }
+    // ─────────────── o pendrive alheio (WPC-693) ───────────────
 
     #[test]
     fn o_arcaboot_num_pendrive_alheio_continua_recusado_como_dispositivo_partido() {
@@ -1051,9 +1011,9 @@ mod testes {
         // quem tem de pegar e C-10, e pega: os dois rotulos estao em discos
         // diferentes.
         let com_pendrive_alheio = vec![
-            disco(0, "INTERNO", &['C'], TipoDeMidia::DiscoFixo),
-            disco(1, "O DISPOSITIVO", &['E'], TipoDeMidia::DiscoExterno),
-            disco(2, "PENDRIVE", &['R'], TipoDeMidia::Removivel),
+            disco(0, "INTERNO", &['C']),
+            disco(1, "O DISPOSITIVO", &['E']),
+            disco(2, "PENDRIVE", &['R']),
         ];
 
         assert_eq!(

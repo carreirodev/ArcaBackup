@@ -1458,7 +1458,7 @@ fn ensaio_da_receita(
 mod testes {
     use super::*;
     use crate::duplos::{DiscosDeMentira, momento};
-    use crate::portas::{Medida, TipoDeMidia};
+    use crate::portas::Medida;
 
     /// O `nvme0n1-gpt.sgdisk` de `E:\2026-08-22_Apps`, copiado do dispositivo.
     pub(super) const SGDISK: &str = "\
@@ -1706,7 +1706,6 @@ Sector size (logical/physical): 512/512 bytes
             tamanho_bytes: 1_000,
             medida: None,
             em_uso_bytes: 0,
-            tipo_de_midia: TipoDeMidia::DiscoExterno,
             letras: vec!['R'],
         });
 
@@ -1837,7 +1836,6 @@ Sector size (logical/physical): 512/512 bytes
                 bytes_por_setor: 512,
             }),
             em_uso_bytes: 0,
-            tipo_de_midia: TipoDeMidia::DiscoFixo,
             letras: vec!['D'],
         };
         discos.push(gemeo.clone());
@@ -1900,7 +1898,6 @@ Sector size (logical/physical): 512/512 bytes
                 bytes_por_setor: 512,
             }),
             em_uso_bytes: 0,
-            tipo_de_midia: TipoDeMidia::DiscoFixo,
             letras: vec!['C'],
         }];
 
@@ -2878,52 +2875,6 @@ mod antes_da_primeira_pergunta {
             "veio {erro}"
         );
         assert_eq!(bancada.console.lidas.get(), 1);
-    }
-
-    // ─────────── a etiqueta do Windows nao recusa (WPC-693) ───────────
-
-    impl Bancada {
-        /// A mesma bancada, com o disco do dispositivo etiquetado pelo
-        /// Windows como `Removable Media`.
-        fn com_midia_removivel(mut self) -> Bancada {
-            self.discos = DiscosDeMentira::com_dispositivo()
-                .com_discos(crate::duplos::discos_desta_mesa_com_midia_removivel());
-            self
-        }
-    }
-
-    #[test]
-    fn o_dispositivo_que_o_windows_chama_de_midia_removivel_chega_a_pergunta() {
-        // Ate 09/12/2026 o `arca restore` recusava este dispositivo antes de
-        // perguntar qualquer coisa. A etiqueta nunca teve medicao por tras, e
-        // um pendrive preparado e um dispositivo: o comando segue ate a
-        // escolha da imagem, como com o SSD desta mesa.
-        let bancada = Bancada::no_wpc().com_midia_removivel();
-
-        let erro = executar(&bancada.contexto(false), None).unwrap_err();
-
-        assert!(
-            matches!(
-                erro,
-                Erro::RestauracaoRecusada(RecusaDaRestauracao::EscolhaInvalida { .. })
-            ),
-            "veio {erro}"
-        );
-        assert_eq!(bancada.console.lidas.get(), 1);
-    }
-
-    #[test]
-    fn o_ensaio_passa_com_midia_removivel() {
-        let bancada = Bancada::no_wpc().com_midia_removivel();
-
-        executar(&bancada.contexto(true), Some("2026-08-22_Apps"))
-            .expect("o ensaio chega a receita");
-
-        assert!(
-            bancada.firmware.executados().is_empty(),
-            "o ensaio escreveu no firmware: {:?}",
-            bancada.firmware.executados()
-        );
     }
 
     // ──────────────── o computador de origem (WPC-667) ────────────────

@@ -17,7 +17,7 @@
 //! `bcdedit` rejeita, e uma rejeicao por essa etiqueta ninguem mediu.
 
 use crate::erro::Resultado;
-use crate::portas::{DiscoFisico, Discos, TipoDeMidia, Volume};
+use crate::portas::{DiscoFisico, Discos, Volume};
 
 use super::texto::{de_utf16, para_utf16};
 
@@ -61,14 +61,9 @@ fn letras_montadas() -> impl Iterator<Item = char> {
 /// `arca list` nao pode falhar porque ha um leitor de cartao vazio na
 /// maquina.
 fn ler_volume(letra: char) -> Option<Volume> {
-    use windows_sys::Win32::Storage::FileSystem::{
-        GetDiskFreeSpaceExW, GetDriveTypeW, GetVolumeInformationW,
-    };
+    use windows_sys::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetVolumeInformationW};
 
     let raiz = para_utf16(&format!("{letra}:\\"));
-
-    // SEGURANCA: `raiz` termina em NUL e vive ate o fim da funcao.
-    let tipo = unsafe { GetDriveTypeW(raiz.as_ptr()) };
 
     let mut nome = [0u16; TAMANHO_DO_NOME];
     let mut sistema_de_arquivos = [0u16; TAMANHO_DO_NOME];
@@ -117,24 +112,7 @@ fn ler_volume(letra: char) -> Option<Volume> {
         sistema_de_arquivos: de_utf16(&sistema_de_arquivos),
         total_bytes,
         livre_bytes,
-        tipo_de_midia: tipo_de_midia(tipo),
     })
-}
-
-/// O que o `GetDriveType` sabe dizer.
-///
-/// Nunca devolve [`TipoDeMidia::DiscoExterno`]: essa e a classificacao do
-/// `bcdedit`, e sai do parser da E2. Um SSD externo por USB aparece aqui como
-/// [`TipoDeMidia::DiscoFixo`], que e o que o Windows de fato responde sobre
-/// ele.
-fn tipo_de_midia(tipo: u32) -> TipoDeMidia {
-    use windows_sys::Win32::System::WindowsProgramming::{DRIVE_FIXED, DRIVE_REMOVABLE};
-
-    match tipo {
-        DRIVE_REMOVABLE => TipoDeMidia::Removivel,
-        DRIVE_FIXED => TipoDeMidia::DiscoFixo,
-        _ => TipoDeMidia::Desconhecido,
-    }
 }
 
 /// Cala o dialogo "Insira um disco" enquanto a enumeracao corre.

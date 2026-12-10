@@ -1637,36 +1637,6 @@ mod testes {
     }
 
     #[test]
-    fn midia_removivel_nao_muda_nada_no_status() {
-        // Ate 09/12/2026 (WPC-693) este teste se chamava
-        // `midia_removivel_leva_o_aviso_de_c6`, e a tela ganhava a linha
-        // "Midia removivel: este dispositivo so boota pelo menu do F12." A
-        // linha afirmava o que ninguem mediu, e mandava para um modo de uso
-        // que ficou fora do mapa. Ela saiu, e nenhuma entrou no lugar: o bloco
-        // e o do dispositivo desta mesa, comparado com o literal.
-        let removivel = Dispositivo {
-            boot: Some(Volume {
-                sistema_de_arquivos: "FAT32".to_string(),
-                tipo_de_midia: crate::portas::TipoDeMidia::Removivel,
-                ..volume(dispositivo::ARCABOOT, 'R', 1_700_000_000, 1_070_000_000)
-            }),
-            ..dispositivo_conectado()
-        };
-
-        assert_eq!(
-            secao_do_dispositivo(&removivel),
-            "Dispositivo ARCA\n  \
-             ARCAVAULT ....................... E: · NTFS · 236,6 GB\n  \
-             ARCABOOT ........................ R: · FAT32 · 1,6 GB\n"
-        );
-
-        let saida = montar_com(&removivel, PT);
-        assert_eq!(saida, montar_com(&dispositivo_conectado(), PT));
-        assert!(!saida.contains("removivel"), "{saida}");
-        assert!(!saida.contains("F12"), "{saida}");
-    }
-
-    #[test]
     fn o_status_mostra_o_nome_do_arcaboot() {
         // C-16: o nome aparece como o Explorer o mostra — o rotulo inteiro, e
         // na caixa em que o Windows o devolve.

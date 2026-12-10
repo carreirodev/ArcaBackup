@@ -1021,61 +1021,6 @@ mod testes {
         assert_eq!(bancada.sistema.reinicios(), 1);
     }
 
-    // ─────────── a etiqueta do Windows nao recusa (WPC-693) ───────────
-
-    /// A bancada completa, com o disco do dispositivo etiquetado pelo Windows
-    /// como `Removable Media`.
-    fn bancada_com_midia_removivel() -> Bancada {
-        Bancada::com(
-            DiscosDeMentira::com_dispositivo()
-                .com_discos(crate::duplos::discos_desta_mesa_com_midia_removivel()),
-            vault_com_as_imagens().com(r"R:\boot\grub\grub.cfg", GRUB_INERTE),
-        )
-        .com_firmware(firmware_que_obedece())
-    }
-
-    #[test]
-    fn o_backup_arma_num_dispositivo_que_o_windows_chama_de_midia_removivel() {
-        // Ate 09/12/2026 o pre-voo recusava este dispositivo antes da
-        // confirmacao, com a tela mandando usar um SSD ou HD externo. A
-        // etiqueta nunca teve medicao por tras, e um pendrive preparado e um
-        // dispositivo: quem julga e a releitura do `armar`, e aqui o firmware
-        // do duplo grava.
-        let bancada = bancada_com_midia_removivel().digitando(&["2026-08-22_Apps"]);
-
-        executar(&bancada.contexto(false), "2026-08-22_Apps").expect("arma e reinicia");
-
-        assert!(
-            bancada
-                .arquivos
-                .conteudo_de(r"R:\arca\estado.json")
-                .is_some_and(|estado| estado.contains("\"situacao\": \"armado\""))
-        );
-        assert!(
-            bancada
-                .firmware
-                .executados()
-                .iter()
-                .any(|argumentos| argumentos.contains(&"bootsequence".to_string())),
-            "nao marcou o boot unico"
-        );
-        assert_eq!(bancada.sistema.reinicios(), 1);
-    }
-
-    #[test]
-    fn o_ensaio_do_backup_passa_com_midia_removivel() {
-        let bancada = bancada_com_midia_removivel();
-
-        executar(&bancada.contexto(true), "2026-08-22_Apps").expect("o ensaio passa");
-
-        assert!(
-            bancada.firmware.executados().is_empty(),
-            "o ensaio escreveu no firmware: {:?}",
-            bancada.firmware.executados()
-        );
-        assert_eq!(bancada.sistema.reinicios(), 0);
-    }
-
     #[test]
     fn um_bcdedit_que_nao_grava_o_device_recusa_depois_da_confirmacao_sem_armar_nada() {
         // O custo aceito em 09/12/2026 (WPC-687): sem a recusa pela etiqueta,
@@ -1711,7 +1656,7 @@ mod testes {
         // Numa maquina em que o dispositivo ARCA fosse o disco 0 e o Windows o
         // disco 1, supor "a origem e o indice 0" faria a receita clonar o
         // proprio dispositivo de backup.
-        use crate::portas::{DiscoFisico, TipoDeMidia};
+        use crate::portas::DiscoFisico;
 
         let invertidos = vec![
             DiscoFisico {
@@ -1720,7 +1665,6 @@ mod testes {
                 tamanho_bytes: 256_052_966_400,
                 medida: None,
                 em_uso_bytes: 1000,
-                tipo_de_midia: TipoDeMidia::DiscoExterno,
                 letras: vec!['E', 'R'],
             },
             DiscoFisico {
@@ -1729,7 +1673,6 @@ mod testes {
                 tamanho_bytes: 500_105_249_280,
                 medida: None,
                 em_uso_bytes: 112_973_562_368,
-                tipo_de_midia: TipoDeMidia::DiscoFixo,
                 letras: vec!['C'],
             },
         ];

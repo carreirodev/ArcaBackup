@@ -478,7 +478,7 @@ mod testes {
         NOME_DO_WPC_NO_DISPOSITIVO, PLACA_DO_NOTE, ParticionadorDeMentira, RelogioParado,
         SistemaDeMentira, firmware_sem_a_entrada, momento,
     };
-    use crate::portas::{DiscoFisico, TipoDeMidia};
+    use crate::portas::DiscoFisico;
     use crate::prevoo::RecusaDoPreVoo;
     use crate::registro::Registro;
 
@@ -873,7 +873,6 @@ mod testes {
             tamanho_bytes: 1_000,
             medida: None,
             em_uso_bytes: 0,
-            tipo_de_midia: TipoDeMidia::DiscoExterno,
             letras: vec!['R'],
         });
         discos
@@ -902,50 +901,6 @@ mod testes {
         );
         bancada.nada_foi_armado();
     }
-
-    /// Os discos desta mesa, com o do dispositivo etiquetado pelo Windows
-    /// como `Removable Media`.
-    #[test]
-    fn o_completo_arma_num_dispositivo_que_o_windows_chama_de_midia_removivel() {
-        // Ate 09/12/2026 (WPC-693) este teste cobrava a recusa antes da
-        // confirmacao (WPC-53). A etiqueta nunca teve medicao por tras, e um
-        // pendrive preparado e um dispositivo: quem julga e a releitura do
-        // `armar`, e aqui o firmware do duplo grava.
-        let bancada = Bancada::com_discos(crate::duplos::discos_desta_mesa_com_midia_removivel());
-
-        executar(&bancada.contexto(), IMAGEM, true).expect("arma e reinicia");
-
-        assert!(
-            bancada
-                .arquivos
-                .conteudo_de(r"R:\arca\estado.json")
-                .is_some_and(|estado| estado.contains("\"situacao\": \"armado\""))
-        );
-        assert!(
-            bancada
-                .firmware
-                .executados()
-                .iter()
-                .any(|argumentos| argumentos.contains(&"bootsequence".to_string())),
-            "nao marcou o boot unico"
-        );
-        assert_eq!(bancada.sistema.reinicios(), 1);
-    }
-
-    #[test]
-    fn o_ensaio_do_completo_passa_com_midia_removivel() {
-        let bancada = Bancada::com_discos(crate::duplos::discos_desta_mesa_com_midia_removivel());
-
-        executar(&bancada.ensaio(), IMAGEM, true).expect("ensaia");
-
-        assert!(
-            bancada.firmware.executados().is_empty(),
-            "o ensaio escreveu no firmware: {:?}",
-            bancada.firmware.executados()
-        );
-        assert_eq!(bancada.sistema.reinicios(), 0);
-    }
-
     #[test]
     fn o_ensaio_do_completo_tambem_recusa_o_dispositivo_partido() {
         // O `--dry-run` mostra o que o comando faria, e com o dispositivo
