@@ -187,6 +187,47 @@ pub fn bloco_de_entrada(identificador: &str, descricao: &str, device: &str, path
     )
 }
 
+// As fixtures de firmware dos testes de `prepare` e de
+// `entrada_de_firmware`. Moravam copiadas nos dois (WPC-664) e viraram um
+// lugar so na WPC-656. Os tres primeiros sao escritos por extenso, e nao
+// importados de `entrada_de_firmware`: o teste que confere o que o codigo
+// manda ao `bcdedit` nao pode tirar do proprio codigo o que ele espera.
+
+/// O objeto do `bcdedit` que guarda a ordem permanente.
+pub const FWBOOTMGR: &str = "{fwbootmgr}";
+
+/// De onde a entrada nova e copiada.
+pub const BOOTMGR: &str = "{bootmgr}";
+
+/// O alvo do `/enum` que traz as entradas de firmware.
+pub const FIRMWARE: &str = "firmware";
+
+/// O identificador da entrada `ARCA` desta maquina, como o `bcdedit` o
+/// escreveu na captura.
+pub const GUID_DA_ENTRADA: &str = "{f4057bd0-65a4-11f1-b0f1-aa4ed9bd2b34}";
+
+/// A mensagem com que o `bcdedit` desta maquina fechou toda listagem em
+/// 27/08/2026.
+pub const DISPOSITIVO_INEXISTENTE: &str = "Foi especificado um dispositivo inexistente.";
+
+/// Um `{fwbootmgr}` com a ordem permanente desta mesa e nada mais.
+pub fn ordem_desta_mesa() -> String {
+    format!(
+        "\r\nGerenciador de Inicialização de Firmware\r\n\
+         ----------------------------------------\r\n\
+         identificador           {FWBOOTMGR}\r\n\
+         displayorder            {BOOTMGR}\r\n\
+         timeout                 1\r\n"
+    )
+}
+
+/// Um bloco de entrada de boot, com os tres campos que a releitura de
+/// [`crate::entrada_de_firmware::criar_a_entrada`] confere, no
+/// [`GUID_DA_ENTRADA`].
+pub fn entrada_com(descricao: &str, device: &str, path: &str) -> String {
+    bloco_de_entrada(GUID_DA_ENTRADA, descricao, device, path)
+}
+
 /// O estado do `{fwbootmgr}` que o duplo modela.
 #[derive(Debug, Clone)]
 struct Fwbootmgr {

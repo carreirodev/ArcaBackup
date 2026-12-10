@@ -444,7 +444,10 @@ fn releitura(
 mod testes {
     use super::*;
     use crate::adaptadores::RelogioDoSistema;
-    use crate::duplos::{FirmwareDeMentira, bloco_de_entrada};
+    use crate::duplos::{
+        BOOTMGR, DISPOSITIVO_INEXISTENTE, FIRMWARE, FWBOOTMGR, FirmwareDeMentira, GUID_DA_ENTRADA,
+        bloco_de_entrada, entrada_com, ordem_desta_mesa,
+    };
 
     // ─────────────────── o identificador, pela forma ───────────────────
 
@@ -509,25 +512,6 @@ mod testes {
     // As três eram prometidas por um comentário e só duas existiam. E nenhuma
     // das três tinha teste — num caminho cujo modo de falha é um dispositivo
     // que o `prepare` declara pronto e que não boota.
-
-    /// Um `{fwbootmgr}` com a ordem permanente desta mesa e nada mais.
-    fn ordem_desta_mesa() -> String {
-        format!(
-            "\r\nGerenciador de Inicialização de Firmware\r\n\
-             ----------------------------------------\r\n\
-             identificador           {FWBOOTMGR}\r\n\
-             displayorder            {BOOTMGR}\r\n\
-             timeout                 1\r\n"
-        )
-    }
-
-    const GUID_DA_ENTRADA: &str = "{f4057bd0-65a4-11f1-b0f1-aa4ed9bd2b34}";
-
-    /// Um bloco de entrada de boot, com os três campos que a releitura de
-    /// [`criar_a_entrada`] confere.
-    fn entrada_com(descricao: &str, device: &str, path: &str) -> String {
-        bloco_de_entrada(GUID_DA_ENTRADA, descricao, device, path)
-    }
 
     /// Um registro numa pasta própria do teste, apagada no fim.
     struct RegistroDoTeste(Registro);
@@ -700,10 +684,6 @@ mod testes {
     }
 
     // ─────────── C-15 e PR-6: o firmware lido antes, e a recusa que nao apaga a listagem ───────────
-
-    /// A mensagem com que o `bcdedit` desta maquina fechou toda listagem em
-    /// 27/08/2026.
-    const DISPOSITIVO_INEXISTENTE: &str = "Foi especificado um dispositivo inexistente.";
 
     #[test]
     fn a_entrada_pendurada_e_reusada_e_o_device_e_a_primeira_escrita() {

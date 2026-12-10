@@ -1684,10 +1684,11 @@ mod testes {
     use crate::adaptadores::RelogioDoSistema;
     use crate::computador::{Dono, NomeDoComputador};
     use crate::duplos::{
-        ArquivosEmMemoria, ArquivosQueRecusam, ConsoleDeMentira, DiscosDeMentira,
-        EntropiaDeMentira, FirmwareDeMentira, PLACA_DO_NOTE, PLACA_DO_WPC, ParticionadorDeMentira,
-        RelogioParado, SistemaDeMentira, amostra, discos_para_preparar_desta_mesa,
-        o_que_o_particionamento_deixou,
+        ArquivosEmMemoria, ArquivosQueRecusam, BOOTMGR, ConsoleDeMentira, DISPOSITIVO_INEXISTENTE,
+        DiscosDeMentira, EntropiaDeMentira, FIRMWARE, FirmwareDeMentira, GUID_DA_ENTRADA,
+        PLACA_DO_NOTE, PLACA_DO_WPC, ParticionadorDeMentira, RelogioParado, SistemaDeMentira,
+        amostra, discos_para_preparar_desta_mesa, entrada_com, o_que_o_particionamento_deixou,
+        ordem_desta_mesa,
     };
     use crate::entrada_de_firmware::CAMINHO_DO_EFI;
     use crate::firmware::Alvo;
@@ -5763,39 +5764,7 @@ mod testes {
     // `executar`, moram desde a WPC-664 em `crate::entrada_de_firmware`, junto
     // do código que elas exercitam. Aqui ficam os que pedem o comando inteiro.
 
-    /// O objeto do `bcdedit` que guarda a ordem permanente.
-    const FWBOOTMGR: &str = "{fwbootmgr}";
-
-    /// De onde a entrada nova é copiada.
-    const BOOTMGR: &str = "{bootmgr}";
-
-    /// O alvo do `/enum` que traz as entradas de firmware.
-    const FIRMWARE: &str = "firmware";
-
-    /// Um `{fwbootmgr}` com a ordem permanente desta mesa e nada mais.
-    fn ordem_desta_mesa() -> String {
-        format!(
-            "\r\nGerenciador de Inicialização de Firmware\r\n\
-             ----------------------------------------\r\n\
-             identificador           {FWBOOTMGR}\r\n\
-             displayorder            {BOOTMGR}\r\n\
-             timeout                 1\r\n"
-        )
-    }
-
-    /// Um bloco de entrada de boot, com os três campos que a releitura de
-    /// [`entrada_de_firmware::criar_a_entrada`] confere.
-    fn entrada_com(descricao: &str, device: &str, path: &str) -> String {
-        crate::duplos::bloco_de_entrada(GUID_DA_ENTRADA, descricao, device, path)
-    }
-
-    const GUID_DA_ENTRADA: &str = "{f4057bd0-65a4-11f1-b0f1-aa4ed9bd2b34}";
-
     // ─────────── C-15 e PR-6: o firmware lido antes, e a recusa que nao apaga a listagem ───────────
-
-    /// A mensagem com que o `bcdedit` desta maquina fechou toda listagem em
-    /// 27/08/2026.
-    const DISPOSITIVO_INEXISTENTE: &str = "Foi especificado um dispositivo inexistente.";
 
     #[test]
     fn sem_entrada_para_reusar_a_leitura_recusada_nao_apaga_o_disco() {
