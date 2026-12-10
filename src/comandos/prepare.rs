@@ -1857,6 +1857,15 @@ mod testes {
         format!(r"C:\Users\Ana Paula\Downloads\{}", pacote::ARQUIVO)
     }
 
+    /// O ISO da mesma versão, ao lado do pacote: o arquivo que o nome da flag
+    /// `--iso` convida a apontar no lugar do zip.
+    fn o_iso_na_pasta_de_downloads() -> String {
+        format!(
+            r"C:\Users\Ana Paula\Downloads\clonezilla-live-{}-amd64.iso",
+            pacote::VERSAO
+        )
+    }
+
     /// Uma bancada onde o arquivo do `--iso` **está lá**, e o `certutil`
     /// responde o resumo que se pedir sobre ele.
     ///
@@ -4582,13 +4591,8 @@ mod testes {
         // zip — o nome da flag convida ao engano —, e a recusa diz que o
         // arquivo que o `--iso` nomeia não está ali.
         let mut bancada = Bancada::nova("iso-pasta-sem-pacote", ConsoleDeMentira::mudo());
-        bancada.arquivos = ArquivosEmMemoria::novo().com(
-            format!(
-                r"C:\Users\Ana Paula\Downloads\clonezilla-live-{}-amd64.iso",
-                pacote::VERSAO
-            ),
-            "o iso, de mentira",
-        );
+        bancada.arquivos =
+            ArquivosEmMemoria::novo().com(o_iso_na_pasta_de_downloads(), "o iso, de mentira");
 
         let erro = executar(
             &bancada.contexto(false),
@@ -4850,17 +4854,14 @@ mod testes {
         // (WPC-68), o pacote de dentro que não se deixava olhar fazia a recusa
         // da pasta dizer `Esse arquivo nao esta nesta pasta`. Aqui a pasta tem
         // o pacote, que o Windows não deixa olhar, e o ISO ao lado dele.
-        let dentro = r"C:\Users\Ana Paula\Downloads\clonezilla-live-3.3.5-3-amd64.zip";
+        let dentro = na_pasta_de_downloads();
         let bancada = Bancada::nova("iso-pasta-com-pacote-ilegivel", ConsoleDeMentira::mudo());
         let arquivos = ArquivosQueRecusam::com(
-            dentro,
+            &dentro,
             std::io::ErrorKind::PermissionDenied,
             "Acesso negado. (os error 5)",
         )
-        .com_arquivo(
-            r"C:\Users\Ana Paula\Downloads\clonezilla-live-3.3.5-3-amd64.iso",
-            "o iso, de mentira",
-        );
+        .com_arquivo(o_iso_na_pasta_de_downloads(), "o iso, de mentira");
         let mut contexto = bancada.contexto(false);
         contexto.arquivos = &arquivos;
 
@@ -4868,7 +4869,7 @@ mod testes {
 
         match &erro {
             Erro::PacoteRecusado(pacote::RecusaDoPacote::NaoDeuParaOlhar { caminho, .. }) => {
-                assert_eq!(caminho, Path::new(dentro));
+                assert_eq!(caminho, Path::new(&dentro));
             }
             outro => panic!("o pacote que nao se deixou olhar virou {outro}"),
         }

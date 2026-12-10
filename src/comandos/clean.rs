@@ -440,11 +440,7 @@ mod testes {
 
         executar(&bancada.contexto(false)).expect("arma e reinicia");
 
-        let registro = std::fs::read_to_string(bancada.registro.caminho()).expect("arca.log");
-        let linha = registro
-            .lines()
-            .find(|linha| linha.contains("armada limpeza de"))
-            .unwrap_or_else(|| panic!("o arca.log nao tem a linha da limpeza:\n{registro}"));
+        let linha = crate::duplos::linha_do_registro(&bancada.registro, "armada limpeza de");
         assert!(linha.contains(" · entrada {"), "{linha}");
         assert!(linha.contains("(ja era do ARCA)"), "{linha}");
     }

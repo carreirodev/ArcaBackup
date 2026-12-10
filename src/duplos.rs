@@ -1078,6 +1078,22 @@ pub fn placa_do_wpc() -> crate::computador::NumeroDaPlaca {
         .expect("a placa dos duplos tem a forma de um UUID")
 }
 
+/// A linha do `arca.log` que contem `trecho`, lida do arquivo que o
+/// `registro` escreveu.
+///
+/// Existe desde a WPC-656: os cinco comandos que armam passaram a dizer no
+/// `arca.log` o que o armar fez com a entrada, e os cinco testes disso liam o
+/// arquivo e procuravam a linha do mesmo jeito. A falha mostra o arquivo
+/// inteiro, porque a linha que falta so se entende ao lado das que estao la.
+pub fn linha_do_registro(registro: &crate::registro::Registro, trecho: &str) -> String {
+    let conteudo = std::fs::read_to_string(registro.caminho()).expect("o arca.log se le");
+    conteudo
+        .lines()
+        .find(|linha| linha.contains(trecho))
+        .unwrap_or_else(|| panic!("o arca.log nao tem a linha com `{trecho}`:\n{conteudo}"))
+        .to_string()
+}
+
 /// O computador que o dispositivo apresenta com a `placa` e o `nome`, como o
 /// `arca sondar` o deixou nos `computador.txt`.
 ///

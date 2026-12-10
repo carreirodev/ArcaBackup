@@ -500,7 +500,10 @@ mod testes {
         assert!(erro.to_string().contains("UUID="), "{erro}");
     }
 
-    /// A resposta deste computador, copiada da execucao de 22/08/2026.
+    /// A resposta deste computador na execucao de 22/08/2026, sem as duas
+    /// chaves `MediaType`: elas sairam daqui em 10/12/2026 (WPC-656), junto
+    /// com o pedido delas na consulta, e o resto continua byte a byte o que o
+    /// PowerShell devolveu naquele dia.
     const DESTE_COMPUTADOR: &str = concat!(
         r#"[{"Index":0,"Model":"KINGSTON SNV3S500G","Size":500105249280,"#,
         r#""Letras":["C:"],"Livre":387131686912},"#,
