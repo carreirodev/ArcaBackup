@@ -1808,21 +1808,29 @@ receita.
 
 ### 10.1 — Receita de backup
 
-Gerada por `src/receita.rs`, para `NOME=2026-08-22_Apps`, `DISCO=nvme0n1` e um
-selo de exemplo. **Este bloco é a forma de antes das travas de S-7** (WPC-675): a de hoje as tem em volta do miolo, e está em `cargo run --example receita_ao_lado_da_que_rodou`. O que o bloco diz do fim continua valendo: **o backup é a única receita que termina em `poweroff`** depois do miolo, e fica assim de propósito ([ADR-0030](../docs/adr/0030-um-dispositivo-serve-a-varios-computadores.md), [ADR-0032](../docs/adr/0032-a-receita-volta-ao-windows-menos-no-backup.md)): quem arma o backup da noite vai embora, e o SSD sai antes de religar.
+Gerada por `src/receita.rs` (`cargo run --example receita_ao_lado_da_que_rodou`), para `ARCA-TESTE-02`, `nvme0n1` e um selo de exemplo. É **uma linha só**, quebrada aqui a cada `;` para leitura, e **a forma de hoje**, com as duas travas de S-7 em volta do miolo ([ADR-0031](../docs/adr/0031-a-receita-se-recusa-a-rodar-de-novo-ou-noutro-computador.md)). O que o bloco diz do fim vale: **o backup é a única receita que termina em `poweroff`** depois do miolo, e fica assim de propósito ([ADR-0030](../docs/adr/0030-um-dispositivo-serve-a-varios-computadores.md), [ADR-0032](../docs/adr/0032-a-receita-volta-ao-windows-menos-no-backup.md)): quem arma o backup da noite vai embora, e o dispositivo sai antes de religar.
 
 ```text
-mkdir -p /home/partimag/ARCA-LOGS/backup-2026-08-22_Apps;
-echo ARCA_SELO=a3f1c9e07b2d4856 > /home/partimag/ARCA-LOGS/backup-2026-08-22_Apps/arca-fim.txt;
-if ocs-sr -q2 -j2 -z9p -i 4096 -gm -sfsck -senc -batch -p true savedisk 2026-08-22_Apps nvme0n1;
-  then echo ARCA_BACKUP=OK >> /home/partimag/ARCA-LOGS/backup-2026-08-22_Apps/arca-fim.txt;
-    if ocs-chkimg -b -or /home/partimag 2026-08-22_Apps > /home/partimag/2026-08-22_Apps/arca-check.log 2>&1;
-      then echo ARCA_VEREDITO=APROVADA >> /home/partimag/2026-08-22_Apps/arca-check.log;
-      else echo ARCA_VEREDITO=REPROVADA >> /home/partimag/2026-08-22_Apps/arca-check.log;
-    fi;
-  else echo ARCA_BACKUP=FALHOU >> /home/partimag/ARCA-LOGS/backup-2026-08-22_Apps/arca-fim.txt;
+mkdir -p /home/partimag/ARCA-LOGS/backup-ARCA-TESTE-02;
+cd /home/partimag/ARCA-LOGS/backup-ARCA-TESTE-02;
+if grep -qs a3f1c9e07b2d4856 arca-fim.txt;
+then echo ARCA: este job ja rodou e nada foi feito agora. Rode arca resultado no Windows.;
+else echo ARCA_SELO=a3f1c9e07b2d4856 > arca-fim.txt;
+dmidecode -s system-uuid > arca-placa.txt 2>&1;
+if grep -qi 4C4C4544-0042-3510-8052-B4C04F4D3732 arca-placa.txt;
+then if ocs-sr -q2 -j2 -z9p -i 4096 -gm -sfsck -senc -batch -p true savedisk ARCA-TESTE-02 nvme0n1;
+then echo ARCA_BACKUP=OK >> /home/partimag/ARCA-LOGS/backup-ARCA-TESTE-02/arca-fim.txt;
+if ocs-chkimg -b -or /home/partimag ARCA-TESTE-02 > /home/partimag/ARCA-TESTE-02/arca-check.log 2>&1;
+then echo ARCA_VEREDITO=APROVADA >> /home/partimag/ARCA-TESTE-02/arca-check.log;
+else echo ARCA_VEREDITO=REPROVADA >> /home/partimag/ARCA-TESTE-02/arca-check.log;
 fi;
-echo ARCA_FIM >> /home/partimag/ARCA-LOGS/backup-2026-08-22_Apps/arca-fim.txt;
+else echo ARCA_BACKUP=FALHOU >> /home/partimag/ARCA-LOGS/backup-ARCA-TESTE-02/arca-fim.txt;
+fi;
+else echo ARCA_COMPUTADOR=OUTRO >> arca-fim.txt;
+echo ARCA: este job foi armado noutro computador e nada foi feito neste.;
+fi;
+echo ARCA_FIM >> arca-fim.txt;
+fi;
 sleep 20;
 poweroff
 ```
