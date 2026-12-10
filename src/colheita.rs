@@ -441,6 +441,29 @@ pub fn colhido_acima(antes: &AntesDoComando) -> Option<(&JobDeOutro, &Desarme)> 
     }
 }
 
+/// Se o ensaio achou um job de outro computador e o deixou sem colher. A
+/// linha `Ha um job do WPC sem colher: ... O ensaio nao o colhe.` ja saiu.
+///
+/// O `arca resultado --dry-run` precisa saber disso pelo motivo de
+/// [`colhido_acima`]: logo depois ele encontra esse mesmo job armado, e ate a
+/// WPC-695 (10/12/2026) o colhia como se fosse deste computador, sem anotar a
+/// placa do dono na lista — o dono ficava sem receber a ordem de boot de
+/// volta.
+pub fn deixado_pelo_ensaio(antes: &AntesDoComando) -> bool {
+    matches!(&antes.job_de_outro, Ok(Some(job)) if job.encerramento.is_none())
+}
+
+/// Se a linha `Ordem de boot a corrigir: o ensaio nao a corrige.` ja saiu. O
+/// `arca resultado --dry-run` le a mesma ordem logo abaixo, e nao a diz duas
+/// vezes.
+pub fn ordem_dita_pelo_ensaio(antes: &AntesDoComando) -> bool {
+    matches!(&antes.ordem, Ok(Some(OrdemDoDono::Ensaio)))
+}
+
+/// A frase do ensaio sobre a ordem de boot que o comando de verdade
+/// corrigiria. Uma so, aqui e no `arca resultado --dry-run`.
+pub(crate) const A_ORDEM_NO_ENSAIO: &str = "Ordem de boot a corrigir: o ensaio nao a corrige.\n";
+
 /// O que sai na tela antes do comando pedido. Vazio quando nao houve nada.
 ///
 /// A ordem devolvida sai so na linha `Ordem de boot` do `arca resultado`. Ate
@@ -467,7 +490,7 @@ pub fn montar(antes: &AntesDoComando) -> String {
             saida.push_str(&resultado::linha_da_ordem(devolvida));
         }
         Ok(Some(OrdemDoDono::Ensaio)) => {
-            saida.push_str("Ordem de boot a corrigir: o ensaio nao a corrige.\n");
+            saida.push_str(A_ORDEM_NO_ENSAIO);
         }
         Err(erro) => saida.push_str(&format!("Nao deu para corrigir a ordem de boot: {erro}\n")),
     }
@@ -765,8 +788,10 @@ mod testes {
         }
     }
 
+    /// O ensaio vem da linha de comando, como no `main`.
     fn rodar(mesa: &Mesa, computador: &Computador, argumentos: &[&str]) -> Resultado<()> {
-        crate::app::executar(&Cli::parse_from(argumentos), &mesa.em(computador, false))
+        let cli = Cli::parse_from(argumentos);
+        crate::app::executar(&cli, &mesa.em(computador, cli.dry_run))
     }
 
     /// O passo 1: o backup da noite no `WPC`, pelo comando de verdade, e o que
@@ -1177,6 +1202,148 @@ mod testes {
         assert_eq!(mesa.arquivos.conteudo_de(GRUB), grub_armado);
         assert_eq!(mesa.devedores(), "");
         assert!(note.firmware.executados().is_empty());
+    }
+
+    #[test]
+    fn o_ensaio_do_arca_resultado_nao_colhe_o_job_deste_computador() {
+        // WPC-695: ate 10/12/2026 o `arca resultado` nao consultava o
+        // `--dry-run`. Quem o rodava para so olhar tinha o dispositivo
+        // desarmado, a ordem de boot reescrita e o job encerrado de verdade.
+        let mesa = Mesa::nova();
+        let wpc = Computador::wpc().digitando(&[NOME]);
+        o_wpc_fez_o_backup_da_noite(&mesa, &wpc);
+        let grub_armado = mesa.arquivos.conteudo_de(GRUB);
+        let estado_gravado = mesa.arquivos.conteudo_de(ESTADO);
+        let mandados_ate_aqui = wpc.firmware.executados();
+
+        rodar(&mesa, &wpc, &["arca", "resultado", "--dry-run"]).expect("o ensaio roda");
+
+        assert_eq!(
+            mesa.estado().situacao,
+            Situacao::Armado,
+            "o ensaio encerrou o job"
+        );
+        assert_eq!(
+            mesa.arquivos.conteudo_de(ESTADO),
+            estado_gravado,
+            "o ensaio regravou o estado.json"
+        );
+        assert_eq!(mesa.devedores(), "");
+        assert_eq!(
+            mesa.arquivos.conteudo_de(GRUB),
+            grub_armado,
+            "o ensaio desarmou o dispositivo"
+        );
+        assert_eq!(
+            wpc.firmware.executados(),
+            mandados_ate_aqui,
+            "o ensaio mandou o bcdedit fazer alguma coisa"
+        );
+        assert_eq!(
+            wpc.firmware.ordem_permanente().first().map(String::as_str),
+            Some(ENTRADA_DO_ARCA),
+            "o ensaio devolveu a ordem de boot"
+        );
+    }
+
+    #[test]
+    fn o_ensaio_do_arca_resultado_nao_colhe_o_job_de_outro_computador() {
+        // WPC-695, o agravante: a colheita de antes do comando dizia `O ensaio
+        // nao o colhe`, e logo abaixo o `arca resultado` colhia esse mesmo job
+        // como se fosse deste computador. A placa do dono nao entrava na
+        // lista, e o WPC ficava sem receber a ordem de boot de volta.
+        let mesa = Mesa::nova();
+        let wpc = Computador::wpc().digitando(&[NOME]);
+        let note = Computador::note();
+        o_wpc_fez_o_backup_da_noite(&mesa, &wpc);
+        let grub_armado = mesa.arquivos.conteudo_de(GRUB);
+        let estado_gravado = mesa.arquivos.conteudo_de(ESTADO);
+
+        rodar(&mesa, &note, &["arca", "resultado", "--dry-run"]).expect("o ensaio roda");
+
+        assert_eq!(
+            mesa.estado().situacao,
+            Situacao::Armado,
+            "o ensaio encerrou o job do WPC"
+        );
+        assert_eq!(
+            mesa.arquivos.conteudo_de(ESTADO),
+            estado_gravado,
+            "o ensaio regravou o estado.json"
+        );
+        assert_eq!(
+            mesa.arquivos.conteudo_de(GRUB),
+            grub_armado,
+            "o ensaio desarmou o dispositivo"
+        );
+        assert_eq!(mesa.devedores(), "");
+        assert!(
+            note.firmware.executados().is_empty(),
+            "{:?}",
+            note.firmware.executados()
+        );
+
+        // A tela sai pelo `print!`, que o teste nao lê; o `arca.log` diz por
+        // qual caminho o comando passou, e a tela de cada um e testada em
+        // `comandos::resultado`.
+        let log = std::fs::read_to_string(mesa.registro.caminho()).expect("arca.log legivel");
+        assert!(log.contains("o job e de outro computador"), "{log}");
+
+        // E o comando de verdade, depois do ensaio, colhe como se o ensaio
+        // nao tivesse acontecido: o dono entra na lista.
+        rodar(&mesa, &note, &["arca", "resultado"]).expect("o job do WPC deu certo");
+        assert_eq!(mesa.estado().situacao, Situacao::Colhido);
+        assert_eq!(mesa.devedores(), format!("{PLACA_DO_WPC}\n"));
+    }
+
+    #[test]
+    fn o_ensaio_do_arca_resultado_sai_com_zero_sobre_um_job_que_falhou() {
+        // S-5 e do comando que colhe. O ensaio nao colheu nada: o desfecho
+        // ruim esta dito na tela, e o job continua esperando o comando de
+        // verdade, que sai com erro.
+        let mesa = Mesa::nova();
+        let wpc = Computador::wpc().digitando(&[NOME]);
+        rodar(&mesa, &wpc, &["arca", "backup", NOME]).unwrap();
+        mesa.escrever(
+            &format!(r"E:\ARCA-LOGS\backup-{NOME}\arca-fim.txt"),
+            &format!("ARCA_SELO={SELO}\nARCA_BACKUP=FALHOU\nARCA_FIM\n"),
+        );
+
+        rodar(&mesa, &wpc, &["arca", "resultado", "--dry-run"]).expect("o ensaio nao julga");
+        assert_eq!(mesa.estado().situacao, Situacao::Armado);
+
+        assert!(matches!(
+            rodar(&mesa, &wpc, &["arca", "resultado"]),
+            Err(Erro::OperacaoNaoConcluida(_))
+        ));
+        assert_eq!(mesa.estado().situacao, Situacao::Colhido);
+    }
+
+    #[test]
+    fn o_ensaio_do_arca_resultado_nao_devolve_a_ordem_sem_job_nem_depois_de_colhido() {
+        // Os dois caminhos que nao colhem tambem escreviam: C-13 poe o Windows
+        // na frente com ou sem job (ADR-0013), e o ensaio so olha.
+        let mesa = Mesa::nova();
+        let wpc = Computador::wpc().digitando(&[NOME]);
+
+        // Sem job: o dispositivo nunca armou, e a ordem esta suja.
+        wpc.bootar_pelo_dispositivo();
+        let mandados_ate_aqui = wpc.firmware.executados();
+        rodar(&mesa, &wpc, &["arca", "resultado", "--dry-run"]).expect("o ensaio roda");
+        assert_eq!(wpc.firmware.executados(), mandados_ate_aqui, "sem job");
+
+        // Ja colhido: o comando de verdade colhe, e a ordem volta a sujar.
+        o_wpc_fez_o_backup_da_noite(&mesa, &wpc);
+        rodar(&mesa, &wpc, &["arca", "resultado"]).expect("o backup deu certo");
+        assert_eq!(mesa.estado().situacao, Situacao::Colhido);
+        wpc.bootar_pelo_dispositivo();
+        let mandados_ate_aqui = wpc.firmware.executados();
+        rodar(&mesa, &wpc, &["arca", "resultado", "--dry-run"]).expect("o ensaio roda");
+        assert_eq!(wpc.firmware.executados(), mandados_ate_aqui, "ja colhido");
+        assert_eq!(
+            wpc.firmware.ordem_permanente().first().map(String::as_str),
+            Some(ENTRADA_DO_ARCA)
+        );
     }
 
     #[test]

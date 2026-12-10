@@ -12,7 +12,9 @@ use crate::registro::Registro;
 
 pub struct Contexto<'a> {
     /// Imprime o que seria feito e nao arma nada. Flag de primeira classe:
-    /// todo comando que arma a respeita.
+    /// todo comando que arma a respeita, e todo comando que escreve tambem —
+    /// o `arca resultado` nao arma e escrevia no ensaio ate a WPC-695
+    /// (10/12/2026).
     pub dry_run: bool,
     pub registro: &'a Registro,
     pub firmware: &'a dyn Firmware,
@@ -81,10 +83,7 @@ pub fn executar(cli: &Cli, contexto: &Contexto) -> Resultado<()> {
         // o nome ainda precisa ser julgado por B-2 antes de qualquer resposta.
         Comando::Backup { nome } => comandos::backup::executar(contexto, nome),
 
-        Comando::Resultado => comandos::resultado::executar(
-            contexto,
-            antes.as_ref().and_then(crate::colheita::colhido_acima),
-        ),
+        Comando::Resultado => comandos::resultado::executar(contexto, antes.as_ref()),
 
         // A operacao do ARCA que destroi o disco de sistema, e a etapa E9 e
         // quem a entrega. Ela desarma (C-1), lista sem oferecer residuo (L-2,

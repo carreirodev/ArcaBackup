@@ -42,9 +42,16 @@
 //! reprovada **nao** e sucesso, e nenhum dos dois pode esconder o outro: a
 //! saida imprime os dois sempre, e o codigo de saida do processo segue o pior
 //! deles.
+//!
+//! # O ensaio so le
+//!
+//! Com `--dry-run` nada disso acontece: o comando le o que leria, mostra o
+//! desfecho e diz o que faria, sem desarmar, sem escrever no firmware e sem
+//! gravar o `estado.json`. O porque esta no `ensaiar`, abaixo, e a tela em
+//! [`montar_ensaio`].
 
 use crate::app::Contexto;
-use crate::colheita::JobDeOutro;
+use crate::colheita::{AntesDoComando, JobDeOutro};
 use crate::desarme::{self, Desarme};
 use crate::desfecho::{Encontrado, Julgamento};
 use crate::dispositivo::{self, Dispositivo};
@@ -153,14 +160,20 @@ pub(crate) fn linha_da_ordem(ordem: &OrdemDevolvida) -> String {
     linha("Ordem de boot", "liga no Windows, com ou sem o dispositivo")
 }
 
-/// `colhido_acima` e o job de outro computador que a colheita de antes do
-/// comando acabou de encerrar, com o desarme que ela fez — ver
-/// [`crate::colheita::colhido_acima`].
-pub fn executar(
-    contexto: &Contexto,
-    colhido_acima: Option<(&JobDeOutro, &Desarme)>,
-) -> Resultado<()> {
+/// `antes` e o que a colheita de antes do comando fez e disse. Dele saem o job
+/// de outro computador que ela acabou de encerrar, com o desarme que fez — ver
+/// [`crate::colheita::colhido_acima`] —, e, no ensaio, o que ela ja disse e
+/// este comando nao repete.
+pub fn executar(contexto: &Contexto, antes: Option<&AntesDoComando>) -> Resultado<()> {
     let dispositivo = dispositivo::encontrar(contexto.discos)?;
+
+    // O ensaio sai aqui, antes de tudo o que escreve, e nao volta: ver
+    // [`ensaiar`]. Tudo abaixo desta linha e o comando de verdade.
+    if contexto.dry_run {
+        return ensaiar(contexto, &dispositivo, antes);
+    }
+
+    let colhido_acima = antes.and_then(crate::colheita::colhido_acima);
     let raiz_do_vault = dispositivo.raiz_do_vault()?;
     let caminho_do_estado = dispositivo.caminho_do_estado()?;
 
@@ -294,6 +307,170 @@ pub fn executar(
         Some(porque) => Err(Erro::OperacaoNaoConcluida(porque)),
         None => Ok(()),
     }
+}
+
+/// O que o `arca resultado --dry-run` achou no dispositivo.
+pub enum Ensaiado<'a> {
+    /// Nao ha `estado.json`.
+    SemJob,
+
+    /// O ultimo job ja foi colhido.
+    JaColhido(&'a Estado),
+
+    /// O job armado e de outro computador, e a colheita de antes do comando
+    /// ja o disse na linha `Ha um job do WPC sem colher: ... O ensaio nao o
+    /// colhe.` Repetir o desfecho aqui seria dizer duas vezes (WPC-678).
+    DeOutro,
+
+    /// O job que o comando de verdade colheria, com o que ele leria.
+    PorColher {
+        estado: &'a Estado,
+        desfecho: Encontrado,
+        pasta: Option<&'a Pasta>,
+        sondagem: Option<Vec<crate::blkdev::DiscoDaImagem>>,
+    },
+}
+
+/// O `arca resultado --dry-run`: le tudo o que o comando de verdade leria, e
+/// nao escreve em lugar nenhum.
+///
+/// # Por que e uma funcao a parte, e nao um `if` em cada escrita
+///
+/// Ate a WPC-695 (10/12/2026) este arquivo nao consultava o `--dry-run`, e o
+/// README dizia que o comando "ja so le". Ele desarma, devolve a ordem de boot
+/// e encerra o job: quem o rodava com `--dry-run` para so olhar tinha o
+/// `grub.cfg`, a NVRAM e o `estado.json` escritos. O comando de verdade
+/// escreve em todo caminho que tem (o job armado, sem job, ja colhido e
+/// colhido acima), e um `if` em cada um deixaria o proximo caminho livre para
+/// esquecer o dele. Aqui o ensaio sai antes de todos, e nada do que esta
+/// funcao chama escreve: `ordem::precisa_devolver` so enumera.
+///
+/// # O ensaio mostra o desfecho, e sai com zero
+///
+/// Ler nao e mexer, e o desfecho e o que alguem roda este comando para ver.
+/// O codigo de saida nao segue S-5 aqui, como nao segue em
+/// [`crate::colheita::falha_do_job_de_outro`]: nada foi colhido, e o erro de
+/// S-5 e do comando que colhe.
+fn ensaiar(
+    contexto: &Contexto,
+    dispositivo: &Dispositivo,
+    antes: Option<&AntesDoComando>,
+) -> Resultado<()> {
+    let raiz_do_vault = dispositivo.raiz_do_vault()?;
+
+    // As mesmas respostas do comando de verdade: "nao consegui entender" nunca
+    // vira "nao ha job".
+    let estado_do_job = match estado::ler(contexto.arquivos, &dispositivo.caminho_do_estado()?) {
+        Ok(estado) => Some(estado),
+        Err(erro) if erro.e_arquivo_ausente() => None,
+        Err(erro) => return Err(erro),
+    };
+    let pastas = imagens::enumerar(contexto.arquivos, &raiz_do_vault)?;
+
+    // C-13 e conferido em todo caminho do comando de verdade, e aqui tambem.
+    // Devendo este computador a ordem, a colheita ja disse a frase.
+    let ordem_a_corrigir = !antes.is_some_and(crate::colheita::ordem_dita_pelo_ensaio)
+        && ordem::precisa_devolver(contexto.firmware)?;
+
+    let achado = match &estado_do_job {
+        None => Ensaiado::SemJob,
+        Some(estado) if estado.situacao == Situacao::Colhido => Ensaiado::JaColhido(estado),
+        Some(_) if antes.is_some_and(crate::colheita::deixado_pelo_ensaio) => Ensaiado::DeOutro,
+        Some(estado) => Ensaiado::PorColher {
+            estado,
+            desfecho: crate::desfecho::encontrar(
+                contexto.arquivos,
+                &raiz_do_vault,
+                &estado.pasta_do_log(),
+                &estado.selo,
+                &estado.computador,
+            ),
+            pasta: estado.operacao.imagem().and_then(|nome| {
+                pastas
+                    .iter()
+                    .find(|pasta| pasta.nome.eq_ignore_ascii_case(nome.como_texto()))
+            }),
+            sondagem: ler_a_sondagem_do_job(contexto.arquivos, &raiz_do_vault, estado),
+        },
+    };
+
+    contexto.registro.info(match &achado {
+        Ensaiado::SemJob => "ensaio do resultado · nao ha job a colher".to_string(),
+        Ensaiado::JaColhido(estado) => format!(
+            "ensaio do resultado · o job {} ja estava colhido",
+            estado.descricao()
+        ),
+        Ensaiado::DeOutro => {
+            "ensaio do resultado · o job e de outro computador, e nao foi colhido".to_string()
+        }
+        Ensaiado::PorColher {
+            estado, desfecho, ..
+        } => format!(
+            "ensaio do resultado · {} · selo {} · desfecho: {desfecho:?} · nada foi alterado",
+            estado.descricao(),
+            estado.selo,
+        ),
+    });
+
+    print!(
+        "{}",
+        montar_ensaio(
+            &achado,
+            ordem_a_corrigir,
+            &pastas,
+            dispositivo.vault.livre_bytes
+        )
+    );
+    Ok(())
+}
+
+/// A tela do `arca resultado --dry-run`.
+///
+/// Com um job por colher, o cabecalho e as linhas do desfecho sao os do
+/// comando de verdade, e no lugar de `Desarmando dispositivo ... ok` vem a
+/// frase do ensaio: a do `arca desarmar --dry-run`, que diz o que seria feito
+/// e que nada foi alterado. Sem conselho: o de verdade fala do que fazer
+/// depois de colhido, e aqui nada foi colhido.
+///
+/// Sem job e com o job ja colhido, a tela e a do comando de verdade, que
+/// nesses dois caminhos so escreve a ordem de boot.
+pub fn montar_ensaio(
+    achado: &Ensaiado,
+    ordem_a_corrigir: bool,
+    pastas: &[Pasta],
+    livre_bytes: u64,
+) -> String {
+    let mut saida = match achado {
+        Ensaiado::SemJob => SEM_JOB.to_string(),
+        Ensaiado::JaColhido(estado) => o_ultimo_ja_foi_colhido(estado),
+        Ensaiado::DeOutro => String::new(),
+        Ensaiado::PorColher {
+            estado,
+            desfecho,
+            pasta,
+            sondagem,
+        } => {
+            let mut saida = o_job_e_o_desfecho(estado, desfecho, *pasta, sondagem.as_deref());
+            saida.push('\n');
+            // O `arca-fim.txt` ilegivel deixa o job pendente tambem no comando
+            // de verdade, que so desarma: dizer "seria colhido" seria falso.
+            saida.push_str(if encerra_o_job(desfecho) {
+                "Ensaio: o job seria colhido e o dispositivo desarmado. Nada foi alterado.\n"
+            } else {
+                "Ensaio: o dispositivo seria desarmado. Nada foi alterado.\n"
+            });
+            saida
+        }
+    };
+
+    if ordem_a_corrigir {
+        saida.push_str(crate::colheita::A_ORDEM_NO_ENSAIO);
+    }
+    if !saida.is_empty() {
+        saida.push('\n');
+    }
+    saida.push_str(&list::montar(pastas, livre_bytes, list::Descricoes::Omitir));
+    saida
 }
 
 /// Os discos que o job gravou na sondagem. `None` quando o job nao grava a
@@ -484,74 +661,12 @@ fn descrever_veredito(pasta: Option<&Pasta>) -> String {
 ///   sinal (o mesmo `if` sobre o codigo de saida do `ocs-chkimg`). A linha diz
 ///   so o veredito.
 pub fn montar(colheita: &Colheita) -> String {
-    let mut saida = String::new();
-
-    // O cabecalho nomeia a operacao e a imagem, como no §5.4, com a data e o
-    // tamanho da pasta na mesma linha. Sem pasta nao ha o que acrescentar: na
-    // sondagem e o normal, e no backup a linha do veredito ja diz que ela
-    // falta.
-    saida.push_str(&com_inicial_maiuscula(
-        colheita.estado.operacao.tipo().nome(),
-    ));
-    if let Some(nome) = colheita.estado.operacao.imagem() {
-        saida.push_str(&format!(" {nome}"));
-    }
-    if let Some(pasta) = colheita.pasta {
-        saida.push_str(&format!(
-            " · {} · {}",
-            dia_e_mes(pasta.modificado_em),
-            tamanho(pasta.tamanho_bytes)
-        ));
-    }
-    saida.push('\n');
-
-    // As duas linhas que S-5 exige lado a lado. Nenhuma esconde a outra: um
-    // desfecho OK com veredito REPROVADA aparece assim mesmo, e e por isso
-    // que sao duas linhas e nao uma conclusao.
-    saida.push_str(&format!("  Desfecho: {}\n", colheita.desfecho));
-
-    // S-7: a recusa diz logo abaixo que nada foi tocado (WPC-675).
-    if matches!(
+    let mut saida = o_job_e_o_desfecho(
+        colheita.estado,
         colheita.desfecho,
-        Encontrado::Arquivo(Julgamento::OutroComputador(_))
-    ) {
-        saida.push_str(&format!("  {}\n", crate::desfecho::NADA_FOI_FEITO));
-    }
-
-    // A segunda linha muda de **rotulo** conforme a operacao, e na restauracao
-    // nao existe: ver o `///` acima.
-    match colheita.estado.operacao.tipo() {
-        Operacao::Backup => saida.push_str(&format!(
-            "  Verificacao: {}\n",
-            descrever_veredito(colheita.pasta)
-        )),
-        Operacao::Verificacao => saida.push_str(&format!(
-            "  Veredito: {}\n",
-            descrever_veredito(colheita.pasta)
-        )),
-        Operacao::Restauracao => {}
-        // O que a sondagem produziu e um nome de disco, e a linha diz qual.
-        Operacao::Sondagem => saida.push_str(&format!(
-            "  Discos vistos: {}\n",
-            match colheita.sondagem {
-                Some(discos) if !discos.is_empty() => discos
-                    .iter()
-                    .map(|disco| format!("{} ({})", disco.nome, disco.modelo))
-                    .collect::<Vec<_>>()
-                    .join(", "),
-                _ => "nenhum".to_string(),
-            }
-        )),
-        // O que a limpeza quer e a sobra fora do disco, e a linha diz se ela
-        // saiu, pela sondagem que a propria receita gravou (WPC-677).
-        Operacao::Limpeza => {
-            if let Some(depois) =
-                depois_da_limpeza(colheita.estado, colheita.desfecho, colheita.sondagem)
-            {
-                saida.push_str(&format!("  Sobra: {}\n", descrever_a_sobra(&depois)));
-            }
-        }
-    }
+        colheita.pasta,
+        colheita.sondagem,
+    );
 
     saida.push('\n');
     // "Desarmando SSD" ate a WPC-694 (09/12/2026): o dispositivo pode ser um
@@ -567,6 +682,81 @@ pub fn montar(colheita: &Colheita) -> String {
     ));
 
     saida.push_str(&conselho(colheita));
+    saida
+}
+
+/// O cabecalho e as linhas do desfecho: o que o job deixou, sem o que o
+/// comando fez com ele. E a parte da tela que o `arca resultado --dry-run`
+/// tambem diz (WPC-695), e por isso mora fora do [`montar`].
+fn o_job_e_o_desfecho(
+    estado: &Estado,
+    desfecho: &Encontrado,
+    pasta: Option<&Pasta>,
+    sondagem: Option<&[crate::blkdev::DiscoDaImagem]>,
+) -> String {
+    let mut saida = String::new();
+
+    // O cabecalho nomeia a operacao e a imagem, como no §5.4, com a data e o
+    // tamanho da pasta na mesma linha. Sem pasta nao ha o que acrescentar: na
+    // sondagem e o normal, e no backup a linha do veredito ja diz que ela
+    // falta.
+    saida.push_str(&com_inicial_maiuscula(estado.operacao.tipo().nome()));
+    if let Some(nome) = estado.operacao.imagem() {
+        saida.push_str(&format!(" {nome}"));
+    }
+    if let Some(pasta) = pasta {
+        saida.push_str(&format!(
+            " · {} · {}",
+            dia_e_mes(pasta.modificado_em),
+            tamanho(pasta.tamanho_bytes)
+        ));
+    }
+    saida.push('\n');
+
+    // As duas linhas que S-5 exige lado a lado. Nenhuma esconde a outra: um
+    // desfecho OK com veredito REPROVADA aparece assim mesmo, e e por isso
+    // que sao duas linhas e nao uma conclusao.
+    saida.push_str(&format!("  Desfecho: {desfecho}\n"));
+
+    // S-7: a recusa diz logo abaixo que nada foi tocado (WPC-675).
+    if matches!(
+        desfecho,
+        Encontrado::Arquivo(Julgamento::OutroComputador(_))
+    ) {
+        saida.push_str(&format!("  {}\n", crate::desfecho::NADA_FOI_FEITO));
+    }
+
+    // A segunda linha muda de **rotulo** conforme a operacao, e na restauracao
+    // nao existe: ver o `///` do [`montar`].
+    match estado.operacao.tipo() {
+        Operacao::Backup => {
+            saida.push_str(&format!("  Verificacao: {}\n", descrever_veredito(pasta)))
+        }
+        Operacao::Verificacao => {
+            saida.push_str(&format!("  Veredito: {}\n", descrever_veredito(pasta)))
+        }
+        Operacao::Restauracao => {}
+        // O que a sondagem produziu e um nome de disco, e a linha diz qual.
+        Operacao::Sondagem => saida.push_str(&format!(
+            "  Discos vistos: {}\n",
+            match sondagem {
+                Some(discos) if !discos.is_empty() => discos
+                    .iter()
+                    .map(|disco| format!("{} ({})", disco.nome, disco.modelo))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                _ => "nenhum".to_string(),
+            }
+        )),
+        // O que a limpeza quer e a sobra fora do disco, e a linha diz se ela
+        // saiu, pela sondagem que a propria receita gravou (WPC-677).
+        Operacao::Limpeza => {
+            if let Some(depois) = depois_da_limpeza(estado, desfecho, sondagem) {
+                saida.push_str(&format!("  Sobra: {}\n", descrever_a_sobra(&depois)));
+            }
+        }
+    }
+
     saida
 }
 
@@ -931,13 +1121,16 @@ fn nada_a_colher(contexto: &Contexto, dispositivo: &Dispositivo) -> Resultado<()
     Ok(())
 }
 
+/// A primeira linha de quando nao ha job, no comando de verdade e no ensaio.
+const SEM_JOB: &str = "Nao ha job a colher.\n";
+
 /// A tela de quando nao ha job.
 ///
 /// Ate a WPC-670 ela explicava a falta do `estado.json` e lembrava o
 /// `arca desarmar`. Desde 08/12/2026 diz so que nao ha o que colher: quem
 /// rodou `arca resultado` para conferir nao pediu o porque.
 pub fn montar_sem_job(pastas: &[Pasta], livre_bytes: u64, ordem: &OrdemDevolvida) -> String {
-    let mut saida = String::from("Nao ha job a colher.\n");
+    let mut saida = SEM_JOB.to_string();
     saida.push_str(&linha_da_ordem(ordem));
     saida.push('\n');
     saida.push_str(&list::montar(pastas, livre_bytes, list::Descricoes::Omitir));
@@ -1052,6 +1245,15 @@ fn conselho_do_job_de_outro(colheita: &Colheita) -> String {
     }
 }
 
+/// A primeira linha de quando o ultimo job ja foi colhido, no comando de
+/// verdade e no ensaio.
+fn o_ultimo_ja_foi_colhido(estado: &Estado) -> String {
+    format!(
+        "Nao ha job a colher: o ultimo ({}) ja foi colhido.\n",
+        estado.descricao()
+    )
+}
+
 /// A tela de quando o ultimo job ja foi colhido.
 ///
 /// Ate a WPC-670 ela trazia o selo, a hora do armar ("informativo, nunca
@@ -1063,10 +1265,7 @@ pub fn montar_ja_colhido(
     livre_bytes: u64,
     ordem: &OrdemDevolvida,
 ) -> String {
-    let mut saida = format!(
-        "Nao ha job a colher: o ultimo ({}) ja foi colhido.\n",
-        estado.descricao()
-    );
+    let mut saida = o_ultimo_ja_foi_colhido(estado);
     saida.push_str(&linha_da_ordem(ordem));
     saida.push('\n');
     saida.push_str(&list::montar(pastas, livre_bytes, list::Descricoes::Omitir));
@@ -2503,5 +2702,157 @@ mod testes {
         for (saida, listagem) in [restauracao, sondagem, limpeza] {
             assert_eq!(saida, listagem);
         }
+    }
+
+    /// A tela do ensaio sobre o job de `estado(Situacao::Armado)`, e a
+    /// listagem que tem de fechar a tela.
+    fn ensaiar_com(
+        desfecho: Encontrado,
+        veredito: Option<Veredito>,
+        ordem_a_corrigir: bool,
+    ) -> (String, String) {
+        let estado = estado(Situacao::Armado);
+        let pastas = vec![imagem("2026-08-22_Apps", veredito)];
+        let saida = montar_ensaio(
+            &Ensaiado::PorColher {
+                estado: &estado,
+                desfecho,
+                pasta: pastas.first(),
+                sondagem: None,
+            },
+            ordem_a_corrigir,
+            &pastas,
+            176_312_811_520,
+        );
+        (
+            saida,
+            list::montar(&pastas, 176_312_811_520, list::Descricoes::Omitir),
+        )
+    }
+
+    #[test]
+    fn o_ensaio_mostra_o_desfecho_e_diz_que_nada_foi_alterado() {
+        // WPC-695: quem roda `arca resultado --dry-run` quer olhar sem mexer.
+        // A tela mostra o que o job deixou e diz, no lugar do `Desarmando
+        // dispositivo ... ok`, o que o comando de verdade faria.
+        let (saida, listagem) = ensaiar_com(
+            Encontrado::Arquivo(Julgamento::Concluida),
+            Some(Veredito::Aprovada),
+            false,
+        );
+
+        assert_eq!(
+            saida,
+            format!(
+                "Backup 2026-08-22_Apps · 22/08 · 36,2 GB\n\
+                 \x20 Desfecho: concluida\n\
+                 \x20 Verificacao: APROVADA\n\
+                 \n\
+                 Ensaio: o job seria colhido e o dispositivo desarmado. Nada foi alterado.\n\
+                 \n\
+                 {listagem}"
+            )
+        );
+        for linha in saida.lines() {
+            assert!(linha.chars().count() <= 80, "linha longa: {linha:?}");
+        }
+    }
+
+    #[test]
+    fn o_ensaio_nao_diz_que_colheria_o_job_que_ficaria_pendente() {
+        // O `arca-fim.txt` ilegivel deixa o job pendente no comando de
+        // verdade, que so desarma. O ensaio diz o mesmo.
+        let (saida, _) = ensaiar_com(
+            Encontrado::NaoDeuParaLer {
+                motivo: "acesso negado".to_string(),
+            },
+            None,
+            false,
+        );
+
+        assert!(
+            saida.contains("\nEnsaio: o dispositivo seria desarmado. Nada foi alterado.\n"),
+            "{saida}"
+        );
+        assert!(!saida.contains("seria colhido"), "{saida}");
+    }
+
+    #[test]
+    fn o_ensaio_diz_a_ordem_de_boot_que_o_comando_de_verdade_corrigiria() {
+        // C-13 com job, sem job e depois de colhido, como no comando de
+        // verdade — e com a frase
+        // que a colheita de antes do comando ja usa, e nao com a do conserto,
+        // que seria um `ok` sobre uma acao que nao aconteceu.
+        const A_CORRIGIR: &str = "Ordem de boot a corrigir: o ensaio nao a corrige.\n";
+        let colhido = estado(Situacao::Colhido);
+        let pastas = vec![imagem("2026-08-22_Apps", Some(Veredito::Aprovada))];
+        let listagem = list::montar(&pastas, 176_312_811_520, list::Descricoes::Omitir);
+
+        let (por_colher, _) = ensaiar_com(
+            Encontrado::Arquivo(Julgamento::Concluida),
+            Some(Veredito::Aprovada),
+            true,
+        );
+        assert!(
+            por_colher.contains(&format!("Nada foi alterado.\n{A_CORRIGIR}\n{listagem}")),
+            "{por_colher}"
+        );
+
+        assert_eq!(
+            montar_ensaio(&Ensaiado::SemJob, true, &pastas, 176_312_811_520),
+            format!("Nao ha job a colher.\n{A_CORRIGIR}\n{listagem}")
+        );
+        assert_eq!(
+            montar_ensaio(
+                &Ensaiado::JaColhido(&colhido),
+                true,
+                &pastas,
+                176_312_811_520
+            ),
+            format!(
+                "Nao ha job a colher: o ultimo (backup `2026-08-22_Apps`) ja foi colhido.\n\
+                 {A_CORRIGIR}\n{listagem}"
+            )
+        );
+
+        // Com ou sem o que corrigir, nenhuma das telas diz que o conserto ou o
+        // desarme aconteceram.
+        for saida in [
+            ensaiar_com(
+                Encontrado::Arquivo(Julgamento::Concluida),
+                Some(Veredito::Aprovada),
+                false,
+            )
+            .0,
+            montar_ensaio(&Ensaiado::SemJob, false, &pastas, 176_312_811_520),
+            montar_ensaio(
+                &Ensaiado::JaColhido(&colhido),
+                false,
+                &pastas,
+                176_312_811_520,
+            ),
+            por_colher,
+        ] {
+            assert!(!saida.contains("liga no Windows"), "{saida}");
+            assert!(!saida.contains("Desarmando"), "{saida}");
+        }
+        assert_eq!(
+            montar_ensaio(&Ensaiado::SemJob, false, &pastas, 176_312_811_520),
+            format!("Nao ha job a colher.\n\n{listagem}")
+        );
+    }
+
+    #[test]
+    fn o_ensaio_nao_repete_o_job_de_outro_computador() {
+        // A linha `Ha um job do WPC sem colher: ... O ensaio nao o colhe.` ja
+        // saiu, logo acima. Abaixo dela vem so a listagem, como na tela de
+        // quem colheu acima (WPC-678).
+        let pastas = vec![imagem("2026-08-22_Apps", Some(Veredito::Aprovada))];
+        let listagem = list::montar(&pastas, 176_312_811_520, list::Descricoes::Omitir);
+
+        assert_eq!(
+            montar_ensaio(&Ensaiado::DeOutro, false, &pastas, 176_312_811_520),
+            listagem
+        );
     }
 }

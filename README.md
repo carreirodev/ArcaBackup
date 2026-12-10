@@ -456,7 +456,7 @@ arca status               # diagnostico: dispositivo, firmware, job pendente
 arca desarmar             # devolve o dispositivo ao estado inerte
 ```
 
-**Cinco deles armam**: `sondar`, `clean`, `backup`, `restore` e `verify --completo`. O `prepare` não arma — ele *desarma* o que instala. E `list`, `status`, `resultado` e `verify` sem `--completo` só leem, com uma exceção que vale para todos menos o `prepare`: antes do que foi pedido, eles colhem o job que outro computador deixou sem colher ([§6.4](#o-job-que-ficou-sem-colher-noutro-computador)).
+**Cinco deles armam**: `sondar`, `clean`, `backup`, `restore` e `verify --completo`. O `prepare` não arma — ele *desarma* o que instala. O `resultado` também não arma, e escreve: desarma, devolve a ordem de boot e encerra o job ([§6.4](#64-arca-resultado)). E `list`, `status` e `verify` sem `--completo` só leem, com uma exceção que vale para todos menos o `prepare`: antes do que foi pedido, eles colhem o job que outro computador deixou sem colher ([§6.4](#o-job-que-ficou-sem-colher-noutro-computador)).
 
 | Comando | Reinicia? | Destrói? | Nomeia um disco | Nomeia uma imagem |
 |---|---|---|---|---|
@@ -1088,7 +1088,7 @@ Lê o desfecho do job pendente, julga-o pelo **selo**, desarma o dispositivo, de
 #### Sintaxe
 
 ```powershell
-arca resultado
+arca resultado [--dry-run]
 ```
 
 Sem argumentos. É o comando que se roda **depois que o computador voltou**, com o dispositivo conectado: religado por você, depois de um backup, ou reiniciado sozinho de volta ao Windows, depois de uma restauração, de uma verificação ou de uma sondagem. Depois do backup, o dispositivo é reconectado, porque foi removido antes de religar.
@@ -1148,6 +1148,33 @@ Imagens em ARCAVAULT:
 ```
 
 A linha `Ordem de boot ... liga no Windows, com ou sem o dispositivo` aparece logo abaixo de `Desarmando dispositivo` só quando a ordem precisou de conserto. Quando o Windows já era o primeiro, não há linha: dizer "já era o primeiro" sempre treinaria quem lê a pular a linha.
+
+#### O ensaio olha, e não mexe
+
+Com `--dry-run` o comando lê o que leria — o `estado.json`, o `arca-fim.txt`, a imagem, a ordem de boot — e **não escreve em lugar nenhum**: não desarma, não devolve a ordem de boot e não encerra o job. A tela mostra o desfecho e, no lugar de `Desarmando dispositivo`, diz o que o comando de verdade faria:
+
+```
+> arca resultado --dry-run
+
+Backup 2026-08-22_Apps · 22/08 · 39,7 GB
+  Desfecho: concluida
+  Verificacao: APROVADA
+
+Ensaio: o job seria colhido e o dispositivo desarmado. Nada foi alterado.
+
+Imagens em ARCAVAULT:
+  2026-08-21_WindowsCompleto   21/08 · 36,2 GB · aprovada
+  2026-08-22_Apps              22/08 · 39,7 GB · aprovada
+  ARCA-TESTE-03                22/08 · 32,9 GB · aprovada
+
+125 GB livres
+```
+
+- **Se a ordem de boot precisa de conserto**, a linha `Ordem de boot a corrigir: o ensaio nao a corrige.` vem logo abaixo da frase do ensaio. Sem job a colher, ou com o último já colhido, a tela é a de sempre, e essa linha é a única coisa que o ensaio tem a dizer.
+- **O ensaio sai com código zero**, qualquer que seja o desfecho: nada foi colhido, e quem sai com erro sobre um desfecho ruim é o comando que colhe (S-5).
+- **O job de outro computador também fica como estava** — ver [abaixo](#o-job-que-ficou-sem-colher-noutro-computador).
+
+> **Até 10/12/2026 (WPC-695) o `arca resultado` não consultava o `--dry-run`**, e este README dizia que ele "já só lê". Quem o rodava para só olhar tinha o dispositivo desarmado, a ordem de boot reescrita e o job encerrado de verdade.
 
 #### Desfecho e veredito são duas linhas, e nenhuma esconde a outra
 
@@ -1218,7 +1245,7 @@ O job do próprio computador continua sendo colhido só pelo `arca resultado`, c
   erro: o job do WPC colhido acima: a operacao nao deu certo
   ```
 - **No `arca resultado`, o código de saída segue o job colhido**, como seguiria se ele o tivesse colhido sozinho (S-5): um backup do `WPC` que falhou faz o `arca resultado` do `NOTE-TRABALHO` sair com erro. Nos outros comandos o desfecho fica dito na linha, e não decide o código de saída.
-- **Com `--dry-run`**, nada é colhido nem devolvido: a linha diz o que há, e termina em `O ensaio nao o colhe.`
+- **Com `--dry-run`**, nada é colhido nem devolvido: a linha diz o que há, e termina em `O ensaio nao o colhe.` Vale também no `arca resultado --dry-run`, que abaixo dela mostra só as imagens: até a WPC-695 ele colhia esse job logo depois de a linha dizer que não, sem anotar o dono na lista de quem deve a ordem de boot.
 - **Se a colheita não der certo** — o `estado.json` ilegível, por exemplo —, a tela diz o que não deu e o comando pedido segue. O `arca desarmar` não pode ficar preso atrás dela.
 - **Sem dispositivo conectado**, não há linha nenhuma: a recusa é a do comando pedido.
 
@@ -1907,7 +1934,8 @@ E as três específicas de comando:
 | `backup`, `restore`, `verify --completo`, `sondar`, `clean` | Imprime a receita inteira e a linha exata como ela entra no `grub.cfg`. **Não desarma, não arma, não pede confirmação, não reinicia**. No `clean`, as três recusas de LP-2 valem também no ensaio |
 | `prepare` | Imprime o plano de partições e **para antes da pergunta**. É a única forma de ver o plano sem executá-lo |
 | `desarmar` | Diz o que reescreveria, e não escreve |
-| `list`, `status`, `resultado` | Não têm o que ensaiar — eles já só leem |
+| `resultado` | Mostra o desfecho e diz o que o comando de verdade faria. **Não desarma, não devolve a ordem de boot, não encerra o job**, e sai com código zero ([§6.4](#o-ensaio-olha-e-não-mexe)) |
+| `list`, `status` | Não têm o que ensaiar — eles já só leem |
 
 O selo que a receita de um ensaio carrega é **de ensaio**: dezesseis zeros, e por isso a receita não serviria. O selo de verdade nasce **ao armar**, de uma fonte de entropia do sistema.
 

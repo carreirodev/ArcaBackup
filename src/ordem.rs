@@ -127,26 +127,13 @@ impl OrdemDevolvida {
 /// 23/08/2026 respondem *"A operação foi concluída com êxito"* e saem com
 /// codigo 0 — inclusive o que nao muda nada. Quem responde e a releitura.
 pub fn devolver_o_windows(ferramenta: &dyn Firmware) -> Resultado<OrdemDevolvida> {
-    let antes = firmware::enumerar(ferramenta, FIRMWARE)?;
-
-    // "Nao entendi a resposta" nao pode virar "estava tudo bem". O parser
-    // nunca falha por desenho, e texto irreconhecivel vira leitura vazia —
-    // que tem `ordem_permanente` vazia, indistinguivel de uma ordem sem
-    // problema. E o mesmo furo que a revisao do marco da E8 pegou na linha
-    // `Ordem de boot` do `arca status`, e aqui ele seria pior: a conferencia
-    // de C-3 logo abaixo compararia duas leituras vazias e passaria junto.
-    if !antes.viu_o_gerenciador {
-        return Err(Erro::FirmwareIlegivel { alvo: FWBOOTMGR });
-    }
+    let antes = ler_a_ordem(ferramenta)?;
 
     let estava_na_frente = antes.ordem_permanente.first().cloned();
 
     let _ = ferramenta.executar(&["/set", FWBOOTMGR, DISPLAYORDER, BOOTMGR, ADDFIRST]);
 
-    let depois = firmware::enumerar(ferramenta, FIRMWARE)?;
-    if !depois.viu_o_gerenciador {
-        return Err(Erro::FirmwareIlegivel { alvo: FWBOOTMGR });
-    }
+    let depois = ler_a_ordem(ferramenta)?;
 
     // C-3 sobre a pos-condicao que importa, e nao sobre "o comando deu certo".
     // Um `bcdedit` sem privilegio suficiente responde exito e nao escreve, e e
@@ -168,6 +155,35 @@ pub fn devolver_o_windows(ferramenta: &dyn Firmware) -> Resultado<OrdemDevolvida
         },
         None => OrdemDevolvida::NaoHaviaOrdem,
     })
+}
+
+/// Se [`devolver_o_windows`] teria o que consertar, **sem escrever**.
+///
+/// E a pergunta do `arca resultado --dry-run`: ate a WPC-695 (10/12/2026) o
+/// ensaio dele chamava o conserto de verdade, e quem rodava para so olhar
+/// tinha a NVRAM escrita. La a leitura de antes so serve para a mensagem, e a
+/// escrita e incondicional; aqui so ha a leitura, e por isso ela e a resposta.
+pub fn precisa_devolver(ferramenta: &dyn Firmware) -> Resultado<bool> {
+    Ok(!ler_a_ordem(ferramenta)?
+        .ordem_permanente
+        .first()
+        .is_some_and(|id| id.eq_ignore_ascii_case(BOOTMGR)))
+}
+
+/// A leitura do firmware, recusada quando o gerenciador nao aparece nela.
+///
+/// "Nao entendi a resposta" nao pode virar "estava tudo bem". O parser nunca
+/// falha por desenho, e texto irreconhecivel vira leitura vazia — que tem
+/// `ordem_permanente` vazia, indistinguivel de uma ordem sem problema. E o
+/// mesmo furo que a revisao do marco da E8 pegou na linha `Ordem de boot` do
+/// `arca status`, e no conserto ele seria pior: a conferencia de C-3
+/// compararia duas leituras vazias e passaria junto.
+fn ler_a_ordem(ferramenta: &dyn Firmware) -> Resultado<Leitura> {
+    let leitura = firmware::enumerar(ferramenta, FIRMWARE)?;
+    if !leitura.viu_o_gerenciador {
+        return Err(Erro::FirmwareIlegivel { alvo: FWBOOTMGR });
+    }
+    Ok(leitura)
 }
 
 /// A descricao da entrada, com o identificador atras dela.
@@ -367,6 +383,41 @@ mod testes {
             ferramenta.ordem_permanente(),
             vec![BOOTMGR.to_string(), ARCA.to_string()]
         );
+    }
+
+    #[test]
+    fn o_ensaio_sabe_se_ha_o_que_devolver_sem_escrever() {
+        // WPC-695: a pergunta do `arca resultado --dry-run`. A resposta e a de
+        // `devolver_o_windows`, e nada e mandado ao `bcdedit`.
+        for (ordem, precisa) in [
+            (vec![ARCA, BOOTMGR], true),
+            (vec![UEFI_OS, ARCA, BOOTMGR], true),
+            (vec![BOOTMGR, ARCA], false),
+            // Sem ordem nenhuma o conserto escreve uma com o Windows
+            // ([`OrdemDevolvida::NaoHaviaOrdem`]), e o ensaio diz que ha o que
+            // corrigir.
+            (vec![], true),
+        ] {
+            let ferramenta = firmware(&ordem);
+
+            assert_eq!(precisa_devolver(&ferramenta).unwrap(), precisa, "{ordem:?}");
+            assert!(
+                ferramenta.executados().is_empty(),
+                "{ordem:?}: {:?}",
+                ferramenta.executados()
+            );
+            assert_eq!(ferramenta.ordem_permanente(), ordem, "{ordem:?}");
+        }
+    }
+
+    #[test]
+    fn o_ensaio_tambem_recusa_o_firmware_que_nao_se_deixa_entender() {
+        let ferramenta = FirmwareDeMentira::novo().respondendo(FIRMWARE, "texto de outro formato");
+
+        assert!(matches!(
+            precisa_devolver(&ferramenta),
+            Err(Erro::FirmwareIlegivel { .. })
+        ));
     }
 
     #[test]
