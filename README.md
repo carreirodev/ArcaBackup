@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/ArcaBackup%20Logo.png" alt="Logo do ARCA" width="300">
+  <img src="docs/ArcaBackup%20Logo.png" alt="Logo do ARCA" width="345">
 </p>
 
 # ARCA
