@@ -47,7 +47,7 @@ Os comentários deste projeto não dizem o que o código faz: dizem **por que el
 
 1. **`GLOSSARY.md`** — o glossário. Cada termo traz a distinção que o justifica. Chamava-se `CONTEXT.md` até 05/12/2026, quando ganhou o nome que as skills de engenharia procuram; os commits anteriores e os registros de `.specs/` e `.design/` citam o nome antigo, e estes não se reescrevem, porque provam o que valia no commit em que foram escritos.
 2. **`docs/adr/`** — as decisões de arquitetura. Leia as que tocam a área. Se a sua mudança contradiz um ADR, diga isso em voz alta em vez de sobrescrever calado.
-3. **O identificador do requisito.** Toda regra que o ARCA nunca quebra tem ID — `C-*` (comum), `B-*` (backup), `R-*` (restauração), `S-*` (segurança), `L-*`, `V-*` (verificação), `PR-*` (preparação), `SD-*` (sondagem) — definidos no `PRD/PRD-ARCA-v5_1.md` e tabelados no README §13. Testes e comentários citam o ID; achar o ID é como se descobre o que a linha defende.
+3. **O identificador do requisito.** Toda regra que o ARCA nunca quebra tem ID — `C-*` (comum), `B-*` (backup), `R-*` (restauração), `S-*` (segurança), `L-*`, `V-*` (verificação), `LP-*` (limpeza), `PR-*` (preparação), `SD-*` (sondagem) — definidos no `PRD/PRD-ARCA-v5_1.md` e tabelados no README §13. Testes e comentários citam o ID; achar o ID é como se descobre o que a linha defende.
 
 ## Arquitetura
 

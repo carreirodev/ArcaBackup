@@ -2,8 +2,14 @@
 //!
 //! Diz quatro coisas e nao faz nenhuma: qual dispositivo esta conectado, que
 //! imagens ele tem, qual e a entrada de firmware do ARCA e se ha job pendente.
-//! Lê o dispositivo, lê o `bcdedit`, e nao escreve em lugar nenhum — nem no
-//! `grub.cfg`, nem no firmware, nem no dispositivo.
+//! Este arquivo lê o dispositivo e o `bcdedit`, e nao escreve em lugar nenhum.
+//!
+//! O comando inteiro pode escrever, desde a WPC-668. Antes dele, como antes de todo
+//! comando menos o `prepare`, [`crate::app::executar`] colhe o job que outro
+//! computador deixou sem colher, o que desarma o `grub.cfg` e marca o
+//! `estado.json`, e devolve o `{bootmgr}` ao topo quando este computador deve
+//! a ordem. So o `prepare` fica de fora, porque apaga o dispositivo (ver
+//! [`crate::colheita`]).
 //!
 //! E o comando que se roda **antes** de armar, e o que se roda quando alguma
 //! coisa nao esta como se esperava. Por isso ele nomeia o que esta errado em

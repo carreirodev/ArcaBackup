@@ -7,8 +7,8 @@ Decidido em 23/08/2026, na etapa E10.
 > 05/12/2026: o `arca sondar` também cria a entrada.** Este ADR fecha dizendo
 > que só o `arca prepare` cria entrada de firmware, e isso prendia o
 > dispositivo ao computador que o preparou. A forma da criação, medida aqui,
-> não muda: é ela que o `sondar` passa a usar. O ADR-0030 é decisão ainda não
-> construída (WPC-657).
+> não muda: é ela que o `sondar` passa a usar. O ADR-0030 foi decidido na
+> WPC-657, e o `sondar` cria a entrada desde a WPC-664, em 06/12/2026.
 
 ## O que estava em aberto, e há quanto tempo
 

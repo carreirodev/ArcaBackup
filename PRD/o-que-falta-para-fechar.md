@@ -1,5 +1,11 @@
 # O que falta para o ARCA se considerar fechado
 
+> **Este documento parou em 25/08/2026, e é registro, não lista de pendências.**
+> Os números dele, de comandos e de testes, são os daquele dia. Depois dele
+> vieram o `arca clean`, os vários computadores num dispositivo e a conferência
+> final em hardware, e o trabalho que falta passou a morar no Linear, no projeto
+> `ArcaBackup`. Anotado em 10/12/2026 (WPC-701); o texto abaixo não mudou.
+
 23/08/2026, depois da etapa E10 — revisado no mesmo dia, quando a E12 foi
 planejada, e **revisado outra vez em 24/08/2026, quando ela rodou e P-26, P-25,
 P-22, P-28 e P-23 fecharam** — P-28 nascida e fechada no mesmo dia, P-23 fechada

@@ -729,6 +729,14 @@ e o zip na mesma execução — é a mesma build, e o dispositivo veio do ISO. V
 | `arca-prepare-2026-08-23-com-iso.txt` | a segunda execução, com `--iso` (PR-2) e a entrada de firmware **criada** |
 | `arca-prepare-2026-08-23-criacao-da-entrada.txt` | o `bcdedit` lido antes e depois da segunda, com o disco relido no fim |
 | `arca-status-dois-dispositivos-2026-08-23.txt` | o que o `arca status` responde com os **dois** dispositivos na mesa |
+| `arca-backup-num-dispositivo-novo-2026-08-23.txt` | o `arca backup --dry-run` no dispositivo recém-preparado, sozinho na mesa e sem imagem nenhuma: a recusa que mostrou que ele não fazia o primeiro backup, e que a E12 veio resolver |
+
+**A última começa com anotação, como a terceira e a quarta.** As linhas que
+começam com `#` foram escritas por quem a gravou, e dizem por que o comando
+recusa; o resto é a tela. Ela ficou fora desta página até 10/12/2026 (WPC-701),
+e o teste
+`um_dispositivo_recem_preparado_nao_faz_o_primeiro_backup_pelo_arca`, em
+`tests/e10_preparar_o_dispositivo.rs`, a lê.
 
 **Desde 10/12/2026, a segunda não traz o nome de usuário do Windows desta mesa
 (WPC-702).** As duas linhas que dizem de onde veio o zip do `--iso` mostravam o
@@ -985,6 +993,56 @@ ao subir. Ver
 > `bcdedit` elevado, para produzir o estado a medir — o mesmo método do
 > ADR-0013. O que as capturas guardam é o que as ferramentas responderam
 > **depois** dele, e o desfecho de 18:47 é do firmware, não de ninguém.
+
+## O experimento de P-19 e P-23 (24/08/2026, à noite)
+
+O roteiro é o `recursos/PASSO-A-PASSO-P19-P23.md`, e quem o rodou foi o
+`recursos/experimento-p19-p23.ps1`, passo a passo. Foram três fases: a primeira
+bootou pelo dispositivo **pela ordem permanente**, sem `bootsequence`, para
+P-19; a segunda fez o backup `2026-08-24_Ciclo`; a terceira o restaurou, para
+P-23. O que se concluiu está no
+[ADR-0023](../../docs/adr/0023-o-bootsequence-nao-e-o-gatilho-da-reescrita.md),
+que tirou de P-19 a hipótese que ela tinha, e no
+[ADR-0022](../../docs/adr/0022-o-arca-restore-log-e-truncado-por-baixo.md), que
+fechou P-23. Estas capturas ficaram fora desta página até 10/12/2026 (WPC-701).
+
+**As sete leituras do `bcdedit` têm só dois conteúdos**, e o que separa um do
+outro é a ordem das duas entradas do `displayorder`. O script as gravou com
+`bcdedit /enum firmware | Out-String`, em UTF-8 sem BOM, com as quebras CRLF que
+o `bcdedit` escreve, 1398 bytes cada. O primeiro conteúdo é byte a byte o do
+`pos-boot-removable` das 18:47, logo acima.
+
+| Arquivo | Passo | O que é | SHA256 |
+|---|---|---|---|
+| `bcdedit-enum-firmware-2026-08-24-antes-do-boot-pela-ordem.txt` | 1a | Antes de mexer: o `{bootmgr}` em primeiro e o `ARCA` em segundo | `89ca7ad1…7b8df3b9` |
+| `bcdedit-enum-firmware-2026-08-24-ordem-suja-antes-do-boot.txt` | 1a | Depois do `/addfirst` feito à mão: o `ARCA` em primeiro, e nenhum `bootsequence` | `0b095f61…5052be03` |
+| `bcdedit-enum-firmware-2026-08-24-pos-boot-pela-ordem.txt` | 1b | De volta ao Windows, antes de qualquer comando do ARCA | `0b095f61…5052be03` |
+| `bcdedit-enum-firmware-2026-08-24-ordem-desfeita-pos-boot.txt` | 1b | Depois do `/addfirst {bootmgr}` que desfez a sujeira | `89ca7ad1…7b8df3b9` |
+| `bcdedit-enum-firmware-2026-08-24-antes-do-backup-ciclo.txt` | 2a | Antes de armar o backup | `89ca7ad1…7b8df3b9` |
+| `bcdedit-enum-firmware-2026-08-24-pos-backup-ciclo.txt` | 2b | Depois do backup e antes do `arca resultado`: o ciclo de boot pôs o `ARCA` na frente ([ADR-0009](../../docs/adr/0009-a-ordem-permanente-muda-no-ciclo-de-boot.md)) | `0b095f61…5052be03` |
+| `bcdedit-enum-firmware-2026-08-24-pos-restauracao-ciclo.txt` | 3b | Depois da restauração e antes do `arca resultado`: o `ARCA` no topo, e intacto | `0b095f61…5052be03` |
+
+**As outras quatro são cópias byte a byte do que o Clonezilla escreveu**, com
+LF. A leitura do live foi gravada no `ARCAVAULT` pelo `cp` do passo 3 do
+roteiro, digitado no shell do Clonezilla; as do backup e da restauração, o
+script copiou do `ARCAVAULT` nos passos 2b e 3b.
+
+| Arquivo | Passo | O que é | Bytes | SHA256 |
+|---|---|---|---|---|
+| `nvram-live-2026-08-24-sem-bootsequence.txt` | 1 | O `efibootmgr -v` de dentro do boot pela ordem: `BootOrder: 0001,0000` | 2299 | `218f2487…955827a3` |
+| `efi-nvram-2026-08-24_Ciclo.dat` | 2b | O `efi-nvram.dat` que o Clonezilla grava em toda imagem, tirado da `2026-08-24_Ciclo`: a mesma leitura, no boot do backup, com `bootsequence` e `BootOrder: 0000,0001` | 2299 | `59741591…164fb083` |
+| `arca-check-2026-08-24_Ciclo.log` | 2b | O `arca-check.log` da imagem, com `ARCA_VEREDITO=APROVADA` | 3832 | `b0118e57…eb2646b1` |
+| `arca-restore-2026-08-24_Ciclo.log` | 3b | O `arca-restore.log` da restauração, com NUL do byte 4085 ao 12924 | 16641 | `1414fc4f…3090cc7e` |
+
+**O `.dat` é texto**, apesar da extensão: é o nome que o Clonezilla dá ao
+arquivo. As duas leituras de NVRAM são as duas últimas linhas da tabela de seis
+leituras do ADR-0023, e o `.dat` é o "braço de brinde" que respondeu contra a
+hipótese de P-19.
+
+**A leitura de antes da restauração não está aqui.** O passo 3a copiou esta
+pasta para o `D:` e só então gravou o `antes-da-restauracao-ciclo` no `C:`, que
+a restauração devolveu ao que era na fase 2. É o que diz a ordem do script; o
+arquivo não foi procurado no `D:`.
 
 ## A medição do dispositivo em GPT, e ela está pela metade (25/08/2026)
 
@@ -1416,9 +1474,11 @@ o teste: o parser foi escrito contra um texto montado no formato do
 recusaria a imagem no próprio computador de onde ela saiu. Esta é a primeira
 captura.
 
-**É a única captura anonimizada desta pasta, e a razão é o que ela carrega.**
-O arquivo traz o número único da placa-mãe, o número de série dela e o de cada
-pente de memória, e este repositório é público. Decidido em 07/12/2026: nada
+**Foi a primeira captura anonimizada desta pasta, e a razão é o que ela
+carrega.** Não é mais a única: as que vieram depois dizem, cada uma na sua
+seção, o que foi trocado e quando. O arquivo traz o número único da
+placa-mãe, o número de série dela e o de cada pente de memória, e este
+repositório é público. Decidido em 07/12/2026: nada
 que identifique o hardware desta mesa vai para o GitHub. Os seis valores foram
 trocados por outros **do mesmo tamanho**, e o resto é o arquivo byte a byte —
 25380 bytes nos dois, 74 deles diferentes:

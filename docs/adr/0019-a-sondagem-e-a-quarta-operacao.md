@@ -5,6 +5,16 @@ vezes — a segunda com uma coluna inventada, para exercitar o ramo do erro. A
 primeira fechou P-26 e P-27; a segunda escreveu o **primeiro `FALHOU` deste
 projeto**. Ver *"O marco"* e *"A falha forçada"*, no fim.
 
+> **Revisto em parte pelo
+> [ADR-0030](0030-um-dispositivo-serve-a-varios-computadores.md), em
+> 05/12/2026, e pelo
+> [ADR-0032](0032-a-receita-volta-ao-windows-menos-no-backup.md), em
+> 08/12/2026.** A pasta da sondagem deixou de ser fixa: cada computador tem a
+> sua, `ARCA-LOGS\sondagem-<número da placa-mãe>\`, e a sondagem nova substitui
+> só a anterior do mesmo computador (a decisão 2, abaixo, é a de antes). E a
+> receita volta ao Windows no fim, em vez de desligar. A receita que só roda o
+> `lsblk`, e a sondagem como segunda fonte do oráculo, não mudam.
+
 ## O contexto: três comandos que armam, e nenhum funciona num dispositivo novo
 
 O §4.5 diz que o nome do disco no Linux sai do `blkdev.list` de dentro de uma

@@ -2,6 +2,12 @@
 
 Decidido em 23/08/2026, na etapa E11.
 
+> **Revisto em parte pelo
+> [ADR-0032](0032-a-receita-volta-ao-windows-menos-no-backup.md), em
+> 08/12/2026: a receita da verificação volta ao Windows.** Este ADR diz que ela
+> desliga no fim, e foi assim até a WPC-671. As duas forças de `arca verify`, e
+> o que separa uma da outra, não mudam.
+
 ## O contexto: `arca verify` tem duas forças, e só uma reinicia
 
 V-1 confere os `MD5SUMS` no Windows. V-2 — `--completo` — arma boot único que

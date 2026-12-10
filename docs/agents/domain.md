@@ -18,8 +18,9 @@ Repositório single-context (o caso da maioria — e o deste repositório):
 /
 ├── GLOSSARY.md
 ├── docs/adr/
-│   ├── 0001-event-sourced-orders.md
-│   └── 0002-postgres-for-write-model.md
+│   ├── 0001-selo-liga-job-ao-desfecho.md
+│   ├── 0002-receita-como-string-no-grub.md
+│   └── …
 └── src/
 ```
 

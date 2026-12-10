@@ -5,8 +5,9 @@ Decidido em 05/12/2026 (WPC-657). Muda C-4 e revê em parte o
 [ADR-0019](0019-a-sondagem-e-a-quarta-operacao.md). Completa o
 [ADR-0015](0015-a-restauracao-so-restaura-no-disco-de-origem.md).
 
-**Este ADR registra a decisão. O código ainda não a cumpre**, e o que falta
-está no fim.
+**Este ADR registrou a decisão antes do código, e o código a cumpre desde
+07/12/2026.** O que faltava, listado no fim, foi construído da WPC-663 à
+WPC-668, e a lista ficou como estava no dia da decisão.
 
 ## O pedido
 

@@ -28,8 +28,10 @@
 //! O `estado.json` e de um job so, e o `NOTE-TRABALHO` pode armar o dele por
 //! cima antes de o `WPC` voltar: o aviso sumiria junto. Conferir a ordem em
 //! todo comando, devendo ou nao, faria `arca status` e `arca list` escreverem
-//! na NVRAM de qualquer computador, e o ADR-0013 deixou o `status` so lendo de
-//! proposito. Guardar no `C:` do `WPC` nao serve: uma restauracao o troca.
+//! na NVRAM de todo computador, a cada vez. Com a lista, eles so escrevem na
+//! do computador que deve a ordem, e uma vez. O ADR-0013 deixou o `status` so
+//! lendo, e a lista limita a excecao ao computador que deve. Guardar no `C:`
+//! do `WPC` nao serve: uma restauracao o troca.
 //!
 //! # Nada aqui impede o comando pedido
 //!

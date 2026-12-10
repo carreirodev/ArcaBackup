@@ -443,7 +443,7 @@ arca status               # diagnostico: dispositivo, firmware, job pendente
 arca desarmar             # devolve o dispositivo ao estado inerte
 ```
 
-**Cinco deles armam**: `sondar`, `clean`, `backup`, `restore` e `verify --completo`. O `prepare` não arma — ele *desarma* o que instala. O `resultado` também não arma, e escreve: desarma, devolve a ordem de boot e encerra o job ([§6.4](#64-arca-resultado)). E `list`, `status` e `verify` sem `--completo` só leem, com uma exceção que vale para todos menos o `prepare`: antes do que foi pedido, eles colhem o job que outro computador deixou sem colher ([§6.4](#o-job-que-ficou-sem-colher-noutro-computador)).
+**Cinco deles armam**: `sondar`, `clean`, `backup`, `restore` e `verify --completo`. O `prepare` não arma — ele *desarma* o que instala. O `resultado` também não arma, e escreve: desarma, devolve a ordem de boot e encerra o job ([§6.4](#64-arca-resultado)). E `list`, `status` e `verify` sem `--completo` só leem, com uma exceção que vale para todos menos o `prepare`: antes do que foi pedido, eles colhem o job que outro computador deixou sem colher, e devolvem a ordem permanente que este computador deve ([§6.4](#o-job-que-ficou-sem-colher-noutro-computador)).
 
 | Comando | Reinicia? | Destrói? | Nomeia um disco | Nomeia uma imagem |
 |---|---|---|---|---|
@@ -1240,7 +1240,7 @@ O job do próprio computador continua sendo colhido só pelo `arca resultado`, c
 
 ### 6.5 `arca list`
 
-Lista as imagens do dispositivo conectado. **Lê e nada mais**: não escreve no dispositivo, a não ser para colher o job que outro computador deixou sem colher ([§6.4](#o-job-que-ficou-sem-colher-noutro-computador)).
+Lista as imagens do dispositivo conectado. **Lê e nada mais**: não escreve no dispositivo, a não ser para colher o job que outro computador deixou sem colher, e não escreve no firmware, a não ser para devolver a ordem permanente que este computador deve ([§6.4](#o-job-que-ficou-sem-colher-noutro-computador)).
 
 #### Sintaxe
 
@@ -1922,7 +1922,7 @@ E as três específicas de comando:
 | `prepare` | Imprime o plano de partições e **para antes da pergunta**. É a única forma de ver o plano sem executá-lo |
 | `desarmar` | Diz o que reescreveria, e não escreve |
 | `resultado` | Mostra o desfecho e diz o que o comando de verdade faria. **Não desarma, não devolve a ordem de boot, não encerra o job**, e sai com código zero ([§6.4](#o-ensaio-olha-e-não-mexe)) |
-| `list`, `status` | Não têm o que ensaiar — eles já só leem |
+| `list`, `status` | O comando pedido só lê. O ensaio vale para o que roda antes dele: o job que outro computador deixou é mostrado e não é colhido, e a ordem permanente que este computador deve não é devolvida |
 
 O selo que a receita de um ensaio carrega é **de ensaio**: dezesseis zeros, e por isso a receita não serviria. O selo de verdade nasce **ao armar**, de uma fonte de entropia do sistema.
 
@@ -2408,6 +2408,20 @@ A mesma mensagem vale para dois volumes de boot na mesa, com nomes iguais ou dif
 
 Atribua uma no Gerenciamento de Disco. Sem letra não há caminho por onde lê-lo do lado Windows.
 
+### `o dispositivo conectado nao tem a particao ARCABOOT`
+
+O `ARCAVAULT` está conectado, e nenhum volume tem o rótulo `ARCABOOT` nem a forma `ARCA-<texto>` (C-16). O caso comum é o volume de boot do dispositivo renomeado fora dessa forma: sem o hífen, como `ARCACASA`, ou com outro nome qualquer ([Dar nome a um dispositivo](#dar-nome-a-um-dispositivo)). Sem ele não há onde gravar a receita nem o `estado.json`, e todo comando que arma, desarma ou colhe recusa aqui, antes de mexer em qualquer coisa. O `arca list` segue, porque só lê o `ARCAVAULT`, mas antes da lista saem duas linhas com esta mesma frase, `Nao deu para conferir o job de outro computador: ...` e `Nao deu para corrigir a ordem de boot: ...`: a colheita que roda antes de todo comando também procura o `ARCABOOT`.
+
+No Explorador, renomeie o volume FAT32 do dispositivo, o de 1,6 GB, para `ARCABOOT` ou para `ARCA-` seguido de até 6 caracteres, e rode de novo.
+
+### `o ARCAVAULT (D:) e o ARCABOOT (R:) estao em discos diferentes`
+
+```
+erro: o ARCAVAULT (D:) e o ARCABOOT (R:) estao em discos diferentes. Deixe conectado so o dispositivo ARCA
+```
+
+Cada rótulo aparece uma vez, mas em discos físicos diferentes, como dois dispositivos meio prontos na mesa: um com o `ARCAVAULT`, o outro com o volume de boot. A receita e o `estado.json` iriam para um, as imagens estão no outro, e a colheita procuraria o desfecho no lugar errado (C-10). A recusa é de todo comando que arma, vem antes da pergunta e vale também no `--dry-run`. Nada foi armado. Desconecte o que não for o dispositivo que você quer usar e rode de novo.
+
 ### `este computador (...) ainda nao foi apresentado ao dispositivo`
 
 O dispositivo não conhece o computador em que está conectado. Rode `arca sondar` nele: o comando pergunta o nome do computador, cria a entrada `ARCA` no firmware se ela faltar e reinicia para descobrir os discos, voltando ao Windows sozinho no fim. Não apaga nada, e as imagens dos outros computadores ficam onde estão. Depois disso, `arca backup`, `arca restore` e `arca verify --completo` seguem.
@@ -2416,9 +2430,69 @@ O dispositivo não conhece o computador em que está conectado. Rode `arca sonda
 
 O computador já foi apresentado, e o firmware dele perdeu a entrada de boot, como depois de uma atualização da placa-mãe. Aconteceu também uma vez, em 09/12/2026, sem atualização nenhuma: um dispositivo novo foi preparado neste computador, e o primeiro boot depois disso foi sem ele. Rode `arca sondar` de novo: ele cria a entrada e mantém o nome.
 
+### `este computador nao tem a entrada de boot do ARCA`
+
+```
+erro: este computador nao tem a entrada de boot do ARCA. Rode: arca sondar (cria a entrada sem apagar nada)
+```
+
+Recusa do armar, depois da confirmação: a leitura do firmware não mostra a entrada `ARCA`, e armar não cria entrada (C-4). Quem cria é o `arca sondar`, e por isso a mensagem manda para ele, e não para o `arca prepare`, que começaria apagando as imagens. O caso comum, o firmware sem a entrada desde o começo do comando, nem chega aqui: ele é recusado antes da pergunta, com a mensagem `perdeu a entrada de boot do ARCA`, acima. Esta sai quando a entrada some entre aquela leitura e o armar. **Nada foi armado.** Rode `arca sondar`: ele cria a entrada sem apagar nada e mantém o nome do computador.
+
+### `este computador nao pode usar o ARCA`
+
+```
+erro: este computador nao pode usar o ARCA: a placa-mae informa `03000200-0400-0500-0006-000700080009`, repetido em muitas placas: nao e numero unico
+```
+
+O ARCA reconhece o computador pelo número único da placa-mãe, que o Windows responde e o Clonezilla grava em toda imagem. Esta placa responde vazio, algo que não tem a forma de um número único, ou um número que o fabricante grava igual em muitas placas; com ele, as sondagens e as imagens deste computador se confundiriam com as de outro ([ADR-0030](docs/adr/0030-um-dispositivo-serve-a-varios-computadores.md)). **A recusa é definitiva**, e não há opção que a contorne. Ela vem antes de qualquer pergunta, no `arca sondar` e em todo comando que arma ([§6.2](#o-que-ela-recusa-antes-da-pergunta)), e nada é armado. O `arca list` e o `arca verify` sem `--completo` continuam valendo neste computador.
+
+### `nenhum nome foi dado a este computador`
+
+```
+`ESCRITORIO` nao serve de nome: `ESCRITORIO` ja e o nome de outro computador.
+
+Como chamar este computador neste dispositivo?: 
+
+erro: nenhum nome foi dado a este computador. Rode de novo: arca sondar
+```
+
+O `arca sondar` pergunta como chamar o computador naquele dispositivo e oferece uma sugestão entre colchetes, que o Enter aceita. Aqui não havia sugestão, porque o nome do Windows não serve (a linha de cima diz por quê), e a resposta veio vazia. Sem nome o computador não é apresentado. **Nada foi armado**: a pergunta vem antes do `Reiniciar agora e sondar? (s/N)`. Rode `arca sondar` de novo e digite um nome que não seja o de outro computador no dispositivo: letras e dígitos sem acento, espaço, `.`, `_` e `-`, até 32 caracteres ([§6.2](#ele-apresenta-o-computador-ao-dispositivo)).
+
+### `o nome de um computador no dispositivo nao se deixa ler`
+
+```
+erro: o nome de um computador no dispositivo nao se deixa ler (`Ó` nao vale; use letras sem acento, digitos, espaco, `.`, `_` ou `-`). Corrija D:\ARCA-LOGS\sondagem-7A3F2C10-58D4-11EF-9B21-BA9876543210\computador.txt: o nome numa linha so, sem acento
+```
+
+O nome de cada computador apresentado mora num `computador.txt`, na pasta da sondagem dele, e só o `arca sondar` o escreve. Este foi editado à mão, e ganhou um acento, uma segunda linha ou mais de 32 caracteres, ou ficou vazio. O ARCA não pula o arquivo: pulá-lo deixaria aquele nome livre para outro computador. Recusam o `arca sondar`, os comandos que armam e o `arca list`, e nada é armado. Abra o arquivo no Bloco de Notas, deixe só o nome, numa linha e sem acento, salve e rode de novo.
+
 ### `o disco de origem nao foi identificado`
 
 Rode `arca sondar`, espere o Windows voltar, e `arca resultado`. Depois disso o `arca backup` acha o disco sozinho.
+
+Isso vale quando a mensagem termina em `Rode: arca sondar`. Quando ela diz que há dois discos do mesmo modelo, sondar não resolve:
+
+```
+erro: o disco de origem nao foi identificado: ha 2 discos `KINGSTON SNV3S500G` neste computador, e nao da para saber qual e o de origem
+```
+
+O nome que o Linux dá ao disco de origem sai da lista de discos, casado pelo modelo, e com dois discos do mesmo modelo a lista não diz qual dos dois é o do Windows. O ARCA não escolhe um deles para pôr na receita, e para esse caso não tem saída: é por isso que a mensagem não manda sondar. Nada foi armado.
+
+### `o disco do Windows nao foi encontrado`
+
+```
+erro: o disco do Windows nao foi encontrado, e sem ele nao ha o que copiar
+```
+
+Recusa do `arca backup` e do `arca clean`, antes de desarmar e de perguntar qualquer coisa: entre os discos que o Windows listou, nenhum fora do dispositivo tem a letra do sistema, o `%SystemDrive%`, quase sempre `C:`. Sem o disco de origem o backup não tem o que clonar nem como calcular o espaço da imagem (B-4), e a limpeza não tem de que disco tirar a sobra. **O ARCA não supõe que é o disco 0**: num computador com dois discos isso daria a origem errada, e a origem é o que a receita nomeia. Nada foi armado. Confira no Gerenciamento de Disco que o disco do `C:` aparece, com a letra, e rode de novo.
+
+### `a imagem deve ocupar cerca de ..., e o dispositivo tem ... livres`
+
+```
+erro: a imagem deve ocupar cerca de 47,7 GB, e o dispositivo tem 12,3 GB livres. Libere espaco apagando imagens antigas a mao
+```
+
+Recusa do `arca backup` (B-4), depois do cabeçalho e antes da confirmação. O mínimo é o maior entre a maior imagem **deste computador** × 1,3 e o espaço em uso do disco de origem × 0,45; as imagens de outros computadores não entram na conta ([§6.3](#o-pré-voo-na-ordem-em-que-acontece)). Nada foi armado. O ARCA nunca apaga imagem (B-10): apague no Explorador as que você não quer mais, ou um resíduo, e rode de novo. O `arca list` mostra o tamanho de cada uma.
 
 ### `o disco nvme0n1 tem uma sobra de outro sistema (zfs_member)`
 
@@ -2493,6 +2567,22 @@ O comando desarma e encerra o job de qualquer forma — ausência de desfecho é
 
 O `bcdedit` respondeu "êxito" sem ter feito nada — é o modo de falha medido desde o começo deste projeto, e é por isso que **toda escrita no firmware é conferida com uma releitura**. Rode `arca status` e confira o firmware antes de reiniciar.
 
+### `o boot unico nao foi armado` e `o boot unico ficou apontando para ...`
+
+```
+erro: o boot unico nao foi armado, e o computador nao foi reiniciado. Rode: arca desarmar
+```
+
+```
+erro: o boot unico ficou apontando para `UEFI:CD/DVD Drive`, e nao para o ARCA. O computador nao foi reiniciado. Rode: arca desarmar
+```
+
+As duas vêm da última das três gravações do armar, a marca de boot único, conferida por releitura (C-3), depois da confirmação. Quando elas aparecem, o `estado.json` e a receita no `grub.cfg` **já foram gravados**, e o ARCA não reinicia: reiniciar sem saber se armou é o que a releitura existe para impedir.
+
+Na primeira, a releitura não mostra a marca, ou mostra uma que aponta para outra entrada. Na segunda, a marca pegou, e o identificador dela deixou de nomear a entrada `ARCA`: ele nomeia uma posição na memória do firmware, e o firmware a reescreve, como foi medido em 25/08/2026 ([ADR-0025](docs/adr/0025-o-arca-particiona-em-gpt.md)). Aí a marca **está lá**, e o próximo reinício iria para a outra entrada.
+
+Rode `arca desarmar` antes de reiniciar: ele tira a receita do `grub.cfg` e a marca do firmware. Depois, rode o comando de novo.
+
 ### `a ordem de boot do computador mudou ao armar`, e as outras duas
 
 As escritas do ARCA no firmware releem a ordem permanente e a comparam com a de antes, porque nenhuma delas tem por que mexer nela (C-5). Quando a ordem mudou, a mensagem diz em qual escrita:
@@ -2517,6 +2607,34 @@ Sai de todo comando que desarma. Até 10/12/2026 este era o texto das três (WPC
 
 Nos três casos o `arca status` mostra a ordem de agora, e a de antes fica no `arca.log`. O ARCA não refaz a ordem de antes (ADR-0009).
 
+### `a entrada de boot do ARCA nao saiu da ordem de boot`
+
+```
+erro: a entrada de boot do ARCA nao saiu da ordem de boot. Remova o dispositivo antes de religar e rode o comando de novo
+```
+
+O `arca prepare` e o `arca sondar` tiram da ordem permanente a entrada que acabaram de criar, e o `prepare` também a que reusa, porque o `bcdedit /copy` a põe lá sozinho ([ADR-0017](docs/adr/0017-a-entrada-de-firmware-nasce-de-uma-copia-do-bootmgr.md)). A releitura mostrou a entrada ainda lá. Deixá-la seria acrescentar um caminho permanente para bootar no dispositivo, o que C-5 proíbe, e é por isso que a tela manda tirar o dispositivo antes de religar. Sai do `arca prepare`, no passo 11, e do `arca sondar`, quando ele cria a entrada, depois do `s`. **Nada foi armado**; no `prepare`, o disco já foi apagado e o Clonezilla já está instalado. O `arca status` mostra onde a entrada ficou na ordem.
+
+### `o Windows nao voltou para o topo da ordem de boot`
+
+```
+erro: o Windows nao voltou para o topo da ordem de boot. Remova o dispositivo antes de religar
+```
+
+Ao colher, o ARCA põe o `{bootmgr}`, o Windows, no topo da ordem permanente, porque o ciclo de boot pelo dispositivo pôs a entrada dele na frente (C-13, [ADR-0013](docs/adr/0013-colher-devolve-o-bootmgr-ao-topo-da-ordem.md)). A releitura mostrou outra entrada em primeiro: o `bcdedit` respondeu êxito sem ter escrito. No `arca resultado` que colhe um job, a mensagem vem depois da tela inteira da colheita: o desfecho foi lido e o dispositivo foi desarmado, e só a ordem ficou para trás. Nos outros comandos ela sai numa linha `Nao deu para corrigir a ordem de boot: ...`, antes do que foi pedido, e o comando segue.
+
+**Com o dispositivo conectado, o próximo religar pode bootar nele** e parar no menu do Clonezilla ([O computador passou a bootar no Clonezilla sozinho](#o-computador-passou-a-bootar-no-clonezilla-sozinho)). Remova-o antes de religar. O próximo `arca resultado` neste computador tenta de novo, e o `arca status` mostra a ordem de agora.
+
+### `a lista de ordens de boot a devolver tem uma linha que nao se entende`
+
+```
+Nao deu para corrigir a ordem de boot: a lista de ordens de boot a devolver tem uma linha que nao se entende (`WPC`: a placa-mae informa `WPC`, que nao e um numero unico). Corrija R:\arca\ordem-a-devolver.txt: um numero de placa por linha
+```
+
+O `ordem-a-devolver.txt`, no `ARCABOOT`, guarda os computadores que ainda devem pôr o Windows de volta no topo da ordem permanente, um número de placa por linha, e só o ARCA o escreve ([§6.4](#o-job-que-ficou-sem-colher-noutro-computador)). Uma linha que não é número de placa foi escrita à mão, e o ARCA não a lê como "ninguém deve": isso deixaria o dono bootando no dispositivo. A frase sai antes do comando pedido, que segue. Na colheita do job de outro computador ela sai como `Nao deu para conferir o job de outro computador: ...`, e o job fica para o próximo comando.
+
+Abra o arquivo, apague a linha que não é número de placa, salve e rode de novo. Se ela era de um computador que ainda deve a ordem, o `arca resultado` rodado nele a devolve.
+
 ### `a entrada de boot do ARCA nao ficou apontando para o Clonezilla` e `a entrada de boot deste computador nao aceitou apontar para o dispositivo`
 
 A rejeição silenciosa: o `bcdedit` aceitou o comando, respondeu "êxito" e não gravou, e a releitura mostrou o valor antigo. A primeira mensagem é do caminho do carregador, e manda rodar o comando de novo. A segunda é de para onde a entrada aponta, e sai assim no fim do `arca prepare`, no `arca sondar` ao criar a entrada e em todo comando que arma:
@@ -2529,9 +2647,77 @@ erro: a entrada de boot deste computador nao aceitou apontar para o dispositivo.
 
 Nos comandos que armam, esta recusa chega depois da confirmação digitada, porque só gravando e relendo se sabe. Até 09/12/2026 o ARCA recusava antes, pelo que o Windows dizia do disco (mídia removível), e essa etiqueta nunca tinha sido medida contra o `bcdedit`.
 
+### `a entrada de boot do ARCA nao foi renomeada` e `... nao foi renomeada para ARCA`
+
+```
+erro: a entrada de boot do ARCA nao foi renomeada. Rode o comando de novo
+```
+
+```
+erro: a entrada de boot `Clonezilla` nao foi renomeada para `ARCA`. Nada foi armado. Rode o comando de novo
+```
+
+A rejeição silenciosa de novo, agora no nome: o `bcdedit` respondeu êxito ao `/set ... description ARCA`, e a releitura mostrou outro nome (C-3). O nome é a identidade da entrada neste projeto: é por ele que o ARCA a acha, e não por um identificador guardado, que o firmware reescreve ([ADR-0025](docs/adr/0025-o-arca-particiona-em-gpt.md)). A primeira sai do `arca prepare`, no passo 11, com o disco já apagado, e do `arca sondar`, ao criar a entrada. A segunda sai de todo comando que arma, depois da confirmação, quando o firmware tem uma entrada chamada `Clonezilla`: o ARCA a renomeia, em vez de criar uma segunda (C-4). Nas duas, nada foi armado. Rode o comando de novo.
+
+### `a entrada de boot do ARCA nao foi criada`
+
+```
+erro: a entrada de boot do ARCA nao foi criada. Rode o comando de novo
+```
+
+O `bcdedit /copy {bootmgr}`, que cria a entrada ([ADR-0017](docs/adr/0017-a-entrada-de-firmware-nasce-de-uma-copia-do-bootmgr.md)), respondeu sem **um** identificador de entrada: nenhum, que é ele recusando sem dizer por quê, ou mais de um, que não diz qual vale. O ARCA não escolhe, porque o errado apontaria o boot do computador para outro lugar. A resposta do `bcdedit` fica no `arca.log`. Sai do `arca prepare`, no passo 11, com o disco já apagado e o Clonezilla instalado, e do `arca sondar`, depois do `s` e antes de gravar o nome do computador. Nada foi armado. Rode o comando de novo.
+
 ### `bcdedit recusou (codigo 1): … Foi especificado um dispositivo inexistente.`
 
 A listagem veio **inteira** e o `bcdedit` saiu com código 1 mesmo assim. Desde 27/08/2026 o ARCA lê uma listagem assim como leitura (C-15), então esta mensagem só aparece em versões anteriores — ou quando a listagem **não** veio. No `arca prepare`, quando a listagem veio com código e não há entrada do ARCA para reusar, a tela diz `as entradas de boot deste computador nao se deixaram ler (codigo 1). Nada foi apagado` e manda rodar `bcdedit /enum firmware` como administrador. A causa medida: a entrada `ARCA` da NVRAM apontando para uma partição que não existe mais, tipicamente a `ARCABOOT` de um dispositivo que o `arca prepare` acabou de apagar (`device unknown` no `bcdedit`). O conserto é apontá-la para a partição atual — `bcdedit /set {identificador-da-entrada} device partition=E:`, com a letra do `ARCABOOT`, numa janela elevada — e o `arca prepare` faz isso sozinho antes de qualquer releitura (PR-6). Ver o [ADR-0026](docs/adr/0026-a-recusa-do-bcdedit-nao-apaga-o-que-ele-listou.md).
+
+### `as entradas de boot deste computador nao se deixaram ler (codigo 1)`
+
+```
+erro: as entradas de boot deste computador nao se deixaram ler (codigo 1). Nada foi apagado. Rode `bcdedit /enum firmware` como administrador, corrija o erro do fim da listagem e rode o comando de novo
+```
+
+O `bcdedit` listou o firmware e saiu com código de erro, e este computador não tem entrada `ARCA` para reusar. Uma listagem assim vale como leitura (C-15), mas não para criar entrada: criar uma sobre ela seria apostar que a listagem veio inteira, e a aposta errada é uma segunda entrada, que C-4 proíbe ([ADR-0026](docs/adr/0026-a-recusa-do-bcdedit-nao-apaga-o-que-ele-listou.md)). Sai do `arca prepare`, antes do ponto sem volta, e do `arca sondar`, antes da pergunta: **nada foi apagado nem armado**. O `bcdedit` está na mensagem porque é você quem tem de rodá-lo, numa janela de administrador, para ver o erro que ele dá no fim da listagem. A causa medida até aqui é uma entrada apontando para uma partição que não existe mais (ver `bcdedit recusou (codigo 1)`, acima).
+
+### `as entradas de boot deste computador nao se deixaram ler. Antes de reiniciar, rode: arca status`
+
+```
+erro: as entradas de boot deste computador nao se deixaram ler. Antes de reiniciar, rode: arca status
+```
+
+O `bcdedit` respondeu, e a resposta não tinha o que o ARCA foi buscar: o gerenciador de boot do firmware, ou a entrada que ele acabou de escrever. Não é o `bcdedit` recusando, que sai como `bcdedit recusou (codigo N)`. O ARCA não toma "não entendi" por resposta: numa releitura, uma leitura vazia diria que a marca de boot único sumiu sem ninguém ter visto marca nenhuma (C-3).
+
+A mensagem pode vir antes de qualquer escrita no firmware, e aí nada foi armado, ou depois de uma, sem que o ARCA saiba como ela ficou. Por isso ela manda olhar antes de reiniciar: o `arca status` mostra o boot único e a ordem permanente de agora. Na dúvida, `arca desarmar` devolve o dispositivo ao estado inerte sem precisar saber o que ficou. Se o `arca desarmar` repetir esta mensagem, desconecte o dispositivo antes de reiniciar.
+
+### `o Windows nao gerou o selo do job`
+
+```
+erro: o Windows nao gerou o selo do job (codigo 0xc0000001). Nada foi armado. Rode o comando de novo
+```
+
+O selo é o número aleatório que liga o job ao desfecho que voltar, e vem do gerador de números aleatórios do Windows, que recusou. Sem selo não se arma (C-11): um job sem selo teria um desfecho que ninguém consegue reclamar. A recusa vem depois da confirmação e antes das três gravações do armar. Rode o comando de novo.
+
+### `o menu de boot do dispositivo nao foi alterado` e `a receita nao pode ser montada`
+
+```
+erro: o menu de boot do dispositivo nao foi alterado: falta a linha que escolhe a entrada padrao
+```
+
+```
+erro: a receita nao pode ser montada: o menu de boot do dispositivo nao tem a entrada do Clonezilla que serve de modelo
+```
+
+O `grub.cfg` do `ARCABOOT` não tem o que o ARCA procura nele: a linha `set default`, a entrada normal do Clonezilla, o fim do bloco de uma receita ou, para montar a receita, a entrada `live-toram` que serve de modelo. O ARCA só mexe no que reconhece, e não adivinha onde escrever num arquivo de que o computador depende para bootar ([ADR-0005](docs/adr/0005-o-estado-inerte-se-reconstroi-do-grub-cfg-corrente.md), [ADR-0007](docs/adr/0007-o-bloco-do-arca-deriva-do-live-toram.md)). **O arquivo não foi alterado.** Um `grub.cfg` que só o ARCA tocou não chega aqui: este foi editado fora do ARCA, ou se danificou.
+
+A primeira mensagem sai em três momentos:
+
+- **Ao desarmar**, em todo comando que desarma, inclusive no `arca desarmar`. Na colheita de um job de outro computador, que roda antes do comando pedido, ela sai numa linha `Nao deu para conferir o job de outro computador: ...`, e o comando segue. A recusa vem antes de tirar a marca de boot único: se havia um job armado, a marca pode continuar no firmware. Rode `arca status` e, se ele mostrar um boot único armado, desconecte o dispositivo antes de reiniciar.
+- **Ao armar**, depois da confirmação. Antes dela o ARCA já pode ter renomeado a entrada de boot (C-4) e apontado-a para este dispositivo (C-6), mas nenhuma das três gravações do armar aconteceu: nada foi armado.
+- **No `arca prepare`, no passo 9**, ao desarmar o `grub.cfg` que acabou de sair do pacote. Ali o disco já foi apagado: rode o `prepare` de novo.
+
+A segunda sai de todo comando que arma, no mesmo momento da primeira ao armar, e com outras duas formas: `a entrada modelo do menu de boot nao tem a linha do kernel` e `... nao tem onde por <parametro>`. Nada foi armado.
+
+Se você editou o `grub.cfg`, desfaça a edição. Sem uma cópia boa dele, o `arca prepare` instala outro, e apaga as imagens do dispositivo.
 
 ### `o arquivo nao e o Clonezilla 3.3.5-3 que o ARCA usa, ou veio corrompido`
 
@@ -2631,6 +2817,22 @@ Libere espaço nesse volume — pelo menos os MB que a mensagem diz que faltam �
 
 Entre imprimir o plano e escrever a tabela houve uma pessoa lendo e digitando, e nesse intervalo alguém mexeu num cabo. **Nada foi apagado.** Rode `arca prepare --dispositivo <indice>` de novo e confira o modelo e o tamanho na tela.
 
+### `a confirmacao nao bate`
+
+```
+erro: a confirmacao nao bate: era `2026-12-08_Apps` e veio `2026-12-08_apps`. Nada foi apagado nem armado
+```
+
+A confirmação digitada (S-2) compara o texto inteiro, exato: maiúscula e minúscula contam, e um começo não basta. É o nome da imagem no `arca backup`, no `arca restore` e no `arca verify --completo`, o modelo do disco no `arca prepare` e o nome do disco no `arca clean`. Uma tentativa só, e não um laço: até aqui o comando não armou nem apagou nada, e repeti-lo é barato. Rode o comando de novo e digite o texto como a tela o mostra.
+
+### `as particoes nao sairam como deviam`
+
+```
+erro: as particoes nao sairam como deviam: `ARCABOOT` saiu com unidade de alocacao 512, e nao 4096. O disco JA FOI APAGADO. Rode `arca prepare` de novo
+```
+
+A releitura de depois do passo 5 (PR-5, defesa 7) não achou a estrutura pedida: os rótulos, os sistemas de arquivos, o tipo das partições, a ordem delas no disco ou a unidade de alocação. **O disco já foi apagado**: a recusa vem depois do ponto sem volta, e o ARCA não instala o Clonezilla numa estrutura que não é a que ele transcreveu ([ADR-0025](docs/adr/0025-o-arca-particiona-em-gpt.md)). Rode `arca prepare` de novo: ele começa apagando, e a tabela dos passos do [§6.1](#os-passos-e-o-que-fica-se-você-parar-em-cada-um) diz o que fica em cada ponto.
+
 ### `X nao e um numero da lista (1 a N)`
 
 ```
@@ -2674,6 +2876,51 @@ erro: o ARCA precisa de permissao de administrador. Rode de novo e aceite o pedi
 ```
 
 Não é falha do ARCA — é uma decisão sua no diálogo do UAC. Sai com código `2`.
+
+### `nao foi possivel saber se o ARCA roda como administrador`, `nao foi possivel pedir permissao de administrador` e `nao foi possivel achar o proprio arca.exe`
+
+```
+erro: nao foi possivel pedir permissao de administrador: o processo elevado terminou sem codigo de saida legivel
+```
+
+O Windows não respondeu algo que o ARCA pergunta sobre si mesmo antes de começar: se o processo está elevado, o pedido de elevação, ou onde está o próprio `arca.exe`. O texto depois dos dois-pontos é o que o Windows respondeu. Com o manifesto embutido, o Windows eleva antes de o ARCA começar ([§3.3](#a-embute-o-manifesto-requireadministrator)), e só a primeira pergunta continua sendo feita; as outras são do caminho em que o ARCA se relança elevado, num binário sem o manifesto. **Nada foi armado**: tudo isso acontece antes do comando. Rode o comando de novo; de um PowerShell aberto como administrador, o ARCA não precisa se relançar.
+
+O `arca prepare` também procura o próprio `arca.exe`, no passo 10, para copiá-lo para o `ARCABOOT`. Ali o disco já foi apagado, e rodar o `prepare` de novo resolve.
+
+### `<operacao> falhou em <caminho>`, `<ferramenta> falhou` e `<ferramenta> recusou (codigo N)`
+
+```
+erro: leitura falhou em R:\boot\grub\grub.cfg: Acesso negado. (os error 5)
+```
+
+Três formas da mesma falha. Uma operação com arquivo que o Windows recusou, como `leitura`, `escrita`, `copia`, `renomeacao`, `listagem` ou `criacao de diretorio`, com o caminho e o que ele respondeu. Uma ferramenta do Windows que nem chegou a rodar, como `powershell falhou: ...`. E uma que rodou e recusou, com o código de saída e as linhas que escreveu, como as do `bcdedit` e do `shutdown`, acima. O que vem depois dos dois-pontos é do Windows, e é ele que diz a causa: um dispositivo desconectado no meio do comando, um arquivo somente leitura, falta de permissão. **"Não consegui olhar" nunca vira resposta**: o ARCA para, em vez de seguir como se o arquivo não existisse ou a ferramenta tivesse dito sim.
+
+O que ficou depende de quando. Antes da confirmação, nada foi armado. Num comando que arma, depois dela, rode `arca status` antes de reiniciar, e `arca desarmar` desfaz o que tiver ficado. No `arca prepare`, a tabela dos passos do [§6.1](#os-passos-e-o-que-fica-se-você-parar-em-cada-um) diz o que fica em cada ponto. O `arca.log` registra o erro inteiro.
+
+### As recusas de cada comando: `nome de imagem recusado`, `ja ha uma imagem chamada ...`, `restauracao recusada`, `verificacao recusada` e `preparacao recusada`
+
+```
+erro: restauracao recusada: a imagem `2026-08-22_Apps` e do computador `WPC`, e so restaura nele
+```
+
+O começo da mensagem diz qual regra do comando recusou, e o resto diz por quê. Essas regras são do próprio comando, e a seção dele no §6 traz cada uma com o motivo:
+
+- `nome de imagem recusado` e `ja ha uma imagem chamada ...` (ou `ja ha uma pasta chamada ...`, de um resíduo): [as regras do nome](#as-regras-do-nome-b-2) e [o pré-voo](#o-pré-voo-na-ordem-em-que-acontece) do `arca backup` (B-2, B-3);
+- `verificacao recusada`: [as recusas](#recusas) do `arca verify` (V-1, V-2, L-2);
+- `restauracao recusada`: [as defesas](#as-defesas-na-ordem) do `arca restore` (R-1, R-2, R-3, R-7, R-9, L-2);
+- `preparacao recusada`: [as sete defesas](#as-sete-defesas-e-nenhuma-é-opcional) do `arca prepare` (PR-4, PR-5).
+
+**Todas vêm antes da confirmação digitada: nada foi armado nem apagado.** No `arca prepare`, a recusa que vem depois do ponto sem volta é outra, e diz `O disco JA FOI APAGADO` ([`as particoes nao sairam como deviam`](#as-particoes-nao-sairam-como-deviam), acima).
+
+Uma quinta, `receita recusada: ...`, é o porteiro de C-2 recusando a receita antes de gravá-la. O nome da imagem, o do disco e o número da placa já passaram por outras regras quando a receita é montada, e por isso nenhum caso conhecido chega aqui. Se chegar, nada foi armado, e a mensagem diz o que a receita tinha de errado.
+
+### `nao deu para registrar a colheita`
+
+```
+erro: nao deu para registrar a colheita: escrita falhou em R:\arca\estado.json.arca-tmp: Acesso negado. (os error 5). Rode `arca resultado` de novo
+```
+
+O `arca resultado` leu o desfecho, desarmou o dispositivo e mostrou a tela inteira, e no fim não conseguiu marcar o job como colhido no `estado.json` (ADR-0008). O desfecho está dito na tela e não muda mais. O que fica errado é o job, que continua pendente e apareceria no próximo `arca status` como se houvesse algo esperando. Resolva o que vem depois dos dois-pontos, como um `ARCABOOT` somente leitura ou um dispositivo desconectado no meio, e rode `arca resultado` de novo: ele lê o mesmo desfecho, pelo mesmo selo, e encerra o job.
 
 ### Onde olhar quando nada disso explica
 
@@ -2748,6 +2995,16 @@ Cada uma custou uma execução real para existir. Elas têm identificadores no c
 | **R-8** | **Recusar o próprio dispositivo ARCA como destino, sempre**, e sem confirmação que libere |
 | **R-9** | **Uma imagem só restaura no computador de onde saiu**, lido do `Info-dmi.txt` de dentro dela, e sem opção que libere. A pergunta vem antes de R-7: vale mesmo com um disco do mesmo modelo e do mesmo tamanho |
 
+### Consulta e verificação
+
+| ID | Regra |
+|---|---|
+| **L-1** | `arca list` lê o dispositivo, **nunca um catálogo**: o que está na listagem de diretórios não se guarda em outro lugar |
+| **L-2** | Pasta sem `MD5SUMS` aparece como **resíduo**, e não como imagem. Nunca é oferecida para restaurar, e o `arca verify` a recusa |
+| **L-3** | A descrição de uma pasta é o `arca-descricao.txt` **dentro dela**, escrito pelo usuário e **nunca pelo ARCA**. Sem o arquivo não há descrição, e isso nunca é erro. Ela aparece só no `arca list`, e nada julga por ela |
+| **V-1** | `arca verify <nome>` confere os `MD5SUMS` no Windows, **sem reiniciar**. Pega corrupção de mídia e cópia truncada: é a conferência, e não o veredito |
+| **V-2** | `arca verify <nome> --completo` arma um boot único que só roda o `ocs-chkimg` e volta ao Windows. **Não substitui B-9**, que continua em todo backup: V-1 pergunta se os bytes são os que o Clonezilla gravou, e V-2, se a imagem é restaurável |
+
 ### Segurança
 
 | ID | Regra |
@@ -2759,6 +3016,17 @@ Cada uma custou uma execução real para existir. Elas têm identificadores no c
 | **S-5** | **Falha parcial é falha total** |
 | **S-6** | **Nunca comparar uma data escrita pelo Windows com outra escrita pelo Linux.** O que liga um job ao desfecho é o selo |
 | **S-7** | **A receita só roda uma vez, e só no computador que a armou.** Ela não roda se o selo do job já está no `arca-fim.txt`, nem se a placa-mãe em que deu boot não é a de quem armou. Recusando, não lê nem grava disco nenhum, e **desliga** — em todas as receitas, porque uma recusa que reiniciasse, num firmware que insiste no dispositivo, entraria num laço. Depois do miolo, todas as operações menos o backup reiniciam de volta ao Windows, e o backup desliga (§9, [ADR-0032](docs/adr/0032-a-receita-volta-ao-windows-menos-no-backup.md)) |
+
+### Sondagem
+
+| ID | Regra |
+|---|---|
+| **SD-1** | `arca sondar` arma um boot único cuja receita roda o `lsblk`, grava a saída no `ARCAVAULT` e volta ao Windows. **Não chama programa nenhum do Clonezilla**, e nada é escrito fora do `ARCAVAULT` |
+| **SD-2** | A saída é um `blkdev.list` no formato do que vem dentro das imagens, lido pelo **mesmo parser**. As colunas são reconstruídas do cabeçalho capturado, e o `--dry-run` diz isso na tela |
+| **SD-3** | O `lsblk` roda **dentro de um `if`** (R-5), escrevendo `ARCA_PROBE=OK` ou `FALHOU`, e o erro dele vai para o próprio `blkdev.list` |
+| **SD-4** | Cada computador tem a sua sondagem, em `ARCA-LOGS\sondagem-<número da placa-mãe>\`, ao lado do `computador.txt`. A nova **substitui a anterior do mesmo computador**, e a dos outros fica. A placa sem número único é recusada antes da confirmação |
+| **SD-5** | Havendo sondagem e `blkdev.list` de imagem, **a sondagem ganha**, e a divergência é dita na tela. A tela sempre diz de qual das duas veio o nome do disco, e de quando é a sondagem |
+| **SD-6** | A confirmação é **uma tecla, com o padrão no não**, e não o texto por extenso de S-2. A sondagem não apaga nem escolhe nada: o que a confirmação impede é o reinício de quem não sabia que o comando reinicia |
 
 ### Limpeza
 
@@ -2973,9 +3241,9 @@ O primeiro existe porque os testes provam o que a **string** contém, e não o q
 | Onde | O que é |
 |---|---|
 | **`GLOSSARY.md`** | O **glossário do domínio**. Cada termo com a definição, o que evitar, e por que a distinção existe. Comece por aqui |
-| **`PRD/PRD-ARCA-v5_1.md`** | O documento de requisitos, com as telas de execução real, as medições e os requisitos identificados (`C-*`, `B-*`, `R-*`, `S-*`, `L-*`, `V-*`, `PR-*`, `SD-*`) |
+| **`PRD/PRD-ARCA-v5_1.md`** | O documento de requisitos, com as telas de execução real, as medições e os requisitos identificados (`C-*`, `B-*`, `R-*`, `S-*`, `L-*`, `V-*`, `LP-*`, `PR-*`, `SD-*`) |
 | **`PRD/implementation_stages.md`** | O plano de etapas — E0 a E12 —, o que cada uma entregou e o que aprendeu |
-| **`PRD/o-que-falta-para-fechar.md`** | As pendências abertas |
+| **`PRD/o-que-falta-para-fechar.md`** | O balanço de 25/08/2026, quando as etapas do plano acabaram: o que faltava para o ARCA se considerar fechado. Parou nessa data, e o trabalho que falta hoje mora no Linear |
 | **`docs/adr/`** | As decisões de arquitetura, uma por arquivo, cada uma com o contexto que a forçou. A tabela abaixo as lista |
 | **`recursos/capturas/`** | **A evidência.** Saídas reais de ferramentas, `grub.cfg` preservados, logs de execução, o `estado.json` de cada marco. Ver `PROVENIENCIA.md` |
 | **`docs/agents/`** | Convenções para agentes que trabalham neste repositório: issue tracker, labels de triagem, docs de domínio |
@@ -3023,6 +3291,8 @@ O primeiro existe porque os testes provam o que a **string** contém, e não o q
 
 ## 17. Glossário
 
+O resumo do [`GLOSSARY.md`](GLOSSARY.md), que é a fonte: onde os dois divergirem, vale ele. **A coluna "Evitar dizer" vale para o código e os documentos, e não para o texto que o usuário lê.** A tela continua com o termo simples, como "ordem de boot", "PC" e "Verificacao:" (decisão de 10/12/2026).
+
 | Termo | O que é | Evitar dizer |
 |---|---|---|
 | **Dispositivo** | O disco externo (SSD, HD ou pendrive) que carrega o Clonezilla e as imagens juntos, com as partições `ARCABOOT` e `ARCAVAULT`. O que separa um disco de um dispositivo é o `arca prepare` — e não haver sido comprado como tal, nem o tipo do aparelho | pendrive, mídia, unidade, drive |
@@ -3032,26 +3302,29 @@ O primeiro existe porque os testes provam o que a **string** contém, e não o q
 | **`ARCAVAULT`** | A partição NTFS onde as imagens e os logs ficam. É o que o Clonezilla monta como `/home/partimag` | repositório, storage, cofre |
 | **Imagem** | Uma pasta no `ARCAVAULT` com o resultado de um `savedisk`. Nomeada por você, **nunca sobrescrita** | backup, snapshot, ponto de restauração |
 | **Resíduo** | Pasta de imagem **sem `MD5SUMS`** — rastro de um backup interrompido. Não é imagem, e o ARCA nunca escreve por cima de uma | imagem corrompida, imagem parcial |
-| **Computador** | Aquilo de onde uma imagem sai e para onde ela volta. Reconhecido pelo número único da placa-mãe, e não pelo nome. O nome é o que você deu a ele no `arca sondar`, e vale naquele dispositivo | máquina, PC, host |
-| **Apresentar** | Fazer um dispositivo conhecer um computador: dar-lhe um nome, criar no firmware dele a entrada de boot que falta e guardar a sondagem em nome dele. É o que o `arca sondar` faz | registrar, cadastrar, parear |
+| **Descrição** | O que uma pasta do `ARCAVAULT` diz sobre si, num `arca-descricao.txt` dentro dela (L-3). **O ARCA nunca a escreve**: quem escreve é você, num bloco de notas. Sem o arquivo não há descrição, e isso nunca é erro. Aparece só no `arca list`, e nada julga por ela | comentário, nota, legenda, rótulo, anotação |
+| **Computador** | Aquilo de onde uma imagem sai e para onde ela volta. Reconhecido pelo número único da placa-mãe, e não pelo nome. O nome é o que você deu a ele no `arca sondar`, e vale naquele dispositivo | máquina, PC, host, estação |
+| **Apresentar** | Fazer um dispositivo conhecer um computador: dar-lhe um nome, criar no firmware dele a entrada de boot que falta e guardar a sondagem em nome dele. É o que o `arca sondar` faz | adotar, registrar, cadastrar, parear |
 | **Receita** | A string que o Clonezilla executa sozinho no boot desatendido, gravada no `grub.cfg` a cada operação. Um pipe dentro dela invalida a string inteira | script, comando, configuração |
-| **Job** | Uma operação armada e ainda não colhida. Existe entre o reinício e a leitura do desfecho | tarefa, execução |
-| **Operação** | O que a receita executa, e o que dá nome à pasta do desfecho: **backup**, **restauração**, **verificação**, **sondagem** ou **limpeza** | comando, ação |
-| **Sondagem** | A operação que descobre os discos deste computador e o apresenta ao dispositivo. Cada computador tem a sua. Não chama programa nenhum do Clonezilla, e é a única cujo pior caso não envolve gravação | scan, detecção, inventário |
-| **Sobra de outro sistema** | Um sistema de arquivos na linha do **disco inteiro** da lista de discos, e não numa partição — como o `zfs_member` que um Linux deixou no disco de um notebook. Com ela a imagem sai reprovada, e o `arca backup` recusa | marca, assinatura, resto |
-| **Limpeza** | A operação que tira do disco a sobra de outro sistema (só o `zfs_member`), sonda de novo e volta ao Windows. Grava 16 bytes no disco do computador, pelo Clonezilla — a segunda operação que grava ali, depois da restauração | formatação, faxina, reparo |
-| **Oráculo** | O `blkdev.list` de onde sai o nome que o **Linux** dá ao disco. Duas fontes: o de dentro de cada imagem e o da sondagem deste computador. Havendo as duas, a sondagem ganha | mapa de discos, cache |
+| **Trava** | Uma das duas conferências que a receita faz antes de rodar a operação, do outro lado do reinício (S-7): não roda o job cujo selo já está no `arca-fim.txt`, nem num computador que não seja o que armou. Recusando, não lê nem grava disco nenhum, e desliga | guarda, bloqueio, proteção |
+| **Job** | Uma operação armada e ainda não colhida. Existe entre o reinício e a leitura do desfecho | tarefa, execução, operação pendente |
+| **Operação** | O que a receita executa, e o que dá nome à pasta do desfecho: **backup**, **restauração**, **verificação**, **sondagem** ou **limpeza** | comando, ação, tarefa |
+| **Sondagem** | A operação que descobre os discos deste computador e o apresenta ao dispositivo. Cada computador tem a sua. Não chama programa nenhum do Clonezilla, e é a única cujo pior caso não envolve gravação | scan, detecção, descoberta, inventário |
+| **Sobra de outro sistema** | Um sistema de arquivos na linha do **disco inteiro** da lista de discos, e não numa partição — como o `zfs_member` que um Linux deixou no disco de um notebook. Com ela a imagem sai reprovada, e o `arca backup` recusa | marca (que é a do boot único), assinatura, resto |
+| **Limpeza** | A operação que tira do disco a sobra de outro sistema (só o `zfs_member`), sonda de novo e volta ao Windows. Grava 16 bytes no disco do computador, pelo Clonezilla — a segunda operação que grava ali, depois da restauração | formatação, wipe, apagar o disco, faxina, reparo |
+| **Oráculo** | O `blkdev.list` de onde sai o nome que o **Linux** dá ao disco. Duas fontes: o de dentro de cada imagem e o da sondagem deste computador. Havendo as duas, a sondagem ganha | mapa de discos, tabela, cache |
 | **Colher** | Ler o que há no lugar do desfecho, julgá-lo pelo selo e dizer o que era. Encerra o job — **inclusive quando o que se encontra é nada**, que é uma resposta | verificar, conferir, finalizar |
-| **Armar** | Gravar a receita no `grub.cfg` e marcar o boot único no firmware. **É o ponto sem volta** | agendar, disparar |
+| **Armar** | Gravar a receita no `grub.cfg` e marcar o boot único no firmware. **É o ponto sem volta** | agendar, disparar, configurar |
 | **Desarmar** | Devolver o `grub.cfg` ao estado inerte e limpar a marca de boot único. Acontece **incondicionalmente** como primeiro passo de todo comando que arma | cancelar, limpar, resetar |
-| **Boot único** | O `bootsequence` do `{fwbootmgr}`: a marca que manda o firmware bootar por uma entrada **no próximo reinício, uma vez só**. O firmware a consome ao usá-la | BootNext, boot temporário |
-| **Ordem permanente** | O `displayorder` do `{fwbootmgr}`: por onde o computador boota quando ninguém pediu nada. Ela **é** a `BootOrder` da NVRAM, e tem quatro donos — nenhum deles é o ARCA armando | BootOrder, boot padrão |
-| **Estado inerte** | O `grub.cfg` sem `menuentry` do ARCA e com `set default="live-default"`, e o firmware sem `bootsequence`. Um dispositivo inerte boota no menu do Clonezilla e espera alguém | estado limpo, estado original |
-| **Selo** | Identificador aleatório gerado ao armar, embutido na receita e devolvido pelo Clonezilla junto do desfecho. **É o que liga um desfecho ao job que o produziu** — o relógio do Clonezilla não serve para isso | id, timestamp |
+| **Boot único** | O `bootsequence` do `{fwbootmgr}`: a marca que manda o firmware bootar por uma entrada **no próximo reinício, uma vez só**. O firmware a consome ao usá-la | BootNext, boot temporário, agendamento de boot |
+| **Ordem permanente** | O `displayorder` do `{fwbootmgr}`: por onde o computador boota quando ninguém pediu nada. Ela **é** a `BootOrder` da NVRAM, e tem quatro donos — nenhum deles é o ARCA armando | BootOrder, ordem de boot, boot padrão |
+| **Estado inerte** | O `grub.cfg` sem `menuentry` do ARCA e com `set default="live-default"`, e o firmware sem `bootsequence`. Um dispositivo inerte boota no menu do Clonezilla e espera alguém | estado limpo, estado original, estado padrão |
+| **`set default`** | A diretiva do `grub.cfg` que decide em que entrada o computador boota sozinho. É ela que faz o boot ser desatendido: o `menuentry` da receita, sozinho, só põe mais uma linha no menu | entrada padrão, boot padrão |
+| **Selo** | Identificador aleatório gerado ao armar, embutido na receita e devolvido pelo Clonezilla junto do desfecho. **É o que liga um desfecho ao job que o produziu** — o relógio do Clonezilla não serve para isso | id, timestamp, marca de tempo |
 | **Job fantasma** | Um desfecho encontrado no dispositivo que não pertence ao job pendente. Reconhecível porque o selo não bate | job órfão, estado sujo |
 | **Desfecho** | Se a operação terminou ou não: `ARCA_BACKUP=OK`, `ARCA_RESTORE=FALHOU`… Escrito **em arquivo**, nunca em tela | resultado, status, saída |
-| **Veredito** | O parecer do `ocs-chkimg` sobre a integridade de uma imagem: aprovada ou reprovada. **É independente do desfecho** | verificação, validação |
-| **Conferência** | O que `arca verify` faz sem reiniciar: somar cada arquivo do `MD5SUMS` e comparar. Responde *"os bytes são os que o Clonezilla gravou?"* — e nunca *"esta imagem é restaurável?"* | verificação, checksum |
+| **Veredito** | O parecer do `ocs-chkimg` sobre a integridade de uma imagem: aprovada ou reprovada. **É independente do desfecho** | verificação, checagem, validação |
+| **Conferência** | O que `arca verify` faz sem reiniciar: somar cada arquivo do `MD5SUMS` e comparar. Responde *"os bytes são os que o Clonezilla gravou?"* — e nunca *"esta imagem é restaurável?"* | verificação, validação, checksum |
 
 ---
 

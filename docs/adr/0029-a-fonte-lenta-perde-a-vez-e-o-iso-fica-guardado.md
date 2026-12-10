@@ -2,6 +2,8 @@
 
 Decidido em 23/10/2026 (WPC-220), com o veredito confirmado pelo usuário no mesmo dia. PR-7 ganha a fonte lenta e o andamento com barra, velocidade e quanto falta; PR-2 passa a alimentar o pacote guardado; PR-1 fica como está. Revê duas partes do [ADR-0028](0028-nenhum-download-depois-do-ponto-sem-volta.md): a da decisão 6 pela qual uma fonte lenta nunca era largada, e a linha de PR-2 em "O que fica como estava". O resto dele continua valendo, e está listado em [O que fica do ADR-0028](#o-que-fica-do-adr-0028).
 
+> **A tela das decisões 5 e 6 mudou em 08/12/2026 (WPC-670), e as decisões não.** A cópia do `--iso` que deu certo não ganha mais linha: ela não muda nada naquele preparo, e fica só no `arca.log`, como `pacote guardado copiado do --iso · <iso> · <guardado>`. A que não se fez, ou que não se deixou medir, vira uma linha só, `Copia neste PC ... nao deu (<motivo>)`, e o motivo diz o resto. O ensaio não diz nada da cópia. As frases de tela citadas nas duas decisões são as de 23/10/2026.
+
 ## O que aconteceu
 
 Em 22/10/2026, o `arca prepare` sem `--iso` não terminou o download do Clonezilla num computador que não é esta mesa. No dia seguinte, o usuário contou assim:

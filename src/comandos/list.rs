@@ -1,8 +1,13 @@
 //! `arca list` — as imagens do dispositivo conectado (§5.4, L-1, L-2, D6).
 //!
-//! Lê e nada mais. Nao escreve no dispositivo, nem log: na etapa E1 o
-//! `ARCAVAULT` e so lido. O registro local em `%LOCALAPPDATA%` continua
+//! Este arquivo lê e nada mais. Nao escreve no dispositivo, nem log: na etapa
+//! E1 o `ARCAVAULT` e so lido. O registro local em `%LOCALAPPDATA%` continua
 //! valendo, porque ele nao mora no dispositivo.
+//!
+//! O comando inteiro pode escrever, desde a WPC-668: antes dele, como antes de
+//! todo comando menos o `prepare`, [`crate::app::executar`] colhe o job que
+//! outro computador deixou e devolve a ordem permanente que este deve (ver
+//! [`crate::colheita`]).
 
 use crate::app::Contexto;
 use crate::computador::{Dono, Donos, Grupo};

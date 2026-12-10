@@ -306,7 +306,7 @@ Restauração real sobre o `nvme0n1`. Do comando ao Windows restaurado, **sem in
 | ~~P-21~~ | **Fechada por escopo em 23/08/2026** ([ADR-0015](../docs/adr/0015-a-restauracao-so-restaura-no-disco-de-origem.md)): só o disco de origem é destino válido, então o caso que esta pergunta descreve não é alcançável pelo ARCA. ~~O `ocs-sr` sai com código diferente de zero quando desiste por destino menor?~~ Aberta na E9, e é P-6 com outra roupa: o help diz que ele *"quit"*, e se esse `quit` sair com zero o `if/then/else` de R-5 escreve `ARCA_RESTORE=OK` sobre uma restauração que não aconteceu. **Não é urgente**, e a razão é o desenho: R-7 recusa antes, do lado Windows, e essa pergunta só chega a importar se a recusa do ARCA tiver um furo ([ADR-0010](../docs/adr/0010-r7-recusa-por-medicao-e-a-regua-e-o-msft-disk.md)) |
 | ~~P-20~~ | ~~O `arca resultado` deve devolver o `{bootmgr}` à frente do `displayorder`.~~ **Fechada em 23/08/2026, etapa E10.** Virou **C-13**. Os quatro comandos foram medidos à mão antes de virar código — `/addfirst` move e não duplica, `/remove` tira sem apagar o objeto, e os quatro respondem "êxito" com código 0 inclusive quando não mudam nada. `/addfirst {bootmgr}` ficou, e `/remove` foi descartado pelo modo de falha: ele precisa acertar **quais** entradas tirar, e essa é a pergunta que a revisão do marco da E8 já pegou respondida errado. C-5 ganhou limite explícito em vez de exceção. Ver [ADR-0013](../docs/adr/0013-colher-devolve-o-bootmgr-ao-topo-da-ordem.md) |
 | ~~P-24~~ | ~~A verificação armada (V-2) nunca rodou.~~ **Fechada em 23/08/2026, etapa E11.** `arca verify 2026-08-22_Apps --completo` armou às 16:53:30, o computador bootou pelo dispositivo, o `ocs-chkimg` rodou sozinho e ele desligou; a colheita saiu `concluida` com veredito `APROVADA`. O `arca-fim.txt` traz `ARCA_SELO=aefa48f71fc66a46`, `ARCA_VERIFY=OK` e `ARCA_FIM` — **o `ARCA_VERIFY=` era código novo**, e agora tem original em `recursos/capturas/`. E a pasta própria provou o que ela existe para provar: o desfecho do backup de 22/08 continua intacto ao lado, com o selo `7d2d2f5153625b38`. **Abriu P-25** |
-| P-25 | **Por que o `arca-check.log` foi substituído, se a receita usa `>>`?** Aberta no marco da E11. A verificação armada devia **acrescentar** ao log — o `--dry-run` imprimiu `>> …/arca-check.log 2>&1` minutos antes de armar, e `recursos/ensaio-da-receita.sh` prova que `>>` acrescenta num bash de verdade. Medido depois: o arquivo tem **uma** ocorrência de `ARCA_VEREDITO=`, no fim, e **uma** inicialização de terminal — ou seja, **uma execução do `ocs-chkimg`**, e não duas. O log do backup de 22/08 sumiu. Um append daria mais de 7600 bytes; o arquivo tem 4759. **Alguma coisa entre o redirecionamento e o disco truncou o arquivo, e não se sabe o quê.** O `>>` fica assim mesmo, com a razão trocada: ele não compra a preservação, mas elimina a janela em que o `>` deixa o log em zero byte. Fecha comparando uma segunda verificação armada com esta — e o experimento custa um reinício ([ADR-0016](../docs/adr/0016-a-verificacao-armada-e-a-terceira-operacao.md)) |
+| ~~P-25~~ | ~~**Por que o `arca-check.log` foi substituído, se a receita usa `>>`?**~~ **Fechada em 24/08/2026: cada verificação substitui o `arca-check.log`, e o `>>` não tem nada com isso.** A segunda verificação armada da mesma imagem deixou o arquivo com o mesmo tamanho e o mesmo SHA256, gravado no mesmo segundo que o `arca-fim.txt` dela. Ver [o-que-falta-para-fechar.md](o-que-falta-para-fechar.md). O que se sabia antes disso: aberta no marco da E11. A verificação armada devia **acrescentar** ao log — o `--dry-run` imprimiu `>> …/arca-check.log 2>&1` minutos antes de armar, e `recursos/ensaio-da-receita.sh` prova que `>>` acrescenta num bash de verdade. Medido depois: o arquivo tem **uma** ocorrência de `ARCA_VEREDITO=`, no fim, e **uma** inicialização de terminal — ou seja, **uma execução do `ocs-chkimg`**, e não duas. O log do backup de 22/08 sumiu. Um append daria mais de 7600 bytes; o arquivo tem 4759. **Alguma coisa entre o redirecionamento e o disco truncou o arquivo, e não se sabe o quê.** O `>>` fica assim mesmo, com a razão trocada: ele não compra a preservação, mas elimina a janela em que o `>` deixa o log em zero byte. Fecha comparando uma segunda verificação armada com esta — e o experimento custa um reinício ([ADR-0016](../docs/adr/0016-a-verificacao-armada-e-a-terceira-operacao.md)) |
 | ~~P-23~~ | ~~**Por que o `arca-restore.log` começa no meio?**~~ **Fechada em 24/08/2026, e ele não começa no meio: é cortado por baixo.** O `>` da receita abre o log e o `ocs-sr` escreve por ele; na última passagem o Clonezilla **reabre o mesmo arquivo com truncamento** e o partclone escreve a tela dele nos bytes 0–4.084; o descritor da receita, com o offset intacto, retoma lá em cima, e o intervalo vira zeros — **53% do arquivo é NUL**. A pergunta era se o corte cai sempre no mesmo lugar, e a resposta é **não: ele cai onde o `ocs-sr` tinha chegado** (fim do buraco em 12.890 numa restauração, 12.924 na outra). O início é constante porque é o tamanho da tela do partclone, e os primeiros 4.085 bytes dos dois logs são byte a byte idênticos. **O corte não é do ARCA nem do redirecionamento.** O §6.3 continua verdadeiro; o que ele não diz é que o log traz uma passagem só — a última, que numa falha é aquela em que a operação parou. Ver [ADR-0022](../docs/adr/0022-o-arca-restore-log-e-truncado-por-baixo.md) |
 | ~~P-22~~ | ~~O `bcdedit /enum firmware` mostra a NVRAM do firmware, ou o BCD do disco?~~ **Fechada em 24/08/2026: a NVRAM, e quem provou foi o firmware.** Um religar limpo — SSD conectado, sem job armado, `grub.cfg` inerte — parou no Windows, e isso responderia só a metade operacional. O que fecha a pergunta literal são **três entradas que apareceram no `displayorder` no meio do reinício**: `UEFI:CD/DVD Drive`, `UEFI:Removable Device` e `UEFI:Network Device`, classes de dispositivo que o firmware enumera no POST e que nada no BCD originaria. **O `bcdedit` imprime conteúdo que só existe na NVRAM.** Cai junto a dúvida do ADR-0013: C-13 conserta o firmware, e não um espelho dele. Ver [ADR-0020](../docs/adr/0020-o-bcdedit-enum-firmware-le-a-nvram.md) |
 | ~~P-28~~ | ~~**`UEFI:Removable Device` alcança o `ARCABOOT`?**~~ **Aberta e fechada em 24/08/2026, e o firmware apagou a testemunha.** Com aquela entrada posta em **primeiro** na ordem permanente às 18:39 — `grub.cfg` inerte conferido byte a byte, sem job armado — o computador reiniciou com o SSD conectado e **subiu o Windows**: ela não desvia o boot. **E o que apareceu depois vale mais**: às 18:47, sem o ARCA ter escrito nada, as três `UEFI:*` sumiram da ordem **e da enumeração**, e o `bcdedit /enum firmware` é byte a byte o das 17:11 (`89ca7ad1…7b8df3b9`), com o `{bootmgr}` de volta ao topo. **Duas leituras que a medição não separa**: ou a entrada foi tentada e não alcançou, ou foi descartada antes de ser tentada, na mesma reconstrução que apagou as três — e para o efeito operacional dá no mesmo. Isso mede pela metade a hipótese de poda do ADR-0020: podar ele poda; o que falta é a poda de uma entrada cujo dispositivo saiu. **No código nada muda** — C-14 foi escrito para não depender desta resposta. O texto abaixo é o do dia em que ela foi aberta. Ver [ADR-0021](../docs/adr/0021-uma-entrada-sem-alvo-na-ordem-nao-e-seguranca.md). ~~Aberta em 24/08/2026, no fechamento de P-22.~~ As três entradas que o firmware acrescentou **não têm `device` nem `path`** — só `identificador` e `description` —, e o ARCA lia a ausência de alvo como *não levam ao dispositivo*, que é a resposta tranquilizadora. Mas `UEFI:Removable Device` é a classe que boota o primeiro removível, e o `ARCABOOT` é um SSD USB removível. **Duas telas dependiam disso, e a segunda só apareceu na medição em duplo**: com aquela entrada em primeiro, a linha saía `dispositivo em 3o de 5 · UEFI:Removable Device vem antes` — correta ao pé da letra, e **sem** o parágrafo de perigo, que morava só no ramo em que o dispositivo é o primeiro; e com a entrada `ARCA` **fora** da ordem — o estado que o `arca prepare` deixa — a tela não engolia um aviso e sim **afirmava**: `so o boot unico leva a ele`. É a terceira forma da falha que o ADR-0009 pegou uma vez — *"diria 'o Windows vem antes' e engoliria o aviso"* — e C-6 pegou noutra: aqui não é nome errado nem alvo errado, é a **ausência** de alvo virando segurança. **O código foi consertado em 24/08/2026, sem esperar a medição** ([ADR-0021](../docs/adr/0021-uma-entrada-sem-alvo-na-ordem-nao-e-seguranca.md)): o julgamento tem três estados, `NaoSeSabe` não vale como segurança em lugar nenhum, e o `arca prepare` parou de prometer o boot em texto fixo. **Não é urgente**, e por duas razões melhores do que a posição das três: C-13 põe o `{bootmgr}` na frente de tudo a cada colheita, com ou sem alvo declarado, e o ramo brando do `arca restore` nunca silenciou. **O que sobra** é a pergunta do título, e ela fecha com um F12 escolhendo aquela linha em vez da entrada `ARCA` — o que a resposta muda hoje é a dureza de um texto, não o silêncio de um aviso. Ver [ADR-0020](../docs/adr/0020-o-bcdedit-enum-firmware-le-a-nvram.md) e [ADR-0021](../docs/adr/0021-uma-entrada-sem-alvo-na-ordem-nao-e-seguranca.md) |
@@ -1446,12 +1446,13 @@ pacote bom, com o disco intacto.
 ## 8. Comandos
 
 ```
-arca prepare --dispositivo <indice>
+arca prepare [--dispositivo <indice>]
                           # particiona o disco, instala o Clonezilla e o ARCA,
                           #   cria a entrada de boot (§7.1)
+                          #   sem --dispositivo, lista os discos e pergunta
                           #   --iso <caminho>  instala de arquivo local (PR-2)
 arca backup <nome>        # monta a receita, arma o boot, reinicia
-arca resultado            # le o veredito e desarma o SSD
+arca resultado            # le o veredito e desarma o dispositivo
 arca list                 # imagens no dispositivo conectado
 arca restore [<nome>]     # lista, confirma e reinicia para restaurar
 arca verify <nome>        # confere os MD5SUMS, sem reiniciar (~3,5 min em 39,7 GB)
@@ -1502,18 +1503,26 @@ arca desarmar             # devolve o dispositivo ao estado inerte (§4.4)
 > há contra o que conferi-lo. Mas, ao contrário da sondagem, **tem alvo**, e por
 > isso a confirmação é a de S-2: o nome do disco, digitado por extenso (LP-4).
 
-> **`--dispositivo <índice>` é obrigatório, e a obrigatoriedade é P1 revisado
-> na letra**: *o ARCA destrói dados quando o usuário nomeou o alvo, e nunca por
-> dedução*. Um `arca prepare` sem alvo teria de escolher um disco sozinho —
-> mesmo havendo um só candidato, mesmo quando a escolha pareceria óbvia.
+> **`--dispositivo <índice>` foi obrigatório até 25/08/2026, e a
+> obrigatoriedade era P1 revisado na letra**: *o ARCA destrói dados quando o
+> usuário nomeou o alvo, e nunca por dedução*. Um `arca prepare` sem alvo teria
+> de escolher um disco sozinho — mesmo havendo um só candidato, mesmo quando a
+> escolha pareceria óbvia.
+>
+> **Desde então ele é opcional, e P1 revisado continua valendo**
+> ([ADR-0024](../docs/adr/0024-o-prepare-oferece-a-lista-e-nao-deduz-o-disco.md)).
+> Sem ele, o comando lista os discos e pergunta o número, como o `arca restore`
+> sem nome. Quem nomeia o alvo continua sendo o usuário: o menu não tem padrão,
+> e o Enter vazio não escolhe nada.
 >
 > E o índice **não é identidade**: ele muda quando se conecta ou desconecta um
 > disco, medido em 23/08/2026. Por isso a confirmação de S-2 pede o **modelo**,
 > que a tela acabou de imprimir, e não o número que se digitou aqui (§7.1).
 
-> **`arca verify --completo` é o terceiro comando que arma**, e entrou na etapa
-> E11. Ele desarma primeiro (C-1), pede a confirmação digitada e reinicia, como
-> os outros dois — e pede a confirmação **mesmo não destruindo nada**, pelo
+> **`arca verify --completo` foi o terceiro comando que arma**, e entrou na
+> etapa E11; depois dele vieram o `arca sondar` e o `arca clean`. Ele desarma
+> primeiro (C-1), pede a confirmação digitada e reinicia, como o `arca backup` e
+> o `arca restore` — e pede a confirmação **mesmo não destruindo nada**, pelo
 > mesmo motivo que o `arca backup` a pede: o computador vai reiniciar, duas
 > vezes, e quem digitou `--completo` sem ler está a um Enter de perder o que
 > estiver aberto. Sem `--completo`, o comando só lê: não escreve, não arma, não
@@ -1535,12 +1544,14 @@ exercitar a idempotência de C-1 sem armar. Acrescentado na etapa E4.
 > desarma quando não há job nenhum a colher — misturar "colhi" com "arrumei"
 > tiraria de quem lê a saída a informação de qual das duas aconteceu.)*
 
-Quatro flags:
+As flags:
 
 ```
 --dry-run                 # imprime o que faria; nao arma e nao escreve nada
+--sem-pausa               # nao segura a janela ao terminar (oculta; para scripts)
 --completo                # em verify: arma boot unico para o ocs-chkimg (V-2)
---dispositivo <indice>    # em prepare: o disco a preparar (PR-5) — obrigatorio
+--dispositivo <indice>    # em prepare: o disco a preparar (PR-5); omitido, o
+                          #   comando lista os discos e pergunta (ADR-0024)
 --iso <caminho>           # em prepare: instala de arquivo local (PR-2)
 ```
 
@@ -2362,6 +2373,8 @@ Cada uma custou uma execução real para aparecer.
 > em [o-que-falta-para-fechar.md](o-que-falta-para-fechar.md) — escrito depois da
 > E10, quando as doze etapas do plano acabaram e a pergunta *"então está
 > pronto?"* passou a merecer uma resposta que não dependa de quem responde.
+> **Aquele documento parou em 25/08/2026**, e esta tabela também é daquela
+> época: o trabalho que falta hoje mora no Linear, no projeto `ArcaBackup`.
 
 | # | Questão |
 |---|---|
@@ -2379,7 +2392,7 @@ Cada uma custou uma execução real para aparecer.
 | ~~P-20~~ | ~~O `arca resultado` deve devolver o `{bootmgr}` à frente do `displayorder`.~~ **Fechada em 23/08/2026, etapa E10.** Virou C-13, com os quatro comandos medidos à mão antes de virar código. Ver [ADR-0013](../docs/adr/0013-colher-devolve-o-bootmgr-ao-topo-da-ordem.md) |
 | ~~P-23~~ | ~~Por que o `arca-restore.log` começa no meio?~~ **Fechada em 24/08/2026.** Ele não começa no meio: o Clonezilla reabre o próprio log com truncamento na última passagem, e o descritor da receita retoma de um offset alto — o vão vira NULs. O corte **não** cai sempre no mesmo lugar: cai onde o `ocs-sr` chegou ([ADR-0022](../docs/adr/0022-o-arca-restore-log-e-truncado-por-baixo.md)) |
 | ~~P-24~~ | ~~A verificação armada (V-2) nunca rodou.~~ **Fechada em 23/08/2026, etapa E11** — armada às 16:53:30, colhida `concluida` com veredito `APROVADA`. Ver §3.5 |
-| P-25 | **Por que o `arca-check.log` foi substituído, se a receita usa `>>`?** — ver §3.5. Aberta no marco da E11, e é uma previsão deste documento que a execução real desmentiu |
+| ~~P-25~~ | ~~Por que o `arca-check.log` foi substituído, se a receita usa `>>`?~~ **Fechada em 24/08/2026**: cada verificação substitui o `arca-check.log`, e o `>>` não tem nada com isso — ver §3.5. Aberta no marco da E11, como uma previsão deste documento que a execução real desmentiu |
 | ~~P-26~~ | **Fechada em 24/08/2026, no marco da E12** — ver §3.5. ~~Um dispositivo preparado pelo `arca prepare` boota?~~ Aberta no marco da E10, 23/08/2026. O comando produziu um dispositivo com o Clonezilla instalado, o `grub.cfg` inerte e a entrada de firmware apontando para ele — e **nada disso foi bootado**. O que se conferiu foi tudo o que se pode conferir sem reiniciar: a estrutura de partições relida do disco, os quatro caminhos obrigatórios dentro do pacote, o `set default` de volta em `live-default`, e a entrada de boot relida do `bcdedit`. **O que falta é o firmware honrar aquela entrada**, e isso custa um reinício — o único da E10, e ela é a primeira etapa deste projeto cujo marco não precisou de nenhum. ~~Fecha com um `arca backup` no dispositivo novo~~ — **ele recusa**, e a razão é o §4.5: não há imagem de onde ler o nome do disco. **Fecha com o marco da E12**, `arca sondar`, que responde as **duas** metades de uma vez: (a) o dispositivo boota, e (b) a entrada que o ARCA criou leva a ele — porque o boot é o **único**, disparado pelo `bootsequence`, sobre uma entrada que está fora da ordem permanente. Um F12 responderia só (a). O risco é o menor de todos os marcos deste projeto: a receita da sondagem não tem `ocs-sr`, e nada é escrito fora do `ARCAVAULT` |
 | ~~P-27~~ | **Fechada em 24/08/2026, no mesmo marco** — `ARCA_PROBE=OK`, e a arvore saiu em ASCII, o que diz que o `-i` foi aceito. ~~As flags do `lsblk` da sondagem são reconstrução, e o util-linux daquele live pode recusar alguma.~~ Aberta na E12, 23/08/2026. As sete colunas saem do cabeçalho do `blkdev.list` capturado, e o `-i` sai do fato de a árvore vir em ASCII; a **linha de comando** que o Clonezilla usa mora nos scripts dentro do `filesystem.squashfs`, que este repositório nunca abriu. Fecha no primeiro `arca sondar` que rodar: `ARCA_PROBE=OK` diz que as flags passaram. Custa o mesmo reinício que já se ia gastar, e o modo de falha é barato e visível — `ARCA_PROBE=FALHOU`, com a mensagem do `lsblk` dentro do próprio `blkdev.list` (SD-2, SD-3) |
 

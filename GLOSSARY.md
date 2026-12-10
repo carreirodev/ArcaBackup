@@ -4,6 +4,8 @@ Automatizador de Clonezilla para backup e restauração de imagem de disco, de u
 
 ## Language
 
+**As listas _Evitar_ valem para o código e os documentos, e não para o texto que o usuário lê.** A tela continua com o termo simples — "ordem de boot", "PC", "Verificacao:" —, e quem lê o código e os documentos usa o termo daqui. Decidido pelo usuário em 10/12/2026 (WPC-701), quando a análise do app achou esses três na tela e perguntou quem estava certo.
+
 ### O dispositivo
 
 **Dispositivo**:
@@ -88,7 +90,7 @@ _Evitar_: scan, detecção, descoberta, inventário
 
 **Limpeza**:
 A operação do `arca clean`: um boot único em que o `wipefs` tira do disco de origem a **sobra de outro sistema** que a sondagem mostrou, e o `lsblk` sonda de novo, gravando por cima do `blkdev.list` da sondagem do computador. Só tira `zfs_member`, a única sobra medida, e sempre com `--types`: sem ele, o `wipefs --all` apagaria a tabela de partição. É a **segunda operação que grava no disco do computador**, depois da restauração, e a menor: no `CARR`, em 07/12/2026, foram 16 bytes num ponto só. Quem diz se deu certo é a lista de discos nova, e não o que o `wipefs` escreveu — a sobra **saiu**, **não saiu**, ou **não se sabe** (WPC-677, [ADR-0033](docs/adr/0033-a-limpeza-e-a-segunda-operacao-que-grava-no-disco.md)). O comando se chama `clean`, em inglês, por decisão do usuário em 07/12/2026; a operação, como as outras, tem nome em português.
-_Evitar_: formatação, wipe, apagar o disco
+_Evitar_: formatação, wipe, apagar o disco, faxina, reparo
 
 **Oráculo**:
 O `blkdev.list` de onde sai o nome que o **Linux** dá ao disco — um par nome-modelo que o Windows não conhece e que o ARCA não inventa. Há **duas fontes**: o de dentro de cada imagem, que descreve o computador de quando o backup foi feito, e o da sondagem, que descreve o de agora. Havendo as duas, a sondagem ganha, e a divergência é dita na tela. **Só valem as fontes deste computador**: o que outro computador deixou no dispositivo descreve os discos dele, e não os daqui (WPC-657).
@@ -109,7 +111,7 @@ Gravar a receita no `grub.cfg` e marcar o boot único no firmware. É o ponto se
 _Evitar_: agendar, disparar, configurar
 
 **Desarmar**:
-Devolver o `grub.cfg` ao estado inerte e limpar a marca de boot único. Acontece incondicionalmente como primeiro passo de todo comando.
+Devolver o `grub.cfg` ao estado inerte e limpar a marca de boot único. Acontece incondicionalmente como primeiro passo de todo comando que arma, e é tudo o que o `arca desarmar` faz. Fora deles, só colher desarma: o `arca resultado`, e a colheita do job de outro computador, que roda antes de todo comando menos o `prepare` (WPC-668).
 _Evitar_: cancelar, limpar, resetar
 
 **Boot único**:
@@ -121,7 +123,9 @@ O `displayorder` do `{fwbootmgr}`: por onde o computador boota quando ninguém p
 
 **Nem toda entrada dela diz para onde aponta.** As que o firmware acrescenta trazem só `identificador` e `description` — sem `device` nem `path` —, e o ARCA lia a ausência de alvo como *não leva ao dispositivo*. **Desde 24/08/2026 ele lê como não sei** (C-14, [ADR-0021](docs/adr/0021-uma-entrada-sem-alvo-na-ordem-nao-e-seguranca.md)): o julgamento tem três estados, e `não se sabe` não autoriza afirmação de segurança em nenhuma tela. O discriminante é a falta de `device` — o `{bootmgr}` aponta para `partition=\Device\HarddiskVolume1`, que é alvo concreto, e tratá-lo como opaco faria o aviso disparar sempre. **P-28 fechou no mesmo dia**: posta em **primeiro** na ordem, `UEFI:Removable Device` não levou ao dispositivo — o computador subiu o Windows —, e no POST seguinte o firmware **apagou as três**, da ordem e da enumeração, devolvendo o `bcdedit /enum firmware` byte a byte ao que era antes de elas aparecerem. C-14 não dependia dessa resposta e não mudou com ela.
 
-**O ARCA a toca em dois lugares, e nunca para acrescentar caminho**: ao colher, ele põe o `{bootmgr}` no topo (C-13, [ADR-0013](docs/adr/0013-colher-devolve-o-bootmgr-ao-topo-da-ordem.md)) — sem remover nada; e ao **preparar** e ao **apresentar**, tira dela a entrada de firmware que acabou de criar, porque o `bcdedit /copy` a acrescenta sozinho ([ADR-0017](docs/adr/0017-a-entrada-de-firmware-nasce-de-uma-copia-do-bootmgr.md)). As duas conferem com uma releitura, e nenhuma acrescenta caminho para o dispositivo. Armar e desarmar continuam proibidos de mexer nela (C-5), e releem para provar que não mexeram. `arca status` só lê e avisa.
+**O ARCA a toca em dois lugares, e nunca para acrescentar caminho**: ao colher, ele põe o `{bootmgr}` no topo (C-13, [ADR-0013](docs/adr/0013-colher-devolve-o-bootmgr-ao-topo-da-ordem.md)) — sem remover nada; e ao **preparar** e ao **apresentar**, tira dela a entrada de firmware que acabou de criar, porque o `bcdedit /copy` a acrescenta sozinho ([ADR-0017](docs/adr/0017-a-entrada-de-firmware-nasce-de-uma-copia-do-bootmgr.md)). As duas conferem com uma releitura, e nenhuma acrescenta caminho para o dispositivo. Armar e desarmar continuam proibidos de mexer nela (C-5), e releem para provar que não mexeram.
+
+**O "ao colher" inclui o job que outro computador colheu.** Quem colhe noutro computador o job deste não alcança a NVRAM daqui, e o `{bootmgr}` volta ao topo no próximo comando que rodar neste — qualquer um menos o `prepare`, o `arca status` e o `arca list` inclusive (WPC-668). Fora isso, o `arca status` só lê a ordem e avisa.
 _Evitar_: BootOrder, ordem de boot, boot padrão
 
 **Estado inerte**:
