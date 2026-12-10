@@ -13,7 +13,7 @@ O `README.md` documenta os comandos, as receitas byte a byte, o diagnóstico de 
 ```powershell
 cargo test                                  # a suíte inteira
 cargo test --test e12_sondar_o_computador   # um arquivo de integração
-cargo test montar_backup                    # todo teste cujo nome contenha isso
+cargo test receita                          # todo teste cujo nome contenha isso
 cargo test -- --nocapture                   # mostrando o que os testes imprimem
 cargo fmt --all --check
 cargo clippy --all-targets -- -D warnings

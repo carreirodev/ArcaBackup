@@ -62,8 +62,13 @@ fn executar(brutos: &[String]) -> Desfecho {
         elevacao::argumentos_a_repassar(brutos)
     ));
 
-    // Analisar antes de elevar: uma linha de comando errada merece a
-    // mensagem do `clap` no console de onde foi digitada, sem pedir UAC.
+    // Analisar antes de elevar so poupa o UAC quando o manifesto nao vigora,
+    // porque so entao a elevacao e nossa. Com o `requireAdministrator` do
+    // `build.rs`, o Windows eleva antes de `main`, seja qual for a linha. Ate
+    // 10/12/2026 este comentario prometia `--help` e linha errada sem UAC; a
+    // WPC-700 iniciou o `arca.exe` sem elevacao com `--help`, `--version` e um
+    // comando inexistente, e nas tres o Windows recusou com o erro 740, sem
+    // nenhuma linha nova no registro.
     let cli = match Cli::try_parse_from(brutos) {
         Ok(cli) => cli,
         Err(reclamacao) => {

@@ -70,7 +70,7 @@ O ARCA transforma um disco externo qualquer (SSD, HD ou pendrive) num **disposit
 
 - Uma ferramenta de **linha de comando** para Windows, escrita em Rust.
 - Um **preparador de dispositivos**: `arca prepare` pega um disco externo qualquer, particiona, instala o Clonezilla e cria a entrada de boot.
-- Um **disparador de operações desatendidas**: backup, restauração, verificação e sondagem — cada uma é um boot único que roda sozinho e, no fim, reinicia de volta ao Windows (a sondagem, a verificação e a restauração) ou desliga o computador (o backup, [ADR-0032](docs/adr/0032-a-receita-volta-ao-windows-menos-no-backup.md)).
+- Um **disparador de operações desatendidas**: backup, restauração, verificação, sondagem e limpeza — cada uma é um boot único que roda sozinho e, no fim, reinicia de volta ao Windows (a sondagem, a limpeza, a verificação e a restauração) ou desliga o computador (o backup, [ADR-0032](docs/adr/0032-a-receita-volta-ao-windows-menos-no-backup.md)).
 - Um **colhedor de desfechos**: na volta, ele lê o arquivo que o Clonezilla deixou, confere o selo, e diz o que aconteceu.
 
 ### Não é
@@ -88,7 +88,7 @@ O ARCA transforma um disco externo qualquer (SSD, HD ou pendrive) num **disposit
 
 BIOS legada · BitLocker · RAID · Storage Spaces · rede.
 
-**O ARCA é só para discos locais.** NAS, compartilhamento de rede (`\\servidor\...`) e unidade mapeada ficam de fora, inclusive como origem do `--iso` do `arca prepare`. Um caminho de rede que o Windows não encontra sai como `o arquivo ... nao esta la`, e isso não é defeito a corrigir.
+**O ARCA é só para discos locais.** NAS, compartilhamento de rede (`\\servidor\...`) e unidade mapeada ficam de fora, inclusive como origem do `--iso` do `arca prepare`. Um caminho de rede que o Windows não encontra sai como `o arquivo ... nao existe`, e isso não é defeito a corrigir.
 
 ---
 
@@ -177,7 +177,9 @@ O `build.rs` faz o que nenhum outro lugar do projeto poderia fazer: embute o man
 recursos/arca.manifest  →  /MANIFEST:EMBED  →  arca.exe
 ```
 
-Com o manifesto dentro do executável, **é o próprio Windows quem eleva e quem repassa a linha de comando** — o caminho mais curto para o requisito C-7 (*"repassar os argumentos ao relançar com elevação"*), porque não passa por nenhuma serialização do ARCA. Dar duplo clique no `arca.exe` ou chamá-lo de um console não elevado dispara o UAC automaticamente.
+Com o manifesto dentro do executável, **é o próprio Windows quem eleva e quem repassa a linha de comando** — o caminho mais curto para o requisito C-7 (*"repassar os argumentos ao relançar com elevação"*), porque não passa por nenhuma serialização do ARCA. Dar duplo clique no `arca.exe` ou chamá-lo de um console não elevado dispara o UAC automaticamente — **qualquer linha de comando**, inclusive `--help`, `--version` e uma linha errada.
+
+Medido em 10/12/2026 (WPC-700), sem disparar o UAC: num PowerShell não elevado, iniciar o `arca.exe` direto pelo `CreateProcess`, a chamada do Windows que não oferece o UAC, falhou com o erro 740, *"A operação solicitada requer elevação"* — com `--version`, com `--help` e com um comando que não existe —, e nenhuma linha nova entrou no `arca.log`. O processo nem começa: o Windows recusa antes, e o registro da invocação, que é a primeira coisa que o ARCA faz, não chega a acontecer. Digitado no console ou aberto com duplo clique, o Windows responde a essa recusa abrindo o UAC; essa parte não foi disparada na medição.
 
 Consequência prática: **o executável de teste herdaria o manifesto**, e o `cargo test` não conseguiria rodá-lo sem disparar UAC. Por isso o `Cargo.toml` traz:
 
@@ -198,11 +200,13 @@ O `arca.exe` mora em **dois lugares** — o `target\release\` do `C:` e o `arca\
 O carimbo resolve isso:
 
 ```
-0.1.0 (aeef837 2026-08-24)                      ← árvore limpa
-0.1.0 (aeef837 2026-08-24, arvore suja)         ← havia mudanças não commitadas
-0.1.0 (aeef837 2026-08-24, arvore desconhecida) ← o `git status` não respondeu
-0.1.0 (sem git)                                 ← sem git no computador, ou fora de um clone
+2.2.0 (9191dc0 2026-12-10)                      ← árvore limpa
+2.2.0 (9191dc0 2026-12-10, arvore suja)         ← havia mudanças não commitadas
+2.2.0 (9191dc0 2026-12-10, arvore desconhecida) ← o `git status` não respondeu
+2.2.0 (sem git)                                 ← sem git no computador, ou fora de um clone
 ```
+
+A versão vem do `Cargo.toml`, o commit e a data vêm do `git` na hora do build: os do seu binário serão outros.
 
 > **`arvore suja` conta arquivos não rastreados também.** Um fonte novo que ainda não entrou no git muda o que o binário faz tanto quanto um fonte editado. E o carimbo **nunca derruba um build**: um carimbo ausente é informação a menos, e parar a compilação por causa dele seria pior do que o problema que ele resolve.
 
@@ -222,29 +226,9 @@ Em 09/12/2026, no `CARR` recém-formatado, o `arca.exe` do `ARCABOOT` não abriu
 cargo test
 ```
 
-Saída resumida da execução real deste repositório:
+A saída traz um bloco por executável de teste, cada um fechado por uma linha `test result: ok`: primeiro os testes de unidade da lib (`Running unittests src\lib.rs`), depois um por arquivo de `tests/` e, por último, os da documentação. O que cada arquivo de `tests/` prova está na tabela do [§15](#15-testes-exemplos-e-medições). Quantos testes são, quem diz é a própria saída: o número muda a cada commit, e um número copiado para cá envelhece sozinho.
 
-```
-     Running unittests src\lib.rs
-running 753 tests
-test result: ok. 753 passed; 0 failed; 0 ignored
-
-     Running tests\b10_nada_e_apagado.rs ............ 2 passed
-     Running tests\e10_preparar_o_dispositivo.rs .... 28 passed
-     Running tests\e11_verificar_a_imagem.rs ........ 9 passed
-     Running tests\e12_sondar_o_computador.rs .......... 18 passed
-     Running tests\e1_dispositivo_conectado.rs ...... 5 passed
-     Running tests\e2_firmware_deste_computador.rs ..... 6 passed
-     Running tests\e4_desarmar_o_dispositivo.rs ..... 6 passed
-     Running tests\e7_armar_o_dispositivo.rs ........ 9 passed
-     Running tests\e8_colher_o_desfecho.rs .......... 6 passed
-     Running tests\e9_restaurar_o_disco.rs .......... 9 passed
-     Running tests\repasse_de_argumentos.rs ......... 5 passed
-     Running tests\s1_nenhum_acesso_raw.rs .......... 2 passed
-     Running tests\s6_o_tempo_nao_decide.rs ......... 4 passed
-```
-
-**862 testes, e nenhum deles pede UAC.**
+**Nenhum teste pede UAC.**
 
 Alguns testes de integração falam com o hardware desta mesa (o dispositivo conectado, o `bcdedit` deste computador). Eles **se pulam sozinhos** quando o hardware não está lá, imprimindo o motivo:
 
@@ -258,7 +242,7 @@ Para rodar um arquivo só, ou um teste só:
 
 ```powershell
 cargo test --test e12_sondar_o_computador # um arquivo de integração
-cargo test montar_backup                      # todo teste cujo nome contenha isso
+cargo test receita                            # todo teste cujo nome contenha isso
 cargo test -- --nocapture                     # mostra o que os testes imprimem
 ```
 
@@ -277,10 +261,13 @@ O `build.rs` detecta o alvo e **não** tenta embutir o manifesto fora do `window
 ### 3.6 — Verificação de qualidade
 
 ```powershell
-cargo fmt --check          # formatação
-cargo clippy -- -D warnings
-cargo doc --open           # a documentação interna, que é densa e vale a leitura
+cargo fmt --all --check                    # formatação
+cargo clippy --all-targets -- -D warnings  # lints, também nos testes e nos exemplos
+cargo rustdoc --lib -- -D warnings         # os links da documentação
+cargo doc --open                           # a documentação interna, que é densa e vale a leitura
 ```
+
+Os três primeiros são os mesmos do hook de pre-commit e do workflow semanal (ver o [§15](#os-dois-guarda-corpos-e-o-que-cada-um-alcança)).
 
 > Os comentários deste código não descrevem o que ele faz — descrevem **por que ele faz assim, e o que custou descobrir**. `cargo doc` é a melhor porta de entrada para o projeto depois deste README.
 
@@ -310,7 +297,7 @@ arca --version
 ```
 
 ```
-arca 0.1.0 (aeef837 2026-08-24)
+arca 2.2.0 (9191dc0 2026-12-10)
 ```
 
 ### A ajuda embutida
@@ -321,7 +308,7 @@ arca backup --help         # a ajuda de um comando específico
 arca --version             # a versão com o commit de onde este binário veio
 ```
 
-Os três são respondidos pelo próprio `clap`, saem com código `0`, e **não pedem elevação**.
+Os três são respondidos pelo próprio `clap` e saem com código `0`, mas **pedem elevação como qualquer outro comando**: o manifesto vale para o executável inteiro, e o Windows eleva antes de o ARCA saber o que foi digitado (ver o [§3.3](#a-embute-o-manifesto-requireadministrator)). Num console não elevado, o UAC aparece e a ajuda sai na janela que ele abre, que espera Enter para fechar. Num console já elevado, a ajuda sai ali mesmo, sem UAC.
 
 > **`arca --version` é o jeito de saber qual dos dois binários você está olhando.** O `arca.exe` do `target\release\` e o `arca\arca.exe` do `ARCABOOT` envelhecem em ritmos diferentes — um dispositivo preparado hoje carrega o ARCA de hoje, e continua carregando depois de o ARCA mudar.
 
@@ -329,7 +316,7 @@ Os três são respondidos pelo próprio `clap`, saem com código `0`, e **não p
 ### O que acontece ao rodar qualquer comando
 
 1. O ARCA **registra a invocação** em `%LOCALAPPDATA%\ARCA\arca.log` — antes de qualquer outra coisa, inclusive antes de o `clap` analisar a linha. `--version` e `--help` curto-circuitam dentro do `clap`, e sem essa anotação não haveria como provar, do lado de fora, que a linha de comando atravessou a elevação intacta.
-2. **Analisa a linha de comando.** Uma linha errada recebe a mensagem do `clap` no console de onde foi digitada, **sem pedir UAC**.
+2. **Analisa a linha de comando.** Uma linha errada recebe a mensagem do `clap` e sai com código `2`, sem chegar ao comando. O UAC já veio antes do passo 1, como para qualquer linha ([§3.3](#a-embute-o-manifesto-requireadministrator)): num console não elevado, a mensagem sai na janela que ele abriu. Analisar antes de garantir a elevação só poupa o UAC num binário sem o manifesto em vigor.
 3. **Garante a elevação.** Com o manifesto embutido, o Windows já elevou antes de o processo começar. Sem ele, o ARCA se relança elevado, repassando os argumentos **brutos** — não uma reconstrução a partir do que o `clap` entendeu. (Foi por reconstruí-los que um `--dry-run` virou execução real, uma vez.)
 4. **Colhe o job que outro computador deixou sem colher, e devolve a ordem de boot deste computador se ele a deve.** Em todo comando menos o `prepare`. Ver [O job que ficou sem colher noutro computador](#o-job-que-ficou-sem-colher-noutro-computador).
 5. **Executa o comando.**
@@ -427,7 +414,7 @@ O ARCA reconhece o nome sem diferenciar caixa e o mostra no `arca status`, nas r
 | Estado | O que é | Como se chega |
 |---|---|---|
 | **Inerte** | O `grub.cfg` sem nenhum `menuentry --id arca-backup` **e** com `set default="live-default"`; o `{fwbootmgr}` sem `bootsequence`. Bootar nele abre o menu do Clonezilla e espera alguém | `arca desarmar`, ou o primeiro passo de todo comando que arma |
-| **Armado** | A receita está no `grub.cfg`, o `set default` aponta para ela, e o firmware tem a marca de boot único | Depois da confirmação digitada de `backup`, `restore`, `verify --completo` ou `sondar` |
+| **Armado** | A receita está no `grub.cfg`, o `set default` aponta para ela, e o firmware tem a marca de boot único | Depois da confirmação digitada de `backup`, `restore`, `verify --completo`, `sondar` ou `clean` |
 
 > **O estado inerte não é uma cópia guardada** — é o que sai de aplicar a regra ao `grub.cfg` que está no dispositivo agora. E **não é o estado em que o Clonezilla entrega o pacote**: o zip vem com `set default="0"`, que aponta por **posição**, e a posição muda quando o bloco do ARCA entra antes do `live-default`. Um dispositivo assim está armado no instante em que alguém insere o bloco. Por isso o `arca prepare` desarma o que acabou de instalar.
 
@@ -778,7 +765,7 @@ Proximo passo:  arca sondar
 arca sondar [--dry-run]
 ```
 
-**Não aceita argumento nenhum**, e a ausência é decisão. Os outros três comandos que armam nomeiam uma imagem; a sondagem pergunta *"que discos há neste computador?"* — uma pergunta sem sujeito a escolher, feita justamente no dispositivo que ainda não tem imagem. Um argumento aqui seria um valor que receita nenhuma usa, e a linha de comando o recusa em vez de ignorar em silêncio.
+**Não aceita argumento nenhum**, e a ausência é decisão. Dos outros comandos que armam, três nomeiam uma imagem e o `clean` nomeia um disco; a sondagem pergunta *"que discos há neste computador?"* — uma pergunta sem sujeito a escolher, feita justamente quando o dispositivo ainda não conhece este computador. Um argumento aqui seria um valor que receita nenhuma usa, e a linha de comando o recusa em vez de ignorar em silêncio.
 
 #### Por que ele existe
 
@@ -1053,7 +1040,7 @@ AO TERMINAR, o computador desliga: remova o dispositivo antes de religar.
 arca backup 2026-08-24_Apps --dry-run
 ```
 
-O ensaio imprime o pré-voo inteiro, a receita como o Clonezilla a executa, e a linha exata como ela entra no `grub.cfg`. **No ensaio o dispositivo não é nem desarmado** — a tela diz isso, e o selo que aparece dentro da receita é de ensaio (dezesseis zeros), o que a torna inservível de propósito. O selo de verdade nasce **ao armar**, de uma fonte de entropia do sistema, e é ele que liga o job ao desfecho que voltar. As duas linhas longas estão abreviadas aqui; a receita byte a byte está no [§9](#9-as-quatro-receitas-byte-a-byte):
+O ensaio imprime o pré-voo inteiro, a receita como o Clonezilla a executa, e a linha exata como ela entra no `grub.cfg`. **No ensaio o dispositivo não é nem desarmado** — a tela diz isso, e o selo que aparece dentro da receita é de ensaio (dezesseis zeros), o que a torna inservível de propósito. O selo de verdade nasce **ao armar**, de uma fonte de entropia do sistema, e é ele que liga o job ao desfecho que voltar. As duas linhas longas estão abreviadas aqui; a receita byte a byte está no [§9](#9-as-receitas-byte-a-byte):
 
 ```
 Ensaio (--dry-run): nada foi gravado, armado nem desarmado.
@@ -1180,7 +1167,7 @@ Imagens em ARCAVAULT:
 
 | Linha | Responde | Quem escreve |
 |---|---|---|
-| **Desfecho** | *A operação terminou?* — `ARCA_BACKUP=OK`, `ARCA_RESTORE=FALHOU`, `ARCA_VERIFY=OK`, `ARCA_PROBE=OK` | a receita, no `arca-fim.txt` |
+| **Desfecho** | *A operação terminou?* — `ARCA_BACKUP=OK`, `ARCA_RESTORE=FALHOU`, `ARCA_VERIFY=OK`, `ARCA_PROBE=OK`, `ARCA_CLEAN=OK` | a receita, no `arca-fim.txt` |
 | **Veredito** | *A imagem é restaurável?* — `APROVADA` / `REPROVADA` | o `ocs-chkimg`, no `arca-check.log` |
 
 São independentes: **um backup pode terminar e a imagem ser reprovada.** Mostrar só a verificação faria isso parecer um problema de verificação, quando é falha da operação inteira. Quando os dois não estão bons, o comando imprime a tela inteira **e sai com código diferente de zero** — falha parcial é falha total.
@@ -2035,7 +2022,7 @@ arca resultado
 
 Agora o oráculo existe: o ARCA sabe que o disco de sistema se chama `nvme0n1` para o Linux.
 
-> Este passo só é necessário **num dispositivo sem imagem nenhuma**. Com pelo menos uma imagem no `ARCAVAULT`, o nome sai do `blkdev.list` de dentro dela.
+> Este passo se faz **uma vez por computador em cada dispositivo**, e não só no primeiro computador. Num segundo computador, ou com um segundo dispositivo, o `arca backup` recusa com `este computador (...) ainda nao foi apresentado ao dispositivo. Rode: arca sondar` — mesmo que o `ARCAVAULT` já tenha imagens, porque as de outro computador descrevem os discos de lá. Ver o verbete **Apresentar** no [glossário](#17-glossário).
 
 ### Passo 5 — Conferir o que o backup vai fazer
 
@@ -2097,11 +2084,13 @@ arca resultado
 
 ```
 prepare  ──▶  sondar  ──▶  resultado  ──▶  backup  ──▶  resultado  ──▶  list
-   │           (só na primeira vez)            ▲                         │
+   │   (uma vez por computador)                ▲                         │
    │                                           └───── repita ────────────┘
    │
    └──▶ verify [--completo]  ·  status  ·  desarmar  ·  restore ──▶ resultado
 ```
+
+O `sondar` se faz **uma vez por computador em cada dispositivo**, antes do primeiro backup daquele computador naquele dispositivo.
 
 **Toda operação que reinicia termina com um `arca resultado`.** Um job armado e não colhido aparece no `arca status` como algo esperando.
 
@@ -2472,7 +2461,7 @@ O ARCA não apaga o arquivo.
 
 ### `O computador nao reiniciou, e o backup ficou armado para o proximo reinicio`
 
-A frase troca o nome da operação (`a restauracao ficou armada`, `a verificacao ficou armada`, `o dispositivo ficou armado`, na sondagem), e vem depois do `erro:` do próprio `shutdown`, como `shutdown recusou (codigo 5): Acesso negado.`. O `shutdown` falhou depois de o dispositivo já estar armado. **O próximo reinício, venha de onde vier, boota no dispositivo e roda a receita.** Para desfazer:
+A frase troca o nome da operação (`a restauracao ficou armada`, `a verificacao ficou armada`, `o dispositivo ficou armado`, na sondagem e na limpeza), e vem antes do `erro:` do próprio `shutdown`, como `shutdown recusou (codigo 5): Acesso negado.`, na ordem do [exemplo do `arca backup`](#se-o-reinício-falhar). O `shutdown` falhou depois de o dispositivo já estar armado. **O próximo reinício, venha de onde vier, boota no dispositivo e roda a receita.** Para desfazer:
 
 ```powershell
 arca desarmar
@@ -2896,7 +2885,7 @@ src/
 ### A suíte
 
 ```powershell
-cargo test                                # 878 testes
+cargo test                                # a suíte inteira
 cargo test --test e12_sondar_o_computador    # um arquivo
 cargo test -- --nocapture                 # mostrando o que os testes imprimem
 ```
