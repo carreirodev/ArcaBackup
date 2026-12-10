@@ -940,7 +940,7 @@ impl Receita {
 /// Ela nao nomeia imagem ([`OperacaoPedida`]). Da E12 a WPC-663 nao
 /// havia o que pôr depois do hifen, a pasta era `sondagem`, e a sondagem de um
 /// computador apagava a de outro (ADR-0030). Desde a WPC-663 vai ali o numero
-/// da placa: `sondagem-4C4C4544-...`. Duas sondagens **do mesmo computador**
+/// da placa: `sondagem-3A8E6B41-...`. Duas sondagens **do mesmo computador**
 /// continuam escrevendo no mesmo lugar, e **aqui isso e o comportamento
 /// certo**, e nao o defeito que a revisao da E3 pegou entre o backup e a
 /// restauracao.
@@ -1901,11 +1901,11 @@ mod testes {
     const MIOLO_DO_BACKUP: &str = "if ocs-sr -q2 -j2 -z9p -i 4096 -gm -sfsck -senc -batch -p true savedisk 2026-08-22_Apps nvme0n1; then echo ARCA_BACKUP=OK >> /home/partimag/ARCA-LOGS/backup-2026-08-22_Apps/arca-fim.txt; if ocs-chkimg -b -or /home/partimag 2026-08-22_Apps > /home/partimag/2026-08-22_Apps/arca-check.log 2>&1; then echo ARCA_VEREDITO=APROVADA >> /home/partimag/2026-08-22_Apps/arca-check.log; else echo ARCA_VEREDITO=REPROVADA >> /home/partimag/2026-08-22_Apps/arca-check.log; fi; else echo ARCA_BACKUP=FALHOU >> /home/partimag/ARCA-LOGS/backup-2026-08-22_Apps/arca-fim.txt; fi";
     const MIOLO_DA_RESTAURACAO: &str = "if ocs-sr -e1 auto -e2 -batch -j2 -k0 -iefi -p true restoredisk 2026-08-22_Apps nvme0n1 > /home/partimag/ARCA-LOGS/restauracao-2026-08-22_Apps/arca-restore.log 2>&1; then echo ARCA_RESTORE=OK >> /home/partimag/ARCA-LOGS/restauracao-2026-08-22_Apps/arca-fim.txt; else echo ARCA_RESTORE=FALHOU >> /home/partimag/ARCA-LOGS/restauracao-2026-08-22_Apps/arca-fim.txt; fi";
     const MIOLO_DA_VERIFICACAO: &str = "if ocs-chkimg -b -or /home/partimag 2026-08-22_Apps >> /home/partimag/2026-08-22_Apps/arca-check.log 2>&1; then echo ARCA_VEREDITO=APROVADA >> /home/partimag/2026-08-22_Apps/arca-check.log; echo ARCA_VERIFY=OK >> /home/partimag/ARCA-LOGS/verificacao-2026-08-22_Apps/arca-fim.txt; else echo ARCA_VEREDITO=REPROVADA >> /home/partimag/2026-08-22_Apps/arca-check.log; echo ARCA_VERIFY=FALHOU >> /home/partimag/ARCA-LOGS/verificacao-2026-08-22_Apps/arca-fim.txt; fi";
-    const MIOLO_DA_SONDAGEM: &str = "if lsblk -i -o KNAME,NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL > /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/blkdev.list 2>&1; then echo ARCA_PROBE=OK >> /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt; else echo ARCA_PROBE=FALHOU >> /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt; fi";
+    const MIOLO_DA_SONDAGEM: &str = "if lsblk -i -o KNAME,NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL > /home/partimag/ARCA-LOGS/sondagem-3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6/blkdev.list 2>&1; then echo ARCA_PROBE=OK >> /home/partimag/ARCA-LOGS/sondagem-3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6/arca-fim.txt; else echo ARCA_PROBE=FALHOU >> /home/partimag/ARCA-LOGS/sondagem-3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6/arca-fim.txt; fi";
 
     /// O miolo da limpeza (WPC-677), literal pelo motivo dos outros: e a
     /// forma que o `wipefs` medido a mao no `CARR` ganhou dentro da receita.
-    const MIOLO_DA_LIMPEZA: &str = "if wipefs --all --types zfs_member /dev/nvme0n1 > /home/partimag/ARCA-LOGS/limpeza-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-wipefs.log 2>&1; then echo ARCA_CLEAN=OK >> /home/partimag/ARCA-LOGS/limpeza-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt; else echo ARCA_CLEAN=FALHOU >> /home/partimag/ARCA-LOGS/limpeza-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt; fi; mkdir -p /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732; lsblk -i -o KNAME,NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL > /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/blkdev.list 2>&1";
+    const MIOLO_DA_LIMPEZA: &str = "if wipefs --all --types zfs_member /dev/nvme0n1 > /home/partimag/ARCA-LOGS/limpeza-3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6/arca-wipefs.log 2>&1; then echo ARCA_CLEAN=OK >> /home/partimag/ARCA-LOGS/limpeza-3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6/arca-fim.txt; else echo ARCA_CLEAN=FALHOU >> /home/partimag/ARCA-LOGS/limpeza-3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6/arca-fim.txt; fi; mkdir -p /home/partimag/ARCA-LOGS/sondagem-3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6; lsblk -i -o KNAME,NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL > /home/partimag/ARCA-LOGS/sondagem-3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6/blkdev.list 2>&1";
 
     /// O que vem depois do miolo nas receitas que reiniciam (WPC-671).
     /// Literal pelo motivo dos miolos acima.
@@ -1933,13 +1933,13 @@ mod testes {
             ),
             (
                 sondagem(),
-                "sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732",
+                "sondagem-3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6",
                 MIOLO_DA_SONDAGEM,
                 FECHO_QUE_REINICIA,
             ),
             (
                 limpeza(),
-                "limpeza-4C4C4544-0042-3510-8052-B4C04F4D3732",
+                "limpeza-3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6",
                 MIOLO_DA_LIMPEZA,
                 FECHO_QUE_REINICIA,
             ),
@@ -1950,7 +1950,7 @@ mod testes {
                  then echo ARCA: este job ja rodou e nada foi feito agora. Rode arca resultado no Windows.; \
                  else echo ARCA_SELO=a3f1c9e07b2d4856 > arca-fim.txt; \
                  dmidecode -s system-uuid > arca-placa.txt 2>&1; \
-                 if grep -qi 4C4C4544-0042-3510-8052-B4C04F4D3732 arca-placa.txt; \
+                 if grep -qi 3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6 arca-placa.txt; \
                  then {miolo}{fecho}; \
                  else echo ARCA_COMPUTADOR=OUTRO >> arca-fim.txt; \
                  echo ARCA: este job foi armado noutro computador e nada foi feito neste.; fi; \
@@ -2466,7 +2466,7 @@ mod testes {
         let receita = limpeza();
         let comando = receita.comando();
         let desfecho =
-            "/home/partimag/ARCA-LOGS/limpeza-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt";
+            "/home/partimag/ARCA-LOGS/limpeza-3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6/arca-fim.txt";
         assert!(
             comando.contains(&format!(
                 "2>&1; then echo ARCA_CLEAN=OK >> {desfecho}; else echo ARCA_CLEAN=FALHOU >> {desfecho}; fi;"
@@ -2476,7 +2476,7 @@ mod testes {
         // O que o `wipefs` disse fica na pasta do job, para quem investigar.
         assert!(
             comando.contains(&format!(
-                "/limpeza-4C4C4544-0042-3510-8052-B4C04F4D3732/{REGISTRO_DO_WIPEFS} 2>&1"
+                "/limpeza-3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6/{REGISTRO_DO_WIPEFS} 2>&1"
             )),
             "{comando}"
         );
@@ -2491,7 +2491,7 @@ mod testes {
         let receita = limpeza();
         let comando = receita.comando();
         let sondagem = sondagem();
-        let pasta = "/home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732";
+        let pasta = "/home/partimag/ARCA-LOGS/sondagem-3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6";
 
         let lsblk = format!("lsblk {FLAGS_DE_SONDAGEM} > {pasta}/{ARQUIVO_DA_SONDAGEM} 2>&1");
         assert!(
@@ -2515,7 +2515,7 @@ mod testes {
         let placa = placa_do_wpc();
         assert_eq!(
             limpeza().pasta_do_log(),
-            "limpeza-4C4C4544-0042-3510-8052-B4C04F4D3732"
+            "limpeza-3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6"
         );
         assert_ne!(
             pasta_do_log(Operacao::Limpeza, Sujeito::Computador(&placa)),

@@ -530,12 +530,12 @@ mod testes {
         // O `Info-dmi.txt` pode trazer o numero em minuscula, e o Windows
         // desta mesa responde em maiuscula: os dois sao o mesmo computador.
         assert_eq!(
-            placa("4c4c4544-0042-3510-8052-b4c04f4d3732"),
-            placa("4C4C4544-0042-3510-8052-B4C04F4D3732")
+            placa("3a8e6b41-37c9-4a05-b1f8-5c0e92d7a3b6"),
+            placa("3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6")
         );
         assert_eq!(
-            placa(" 4c4c4544-0042-3510-8052-b4c04f4d3732\r\n").como_texto(),
-            "4C4C4544-0042-3510-8052-B4C04F4D3732"
+            placa(" 3a8e6b41-37c9-4a05-b1f8-5c0e92d7a3b6\r\n").como_texto(),
+            "3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6"
         );
     }
 
@@ -568,9 +568,9 @@ mod testes {
         // numero com um grupo a menos.
         for fora in [
             "To be filled by O.E.M.",
-            "4C4C4544-0042-3510-8052",
-            "4C4C4544-0042-3510-8052-B4C04F4D373Z",
-            "4C4C4544004235108052B4C04F4D3732",
+            "3A8E6B41-37C9-4A05-B1F8",
+            "3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3BZ",
+            "3A8E6B4137C94A05B1F85C0E92D7A3B6",
         ] {
             assert!(
                 matches!(

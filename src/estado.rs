@@ -1597,7 +1597,7 @@ mod testes {
 
     #[test]
     fn brancos_a_mais_nao_atrapalham_a_leitura() {
-        let frouxo = "  {  \"selo\" : \"a3f1c9e07b2d4856\" ,\n\t\"comando\":\"backup\", \"nome\":\"x\", \"disco\":\"sda\", \"computador\":\"4C4C4544-0042-3510-8052-B4C04F4D3732\", \"armado_em\":\"2026-08-22T18:14:03-03:00\", \"situacao\" : \"colhido\" }  \n";
+        let frouxo = "  {  \"selo\" : \"a3f1c9e07b2d4856\" ,\n\t\"comando\":\"backup\", \"nome\":\"x\", \"disco\":\"sda\", \"computador\":\"3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6\", \"armado_em\":\"2026-08-22T18:14:03-03:00\", \"situacao\" : \"colhido\" }  \n";
         assert!(Estado::de_json(frouxo).is_ok());
     }
 

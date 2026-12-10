@@ -468,13 +468,13 @@ mod testes {
         // O `UUID` na forma em que o Windows desta mesa o responde:
         // maiusculo, com hifens. O numero e o inventado dos duplos. O `\r` e o fim de linha que o PowerShell escreve.
         let do_windows =
-            ler_o_computador("UUID=4C4C4544-0042-3510-8052-B4C04F4D3732\r\nNOME=WPC\r\n")
+            ler_o_computador("UUID=3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6\r\nNOME=WPC\r\n")
                 .expect("as duas linhas se lêem");
 
         assert_eq!(
             do_windows,
             DoWindows {
-                numero_da_placa: "4C4C4544-0042-3510-8052-B4C04F4D3732".to_string(),
+                numero_da_placa: "3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6".to_string(),
                 nome: "WPC".to_string(),
             }
         );

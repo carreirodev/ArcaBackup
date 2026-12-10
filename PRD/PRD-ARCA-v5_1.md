@@ -1828,7 +1828,7 @@ if grep -qs a3f1c9e07b2d4856 arca-fim.txt;
 then echo ARCA: este job ja rodou e nada foi feito agora. Rode arca resultado no Windows.;
 else echo ARCA_SELO=a3f1c9e07b2d4856 > arca-fim.txt;
 dmidecode -s system-uuid > arca-placa.txt 2>&1;
-if grep -qi 4C4C4544-0042-3510-8052-B4C04F4D3732 arca-placa.txt;
+if grep -qi 3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6 arca-placa.txt;
 then if ocs-sr -q2 -j2 -z9p -i 4096 -gm -sfsck -senc -batch -p true savedisk ARCA-TESTE-02 nvme0n1;
 then echo ARCA_BACKUP=OK >> /home/partimag/ARCA-LOGS/backup-ARCA-TESTE-02/arca-fim.txt;
 if ocs-chkimg -b -or /home/partimag ARCA-TESTE-02 > /home/partimag/ARCA-TESTE-02/arca-check.log 2>&1;
@@ -1866,7 +1866,7 @@ if grep -qs a3f1c9e07b2d4856 arca-fim.txt;
 then echo ARCA: este job ja rodou e nada foi feito agora. Rode arca resultado no Windows.;
 else echo ARCA_SELO=a3f1c9e07b2d4856 > arca-fim.txt;
 dmidecode -s system-uuid > arca-placa.txt 2>&1;
-if grep -qi 4C4C4544-0042-3510-8052-B4C04F4D3732 arca-placa.txt;
+if grep -qi 3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6 arca-placa.txt;
 then if ocs-sr -e1 auto -e2 -batch -j2 -k0 -iefi -p true restoredisk ARCA-TESTE-02 nvme0n1 > /home/partimag/ARCA-LOGS/restauracao-ARCA-TESTE-02/arca-restore.log 2>&1;
 then echo ARCA_RESTORE=OK >> /home/partimag/ARCA-LOGS/restauracao-ARCA-TESTE-02/arca-fim.txt;
 else echo ARCA_RESTORE=FALHOU >> /home/partimag/ARCA-LOGS/restauracao-ARCA-TESTE-02/arca-fim.txt;
@@ -1903,7 +1903,7 @@ if grep -qs a3f1c9e07b2d4856 arca-fim.txt;
 then echo ARCA: este job ja rodou e nada foi feito agora. Rode arca resultado no Windows.;
 else echo ARCA_SELO=a3f1c9e07b2d4856 > arca-fim.txt;
 dmidecode -s system-uuid > arca-placa.txt 2>&1;
-if grep -qi 4C4C4544-0042-3510-8052-B4C04F4D3732 arca-placa.txt;
+if grep -qi 3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6 arca-placa.txt;
 then if ocs-chkimg -b -or /home/partimag ARCA-TESTE-02 >> /home/partimag/ARCA-TESTE-02/arca-check.log 2>&1;
 then echo ARCA_VEREDITO=APROVADA >> /home/partimag/ARCA-TESTE-02/arca-check.log;
 echo ARCA_VERIFY=OK >> /home/partimag/ARCA-LOGS/verificacao-ARCA-TESTE-02/arca-fim.txt;
@@ -1969,16 +1969,16 @@ com um selo de exemplo, na forma de hoje: a pasta do log leva o número da placa
 Quebrada a cada `;` para leitura:
 
 ```text
-mkdir -p /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732;
-cd /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732;
+mkdir -p /home/partimag/ARCA-LOGS/sondagem-3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6;
+cd /home/partimag/ARCA-LOGS/sondagem-3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6;
 if grep -qs a3f1c9e07b2d4856 arca-fim.txt;
 then echo ARCA: este job ja rodou e nada foi feito agora. Rode arca resultado no Windows.;
 else echo ARCA_SELO=a3f1c9e07b2d4856 > arca-fim.txt;
 dmidecode -s system-uuid > arca-placa.txt 2>&1;
-if grep -qi 4C4C4544-0042-3510-8052-B4C04F4D3732 arca-placa.txt;
-then if lsblk -i -o KNAME,NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL > /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/blkdev.list 2>&1;
-then echo ARCA_PROBE=OK >> /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt;
-else echo ARCA_PROBE=FALHOU >> /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt;
+if grep -qi 3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6 arca-placa.txt;
+then if lsblk -i -o KNAME,NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL > /home/partimag/ARCA-LOGS/sondagem-3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6/blkdev.list 2>&1;
+then echo ARCA_PROBE=OK >> /home/partimag/ARCA-LOGS/sondagem-3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6/arca-fim.txt;
+else echo ARCA_PROBE=FALHOU >> /home/partimag/ARCA-LOGS/sondagem-3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6/arca-fim.txt;
 fi;
 echo ARCA_FIM >> arca-fim.txt;
 sleep 20;
@@ -2056,24 +2056,24 @@ escrito no lugar certo.
 ### 10.2.6 — Receita de limpeza
 
 Acrescentada na WPC-677, e é a quinta. Gerada por `src/receita.rs` para a placa
-`4C4C4544-0042-3510-8052-B4C04F4D3732`, o disco `nvme0n1` e um selo de exemplo —
+`3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6`, o disco `nvme0n1` e um selo de exemplo —
 a mesma string que `recursos/ensaio-da-receita.sh` roda num bash de verdade.
 Quebrada a cada `;` para leitura:
 
 ```text
-mkdir -p /home/partimag/ARCA-LOGS/limpeza-4C4C4544-0042-3510-8052-B4C04F4D3732;
-cd /home/partimag/ARCA-LOGS/limpeza-4C4C4544-0042-3510-8052-B4C04F4D3732;
+mkdir -p /home/partimag/ARCA-LOGS/limpeza-3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6;
+cd /home/partimag/ARCA-LOGS/limpeza-3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6;
 if grep -qs a3f1c9e07b2d4856 arca-fim.txt;
 then echo ARCA: este job ja rodou e nada foi feito agora. Rode arca resultado no Windows.;
 else echo ARCA_SELO=a3f1c9e07b2d4856 > arca-fim.txt;
 dmidecode -s system-uuid > arca-placa.txt 2>&1;
-if grep -qi 4C4C4544-0042-3510-8052-B4C04F4D3732 arca-placa.txt;
-then if wipefs --all --types zfs_member /dev/nvme0n1 > /home/partimag/ARCA-LOGS/limpeza-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-wipefs.log 2>&1;
-then echo ARCA_CLEAN=OK >> /home/partimag/ARCA-LOGS/limpeza-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt;
-else echo ARCA_CLEAN=FALHOU >> /home/partimag/ARCA-LOGS/limpeza-4C4C4544-0042-3510-8052-B4C04F4D3732/arca-fim.txt;
+if grep -qi 3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6 arca-placa.txt;
+then if wipefs --all --types zfs_member /dev/nvme0n1 > /home/partimag/ARCA-LOGS/limpeza-3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6/arca-wipefs.log 2>&1;
+then echo ARCA_CLEAN=OK >> /home/partimag/ARCA-LOGS/limpeza-3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6/arca-fim.txt;
+else echo ARCA_CLEAN=FALHOU >> /home/partimag/ARCA-LOGS/limpeza-3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6/arca-fim.txt;
 fi;
-mkdir -p /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732;
-lsblk -i -o KNAME,NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL > /home/partimag/ARCA-LOGS/sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732/blkdev.list 2>&1;
+mkdir -p /home/partimag/ARCA-LOGS/sondagem-3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6;
+lsblk -i -o KNAME,NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL > /home/partimag/ARCA-LOGS/sondagem-3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6/blkdev.list 2>&1;
 echo ARCA_FIM >> arca-fim.txt;
 sleep 20;
 reboot;

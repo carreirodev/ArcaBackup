@@ -1051,7 +1051,18 @@ impl Arquivos for ArquivosEmMemoria {
 /// O numero da placa do `WPC` dos duplos. Inventado na forma que o
 /// `Win32_ComputerSystemProduct` responde — maiusculo, `8-4-4-4-12` —, e
 /// nao copiado de placa nenhuma.
-pub const PLACA_DO_WPC: &str = "4C4C4544-0042-3510-8052-B4C04F4D3732";
+///
+/// Ate 10/12/2026 era um `4C4C4544-...`, o prefixo com que a Dell guarda a
+/// etiqueta de servico no numero da placa: inventado tambem, mas com cara de
+/// computador de alguem, num repositorio publico. Trocado pelo mesmo
+/// tamanho em todo lugar que o citava, inclusive o PRD, o README e o
+/// `ensaio-da-receita.sh`, que os testes comparam com a receita (WPC-702).
+///
+/// **Ele tem de vir antes de [`PLACA_DO_NOTE`] na ordem alfabetica.** A lista
+/// dos computadores apresentados sai na ordem das pastas da sondagem, e um
+/// teste de `computador.rs` a compara com `[WPC, NOTE-TRABALHO]`. O primeiro
+/// numero escolhido na troca comecava com `8`, e so esse teste caiu.
+pub const PLACA_DO_WPC: &str = "3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6";
 
 /// O numero da placa do `NOTE-TRABALHO` dos duplos, o segundo computador do
 /// exemplo da WPC-657.
@@ -1201,7 +1212,7 @@ pub fn operacao_de_exemplo(operacao: crate::receita::Operacao) -> crate::receita
 /// bancada que chega a armar precisa deste arquivo — e da entrada `ARCA` no
 /// firmware, que a captura desta mesa ja traz.
 pub const NOME_DO_WPC_NO_DISPOSITIVO: &str =
-    r"E:\ARCA-LOGS\sondagem-4C4C4544-0042-3510-8052-B4C04F4D3732\computador.txt";
+    r"E:\ARCA-LOGS\sondagem-3A8E6B41-37C9-4A05-B1F8-5C0E92D7A3B6\computador.txt";
 
 /// A captura do `bcdedit /enum firmware` desta mesa **sem** o bloco da entrada
 /// `ARCA`: o `{fwbootmgr}` e o `{bootmgr}`, e mais nada — um computador que
