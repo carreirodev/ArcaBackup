@@ -833,7 +833,7 @@ mod testes {
         let nao_escreveu = transferencia(
             23,
             None,
-            "curl: cannot open \r\ncurl: 'C:\\Users\\Eduardo\\AppData\\Local\\Temp\\arca-medir-curl-3\\somente-leitura-10\r\ncurl: 0.parcial'\r\ncurl: (23) Failed writing received data to disk/application\r\n",
+            "curl: cannot open \r\ncurl: 'C:\\Users\\usuario\\AppData\\Local\\Temp\\arca-medir-curl-3\\somente-leitura-10\r\ncurl: 0.parcial'\r\ncurl: (23) Failed writing received data to disk/application\r\n",
         );
         assert_eq!(
             o_que_a_fonte_respondeu(&nao_escreveu),

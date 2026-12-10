@@ -49,9 +49,9 @@ As linhas `n/a` do Swept são política aprovada, e não há nada no código par
 
 ## Tree state
 
-- **Antes das provas:** `git status --porcelain` vazio, e `git worktree list` só com `C:/Users/Eduardo/Repository/ArcaBackup df0524b [main]`.
+- **Antes das provas:** `git status --porcelain` vazio, e `git worktree list` só com `C:/Users/usuario/Repository/ArcaBackup df0524b [main]`.
 - **Depois de C4 e C5, e de novo depois de todas as execuções:** idêntico.
-- **O incidente do Handoff não se repetiu.** As duas saídas do `build.rs` na `target/` real (`target/debug/build/arca-*/output`) apontam `/MANIFESTINPUT` para `C:\Users\Eduardo\Repository\ArcaBackup\recursos/arca.manifest`. A hora delas é 19:57, antes de C4 começar (20:08:56). A pasta de compilação própria das provas funcionou como isolamento.
+- **O incidente do Handoff não se repetiu.** As duas saídas do `build.rs` na `target/` real (`target/debug/build/arca-*/output`) apontam `/MANIFESTINPUT` para `C:\Users\usuario\Repository\ArcaBackup\recursos/arca.manifest`. A hora delas é 19:57, antes de C4 começar (20:08:56). A pasta de compilação própria das provas funcionou como isolamento.
 
 ## Gate
 

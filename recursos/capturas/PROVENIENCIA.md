@@ -730,6 +730,15 @@ e o zip na mesma execução — é a mesma build, e o dispositivo veio do ISO. V
 | `arca-prepare-2026-08-23-criacao-da-entrada.txt` | o `bcdedit` lido antes e depois da segunda, com o disco relido no fim |
 | `arca-status-dois-dispositivos-2026-08-23.txt` | o que o `arca status` responde com os **dois** dispositivos na mesa |
 
+**Desde 10/12/2026, a segunda não traz o nome de usuário do Windows desta mesa
+(WPC-702).** As duas linhas que dizem de onde veio o zip do `--iso` mostravam o
+caminho dele, que passa pela pasta do usuário e por uma pasta temporária com o
+mesmo nome dentro. As quatro ocorrências viraram `usuario`, do mesmo tamanho: 28
+bytes, e o resto é o que era, inclusive o identificador da sessão que gravou o
+zip, que não é do hardware. O tamanho continua 3960 bytes. O SHA256 passou de
+`186ef770…73edd41f` a `d3dffd41…aac67eb6`, e o valor antigo continua no histórico
+do git, como o da WPC-674.
+
 **Foram duas execuções, e a segunda não é redundância.** A primeira **reusou** a
 entrada de firmware que esta máquina já tinha, que é C-4 na letra — e com isso o
 caminho da **criação** não foi exercitado pelo código, só pela medição à mão.
@@ -988,7 +997,7 @@ boot. São dois arquivos:
 |---|---|---|
 | `medicao-gpt-2026-08-25.txt` | As nove etapas em **dois** dispositivos de 238,5 GB, 52 951 bytes | `eecd58a4…75651ed1` |
 | `efibootmgr-gpt-2026-08-25.txt` | O que o **Linux** viu de dentro do live, 6145 bytes | `c7a07e73…2e0a54c4` |
-| `arca-prepare-2026-08-25-marco-gpt.txt` | O `arca prepare` rodado **pelo código**, e não à mão, 4979 bytes | `26d8b08b…23bad99a` |
+| `arca-prepare-2026-08-25-marco-gpt.txt` | O `arca prepare` rodado **pelo código**, e não à mão, 4979 bytes | `db1595b0…e00302e8` |
 
 > **Os quatro NUL da primeira captura viraram espaço, e é a única edição feita
 > nela.** O `Get-Partition` imprime o `DriveLetter` de uma partição sem letra
@@ -996,6 +1005,12 @@ boot. São dois arquivos:
 > fazia o git tratar a captura como binária e engolir o diff a cada commit, num
 > arquivo cujo valor é justamente poder ser lido linha a linha. O SHA256 acima é
 > o de depois da troca.
+>
+> **Na terceira, o nome de usuário do Windows desta mesa virou `usuario`
+> (WPC-702, 10/12/2026).** Ele aparecia duas vezes, no caminho do zip da pasta
+> `Downloads`: 14 bytes, do mesmo tamanho, e o resto é o que era. O SHA256
+> acima é o de depois da troca; antes dela, `26d8b08b…23bad99a`, que continua no
+> histórico do git, como o da WPC-674.
 
 **Os dois são finais: o roteiro acabou.** O primeiro é o que o PowerShell e o
 `bcdedit` responderam, escrito etapa a etapa no mesmo arquivo; o segundo é o
@@ -1753,7 +1768,7 @@ WPC-693, ele seria recusado antes da confirmação.
 
 | Arquivo | O que é | Bytes | Trocados | SHA256 | SHA256 do original |
 |---|---|---|---|---|---|
-| `arca-log-wpc-2026-12-09-prepare-do-pendrive-anonimizado.txt` | As linhas 242 a 260 do `arca.log` do `WPC`, das 19:14:06 às 19:30:15: os dois preparos recusados, um `--version` e o preparo com o conserto | 6415 | 12 | `2b605f85…24fdebcd` | `0879d264…603b4673` |
+| `arca-log-wpc-2026-12-09-prepare-do-pendrive-anonimizado.txt` | As linhas 242 a 260 do `arca.log` do `WPC`, das 19:14:06 às 19:30:15: os dois preparos recusados, um `--version` e o preparo com o conserto | 6415 | 33 | `35ff4086…47d2cd19` | `0879d264…603b4673` |
 
 É um recorte, e não o arquivo inteiro: as linhas são as do `arca.log`, byte a
 byte, com LF. As duas linhas de recusa trazem dentro delas um CRLF, porque a
@@ -1761,6 +1776,12 @@ mensagem do PowerShell veio com um. Os doze dígitos finais do identificador da
 entrada `ARCA` do `WPC` viraram `ba9876543210`, como nas capturas desta mesa de
 06/12 (WPC-674). O `Activity ID` das recusas é do provedor de armazenamento do
 Windows, e não do hardware, e ficou como veio.
+
+**O nome de usuário do Windows desta mesa escapou da primeira troca, e saiu em
+10/12/2026 (WPC-702).** Ele está nas três linhas do pacote guardado, no caminho
+do `%LOCALAPPDATA%`, e virou `usuario`, do mesmo tamanho: são os 21 que a coluna
+de trocados soma aos doze dígitos. Até essa data, o SHA256 publicado era
+`2b605f85…24fdebcd`, e esse arquivo continua no histórico do git.
 
 O `arca.log` das 19:14:25 registra a recusa: *"o particionamento do disco 1
 falhou"*, com o `Initialize-Disk` respondendo *"The disk has already been

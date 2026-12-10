@@ -3,7 +3,7 @@
 Três reinícios, cerca de 1 h. Guarde isto aberto no celular: **a máquina reinicia
 três vezes**, e nos intervalos você não tem o terminal.
 
-Todos os comandos são rodados de `C:\Users\Eduardo\Repository\ArcaBackup`, num
+Todos os comandos são rodados de `C:\Users\usuario\Repository\ArcaBackup`, num
 PowerShell **elevado**. O script pede confirmação digitada antes de cada ponto
 sem volta e recusa sozinho se achar o firmware fora do esperado.
 
@@ -23,7 +23,7 @@ por causa de P-23.
 1. Confira que o dispositivo está conectado e que a mesa está limpa:
 
    ```powershell
-   cd C:\Users\Eduardo\Repository\ArcaBackup
+   cd C:\Users\usuario\Repository\ArcaBackup
    .\target\release\arca.exe status
    ```
 

@@ -29,7 +29,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$Repo     = 'C:\Users\Eduardo\Repository\ArcaBackup'
+$Repo     = 'C:\Users\usuario\Repository\ArcaBackup'
 $Arca     = Join-Path $Repo 'target\release\arca.exe'
 $Capturas = Join-Path $Repo 'recursos\capturas'
 $Entrada  = '{f4057bd3-65a4-11f1-b0f1-aa4ed9bd2b34}'

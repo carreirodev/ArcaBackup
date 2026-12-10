@@ -167,7 +167,7 @@ bootar**.
 Abra o PowerShell elevado e prepare o arquivo de captura:
 
 ```powershell
-cd C:\Users\Eduardo\Repository\ArcaBackup
+cd C:\Users\usuario\Repository\ArcaBackup
 $CAP = "recursos\capturas\medicao-gpt-2026-08-25.txt"
 "# O particionamento do dispositivo em GPT, medido a mao" | Out-File $CAP -Encoding utf8
 "# Marco em hardware, $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')" | Add-Content $CAP

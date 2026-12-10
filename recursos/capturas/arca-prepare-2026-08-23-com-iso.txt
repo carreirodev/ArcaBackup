@@ -23,7 +23,7 @@ O QUE VAI FICAR NO LUGAR:
  que so se descobre depois de o Windows ja ter sido apagado (ADR-0014).
 
 E O QUE MAIS VAI ACONTECER:
-  Clonezilla 3.3.3-15 · do arquivo local C:\Users\Eduardo\AppData\Local\Temp\claude\C--Users-Eduardo-Repository-ArcaBackup\e1961723-d1a2-407f-b9d0-c5c58c4de07c\scratchpad\clonezilla-live-3.3.3-15-amd64.zip (PR-2)
+  Clonezilla 3.3.3-15 · do arquivo local C:\Users\usuario\AppData\Local\Temp\claude\C--Users-usuario-Repository-ArcaBackup\e1961723-d1a2-407f-b9d0-c5c58c4de07c\scratchpad\clonezilla-live-3.3.3-15-amd64.zip (PR-2)
   Uma copia do pacote fica no ARCAVAULT, para o dispositivo se reconstruir
      sozinho (PR-3)
   Uma entrada de boot chamada `ARCA` e criada no firmware, apontando para o
@@ -41,7 +41,7 @@ Digite o modelo do disco para confirmar:
   Particionando ................... ok · MBR, 2 particoes · MbrType 7 e 12
   Formatando e rotulando .......... ok · ARCAVAULT (NTFS) em E: · ARCABOOT (FAT32) em F:
   Conferido apos escrever ......... ok · relido do disco · nenhuma particao ativa, unidade 4096 (C-3)
-  SHA256 conferido ................ ok · 00cee7700433 · de C:\Users\Eduardo\AppData\Local\Temp\claude\C--Users-Eduardo-Repository-ArcaBackup\e1961723-d1a2-407f-b9d0-c5c58c4de07c\scratchpad\clonezilla-live-3.3.3-15-amd64.zip
+  SHA256 conferido ................ ok · 00cee7700433 · de C:\Users\usuario\AppData\Local\Temp\claude\C--Users-usuario-Repository-ArcaBackup\e1961723-d1a2-407f-b9d0-c5c58c4de07c\scratchpad\clonezilla-live-3.3.3-15-amd64.zip
   Copia do pacote em ARCAVAULT .... ok · E:\clonezilla-live-3.3.3-15-amd64.zip (PR-3)
   Extraindo ....................... ok · F:\
   Estado inerte ................... ok · o `set default` do pacote era "0", e voltou para `live-default`
