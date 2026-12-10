@@ -357,6 +357,29 @@ pub(crate) fn encerra_o_job(desfecho: &Encontrado) -> bool {
     }
 }
 
+/// Se o veredito da pasta e um parecer **sobre esta operacao**.
+///
+/// # A pergunta certa nao e "esta operacao mexe numa imagem?"
+///
+/// A E9 aprendeu isso na restauracao, e a E12 quase a desaprendeu escrevendo
+/// "as que produzem imagem": pela producao, a **verificacao** ficaria de fora,
+/// e ela e justamente uma das que devem entrar. Ela nao produz imagem nenhuma
+/// e o `arca-check.log` que se lê e o `ocs-chkimg` **daquela** execucao.
+///
+/// | Operacao | A pasta e | Julga? |
+/// |---|---|---|
+/// | backup | o que a operacao acabou de gravar | **sim** |
+/// | verificacao | a imagem que o `ocs-chkimg` acabou de julgar | **sim** |
+/// | restauracao | a imagem de **origem**, de dias antes | nao |
+/// | sondagem | nao ha pasta: ela nao opera sobre imagem | nao |
+/// | limpeza | nao ha pasta: ela grava no disco, e quem a julga e a sondagem nova | nao |
+fn o_veredito_fala_desta_operacao(operacao: Operacao) -> bool {
+    match operacao {
+        Operacao::Backup | Operacao::Verificacao => true,
+        Operacao::Restauracao | Operacao::Sondagem | Operacao::Limpeza => false,
+    }
+}
+
 /// S-5: o pior entre o desfecho e o veredito, ou `None` quando os dois
 /// prestam.
 ///
@@ -386,29 +409,7 @@ pub(crate) fn encerra_o_job(desfecho: &Encontrado) -> bool {
 /// Achada relendo **esta funcao** procurando o que a restauracao muda nela, e
 /// nao lendo o codigo novo procurando defeitos. E a mesma defesa que funcionou
 /// na E4 e na E7.
-/// Se o veredito da pasta e um parecer **sobre esta operacao**.
 ///
-/// # A pergunta certa nao e "esta operacao mexe numa imagem?"
-///
-/// A E9 aprendeu isso na restauracao, e a E12 quase a desaprendeu escrevendo
-/// "as que produzem imagem": pela producao, a **verificacao** ficaria de fora,
-/// e ela e justamente uma das que devem entrar. Ela nao produz imagem nenhuma
-/// e o `arca-check.log` que se lê e o `ocs-chkimg` **daquela** execucao.
-///
-/// | Operacao | A pasta e | Julga? |
-/// |---|---|---|
-/// | backup | o que a operacao acabou de gravar | **sim** |
-/// | verificacao | a imagem que o `ocs-chkimg` acabou de julgar | **sim** |
-/// | restauracao | a imagem de **origem**, de dias antes | nao |
-/// | sondagem | nao ha pasta: ela nao opera sobre imagem | nao |
-/// | limpeza | nao ha pasta: ela grava no disco, e quem a julga e a sondagem nova | nao |
-fn o_veredito_fala_desta_operacao(operacao: Operacao) -> bool {
-    match operacao {
-        Operacao::Backup | Operacao::Verificacao => true,
-        Operacao::Restauracao | Operacao::Sondagem | Operacao::Limpeza => false,
-    }
-}
-
 /// WPC-670, 08/12/2026: as frases sao o `erro:` que sai depois da tela, e a
 /// tela ja disse o desfecho e o veredito. Por que um `OK` com a imagem sem
 /// veredito nao e exito — imagem nao verificada e suposicao — mora aqui, e nao
@@ -569,10 +570,6 @@ pub fn montar(colheita: &Colheita) -> String {
     saida
 }
 
-/// O que fazer a seguir, quando ha o que fazer.
-///
-/// Uma linha que so diz o que aconteceu empurra o problema de volta para quem
-/// nao sabe resolve-lo — e a mesma regra que os avisos do pre-voo seguem.
 /// O nome da pasta da imagem, para as frases que falam dela.
 ///
 /// Os dois ramos que a usam so sao alcancaveis por operacao que nomeia imagem
@@ -672,6 +669,10 @@ fn conselho_da_sondagem(colheita: &Colheita) -> String {
     }
 }
 
+/// O que fazer a seguir, quando ha o que fazer.
+///
+/// Uma linha que so diz o que aconteceu empurra o problema de volta para quem
+/// nao sabe resolve-lo — e a mesma regra que os avisos do pre-voo seguem.
 fn conselho(colheita: &Colheita) -> String {
     // A falha ao encerrar fala primeiro, e nao por gravidade: e a unica que
     // pede uma acao **agora**. O desfecho ja esta dito nas linhas acima e nao

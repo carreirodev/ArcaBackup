@@ -2799,7 +2799,7 @@ src/
     desarme.rs      # o caminho de volta ao estado inerte
     colheita.rs     # o job de outro computador, e a ordem que o dono deve
     estado.rs       # o estado.json, escrito e lido à mão
-    desfecho.rs     # julga o arca-fim.txt pelo selo
+    desfecho.rs     # lê o arca-fim.txt, julga pelo selo e nomeia a recusa de S-7
     prevoo.rs       # B-3, B-4, C-10, computador apresentado, B-5, B-6
     preparacao.rs   # as sete defesas, o plano de partições e a oferta do menu
     blkdev.rs       # o parser do oráculo (§4.5)
@@ -2820,7 +2820,7 @@ src/
 | Porta | O que atravessa | Adaptador no Windows |
 |---|---|---|
 | `Firmware` | `bcdedit /enum`, `/set`, `/copy`, `/deletevalue` | `Bcdedit` |
-| `Discos` | volumes por rótulo, discos físicos, `MediaType` | WMI/CIM via PowerShell |
+| `Discos` | volumes por rótulo, discos físicos | WMI/CIM via PowerShell |
 | `Arquivos` | ler, escrever **atomicamente**, listar, criar diretório, `copiar`, `renomear` substituindo o destino, espaço livre — e nenhum método de exclusão | `ArquivosDoSistema` |
 | `Sistema` | Inicialização Rápida (registro), `chkdsk`, `certutil`, `curl`, `bsdtar`, `shutdown` | `SistemaDoWindows` |
 | `Particionador` | `Clear-Disk`, `New-Partition`, `Format-Volume` | `ParticionadorDoWindows` |
