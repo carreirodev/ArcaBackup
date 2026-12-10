@@ -15,7 +15,7 @@
 //! fonte parou. Ver o ADR-0029.
 
 use crate::formato::{em_megabytes, linha, tamanho};
-use crate::pacote::{JANELA_DA_VELOCIDADE, LENTA_SE_FALTAREM_MAIS_DE, TAMANHO_BYTES};
+use crate::pacote::{JANELA_DA_VELOCIDADE, LENTA_SE_FALTAREM_MAIS_DE};
 use crate::portas::Amostra;
 use std::fmt;
 use std::time::Duration;
@@ -39,15 +39,26 @@ pub struct Medicao {
     /// ate a janela de 20 s passar dela.
     amostras: Vec<Amostra>,
 
+    /// O tamanho do pacote que esta fonte entrega: o que a barra enche e o que
+    /// a estimativa de quanto falta desconta.
+    ///
+    /// Argumento, e nao [`crate::pacote::TAMANHO_BYTES`] lido aqui dentro: ate a
+    /// WPC-656 cada exemplo calculado da WPC-220 teve de ser refeito para o
+    /// pacote da `3.3.5-3`, e seria refeito a cada pacote novo. Quem baixa
+    /// passa o total do pacote; os testes, um total fixo.
+    total_bytes: u64,
+
     /// O `decorrido` da amostra em que o `.parcial` mudou de tamanho pela
     /// ultima vez.
     cresceu_em: Duration,
 }
 
 impl Medicao {
-    /// A medida de uma fonte que comeca com `recebido` bytes no `.parcial`.
-    pub fn comecando_com(recebido: u64) -> Medicao {
+    /// A medida de uma fonte que comeca com `recebido` bytes no `.parcial`, de
+    /// um pacote de `total_bytes`.
+    pub fn comecando_com(recebido: u64, total_bytes: u64) -> Medicao {
         Medicao {
+            total_bytes,
             amostras: vec![Amostra {
                 recebido,
                 decorrido: Duration::ZERO,
@@ -115,11 +126,11 @@ impl Medicao {
     /// O valor da linha `Baixando Clonezilla` enquanto a fonte corre.
     pub fn linha_viva(&self) -> String {
         let recebido = self.recebido();
-        if recebido >= TAMANHO_BYTES {
+        if recebido >= self.total_bytes {
             return self.linha_de_entrega(recebido);
         }
         if self.parada_ha() >= PARADA_APARECE_EM {
-            return montar(recebido, Ritmo::Parada(self.parada_ha()));
+            return montar(recebido, self.total_bytes, Ritmo::Parada(self.parada_ha()));
         }
         match self.velocidade() {
             // Sem nada na janela e antes dos 5 s de parada, o que ha para
@@ -127,12 +138,13 @@ impl Medicao {
             // estimativa.
             Some(velocidade) if velocidade > 0.0 => montar(
                 recebido,
+                self.total_bytes,
                 Ritmo::Baixando {
                     velocidade,
-                    faltam: falta_em(recebido, velocidade),
+                    faltam: falta_em(recebido, self.total_bytes, velocidade),
                 },
             ),
-            _ => montar(recebido, Ritmo::Medindo),
+            _ => montar(recebido, self.total_bytes, Ritmo::Medindo),
         }
     }
 
@@ -144,6 +156,7 @@ impl Medicao {
     pub fn linha_de_entrega(&self, recebido: u64) -> String {
         montar(
             recebido,
+            self.total_bytes,
             Ritmo::Entregue(self.velocidade().filter(|velocidade| *velocidade > 0.0)),
         )
     }
@@ -160,14 +173,14 @@ impl Medicao {
     /// ([`Lentidao::Parada`]).
     pub fn lentidao(&self) -> Option<Lentidao> {
         let atual = self.atual();
-        if atual.decorrido < JANELA_DA_VELOCIDADE || atual.recebido >= TAMANHO_BYTES {
+        if atual.decorrido < JANELA_DA_VELOCIDADE || atual.recebido >= self.total_bytes {
             return None;
         }
         let velocidade = self.velocidade().unwrap_or(0.0);
         if velocidade <= 0.0 {
             return Some(Lentidao::NadaVeio);
         }
-        let faltam = falta_em(atual.recebido, velocidade);
+        let faltam = falta_em(atual.recebido, self.total_bytes, velocidade);
         if faltam <= LENTA_SE_FALTAREM_MAIS_DE {
             return None;
         }
@@ -188,8 +201,8 @@ impl Medicao {
 }
 
 /// O que falta do pacote, na velocidade dada.
-fn falta_em(recebido: u64, velocidade: f64) -> Duration {
-    Duration::from_secs_f64(TAMANHO_BYTES.saturating_sub(recebido) as f64 / velocidade)
+fn falta_em(recebido: u64, total_bytes: u64, velocidade: f64) -> Duration {
+    Duration::from_secs_f64(total_bytes.saturating_sub(recebido) as f64 / velocidade)
 }
 
 /// Por que uma fonte da primeira volta perdeu a vez.
@@ -281,10 +294,10 @@ enum Ritmo {
 
 /// A barra, a porcentagem e quanto veio — arredondados para baixo, para 100%
 /// so aparecer com o pacote inteiro —, e depois o ritmo.
-fn montar(recebido: u64, ritmo: Ritmo) -> String {
-    let parte = recebido.min(TAMANHO_BYTES);
-    let casas = parte * CASAS / TAMANHO_BYTES;
-    let porcentagem = parte * 100 / TAMANHO_BYTES;
+fn montar(recebido: u64, total_bytes: u64, ritmo: Ritmo) -> String {
+    let parte = recebido.min(total_bytes);
+    let casas = parte * CASAS / total_bytes;
+    let porcentagem = parte * 100 / total_bytes;
     let barra: String = (0..CASAS)
         .map(|casa| if casa < casas { '█' } else { '░' })
         .collect();
@@ -292,7 +305,7 @@ fn montar(recebido: u64, ritmo: Ritmo) -> String {
     let comeco = format!(
         "[{barra}] {porcentagem:>3}% · {} de {} MB",
         em_megabytes(recebido),
-        em_megabytes(TAMANHO_BYTES)
+        em_megabytes(total_bytes)
     );
     match ritmo {
         Ritmo::Medindo => format!("{comeco} · medindo"),
@@ -313,6 +326,13 @@ fn montar(recebido: u64, ritmo: Ritmo) -> String {
 mod testes {
     use super::*;
 
+    /// O pacote dos testes: 500 MiB, 524.288.000 bytes, escritos aqui e nao
+    /// lidos de `pacote::TAMANHO_BYTES`. Os exemplos calculados da WPC-220
+    /// foram refeitos uma vez para cada pacote novo (WPC-658); com um total
+    /// fixo e redondo (a tela diz `500,0 MB`, e 1% sao 5.242.880 bytes) eles
+    /// deixam de depender da versao que o ARCA baixa.
+    const TOTAL_DE_TESTE: u64 = 500 * 1_048_576;
+
     fn amostra(segundos: f64, recebido: u64) -> Amostra {
         Amostra {
             recebido,
@@ -323,7 +343,7 @@ mod testes {
     /// A medida de uma fonte que comeca em `comeco` bytes e recebe as
     /// amostras dadas.
     fn medindo(comeco: u64, amostras: &[(f64, u64)]) -> Medicao {
-        let mut medicao = Medicao::comecando_com(comeco);
+        let mut medicao = Medicao::comecando_com(comeco, TOTAL_DE_TESTE);
         for (segundos, recebido) in amostras {
             medicao.anotar(amostra(*segundos, *recebido));
         }
@@ -332,25 +352,25 @@ mod testes {
 
     #[test]
     fn a_barra_e_a_porcentagem_arredondam_para_baixo() {
-        let comeco = |recebido| montar(recebido, Ritmo::Medindo);
+        let comeco = |recebido| montar(recebido, TOTAL_DE_TESTE, Ritmo::Medindo);
 
-        // Sobre o pacote da `3.3.5-3`, de 512.345.611 bytes (WPC-658): 120 MB
-        // sao 24,56%, e um byte a menos que o pacote sao 99,99%.
-        assert!(comeco(0).starts_with("[░░░░░░░░░░░░░░░░░░░░]   0% · 0,0 de 488,6 MB"));
+        // Sobre o pacote de teste de 500 MiB: 120 MB sao 24% exatos, e um byte
+        // a menos que o pacote sao 99,99%.
+        assert!(comeco(0).starts_with("[░░░░░░░░░░░░░░░░░░░░]   0% · 0,0 de 500,0 MB"));
         assert!(
-            comeco(125_829_120).starts_with("[████░░░░░░░░░░░░░░░░]  24% · 120,0 de 488,6 MB"),
+            comeco(125_829_120).starts_with("[████░░░░░░░░░░░░░░░░]  24% · 120,0 de 500,0 MB"),
             "{}",
             comeco(125_829_120)
         );
         assert!(
-            comeco(512_345_610).starts_with("[███████████████████░]  99% · 488,6 de 488,6 MB"),
+            comeco(524_287_999).starts_with("[███████████████████░]  99% · 500,0 de 500,0 MB"),
             "{}",
-            comeco(512_345_610)
+            comeco(524_287_999)
         );
         assert!(
-            comeco(512_345_611).starts_with("[████████████████████] 100% · 488,6 de 488,6 MB"),
+            comeco(524_288_000).starts_with("[████████████████████] 100% · 500,0 de 500,0 MB"),
             "{}",
-            comeco(512_345_611)
+            comeco(524_288_000)
         );
     }
 
@@ -372,7 +392,7 @@ mod testes {
         let medicao = medindo(0, &[(0.0, 0), (10.0, 10_485_760), (30.0, 115_343_360)]);
         assert_eq!(
             com_o_rotulo(&medicao.linha_viva()),
-            "  Baixando Clonezilla ............. [████░░░░░░░░░░░░░░░░]  22% · 110,0 de 488,6 MB · 5,0 MB/s · faltam 2 min"
+            "  Baixando Clonezilla ............. [████░░░░░░░░░░░░░░░░]  22% · 110,0 de 500,0 MB · 5,0 MB/s · faltam 2 min"
         );
 
         // Com menos de 20 s, a janela e desde o comeco da fonte: 10 MB em 10 s.
@@ -385,7 +405,7 @@ mod testes {
 
         // A janela nunca fica mais curta que 20 s: com amostras a cada 1,5 s,
         // a referencia de 31 s e a de 10,5 s (20,5 s antes), e nao a de 12 s.
-        let mut medicao = Medicao::comecando_com(0);
+        let mut medicao = Medicao::comecando_com(0, TOTAL_DE_TESTE);
         for passo in 1..=20 {
             let segundos = passo as f64 * 1.5;
             medicao.anotar(amostra(segundos, (segundos * 1_000.0) as u64));
@@ -397,12 +417,12 @@ mod testes {
     #[test]
     fn mais_de_uma_hora_sai_em_horas_e_minutos() {
         // O critério 4: 16 MB no `.parcial`, 1.310.720 bytes nos últimos 20 s.
-        // Do pacote de 512.345.611 bytes faltam 7.561,8 s: 126,03 min, que
-        // arredondam para cima.
+        // Do pacote de teste faltam 7.744 s: 129,07 min, que arredondam para
+        // cima.
         let medicao = medindo(15_466_496, &[(20.0, 16_777_216)]);
         assert_eq!(
             com_o_rotulo(&medicao.linha_viva()),
-            "  Baixando Clonezilla ............. [░░░░░░░░░░░░░░░░░░░░]   3% · 16,0 de 488,6 MB · 64,0 KB/s · faltam 2 h 7 min"
+            "  Baixando Clonezilla ............. [░░░░░░░░░░░░░░░░░░░░]   3% · 16,0 de 500,0 MB · 64,0 KB/s · faltam 2 h 10 min"
         );
     }
 
@@ -411,7 +431,7 @@ mod testes {
         let parada = medindo(0, &[(0.0, 0), (10.0, 10_485_760), (15.0, 10_485_760)]);
         assert_eq!(
             com_o_rotulo(&parada.linha_viva()),
-            "  Baixando Clonezilla ............. [░░░░░░░░░░░░░░░░░░░░]   2% · 10,0 de 488,6 MB · 0 B/s · parada ha 5 s"
+            "  Baixando Clonezilla ............. [░░░░░░░░░░░░░░░░░░░░]   2% · 10,0 de 500,0 MB · 0 B/s · parada ha 5 s"
         );
 
         // Com 4 s sem crescer, a linha ainda estima.
@@ -445,14 +465,14 @@ mod testes {
         // mesa, com a CP 850: cada um avancou o cursor uma coluna, e uma
         // linha viva de 109 caracteres ocupou 109 colunas.
         let mut recebidos: Vec<u64> = (0..=1_000)
-            .map(|milesimo| TAMANHO_BYTES * milesimo / 1_000)
+            .map(|milesimo| TOTAL_DE_TESTE * milesimo / 1_000)
             .collect();
         for escala in [1u64, 1 << 10, 1 << 20] {
             for perto in [escala.saturating_sub(1), escala, escala + 1] {
                 recebidos.push(perto);
             }
         }
-        recebidos.extend([1, 99_999_999, 104_857_599, 104_857_600, TAMANHO_BYTES - 1]);
+        recebidos.extend([1, 99_999_999, 104_857_599, 104_857_600, TOTAL_DE_TESTE - 1]);
 
         let mut velocidades: Vec<f64> = Vec::new();
         for escala in [1u64, 1 << 10, 1 << 20, 1 << 30] {
@@ -481,23 +501,29 @@ mod testes {
             }
         };
         for &recebido in &recebidos {
-            medir(montar(recebido, Ritmo::Medindo));
-            medir(montar(recebido, Ritmo::Entregue(None)));
+            medir(montar(recebido, TOTAL_DE_TESTE, Ritmo::Medindo));
+            medir(montar(recebido, TOTAL_DE_TESTE, Ritmo::Entregue(None)));
             for segundos in [5, 59, 60, 999, 3_600] {
                 medir(montar(
                     recebido,
+                    TOTAL_DE_TESTE,
                     Ritmo::Parada(Duration::from_secs(segundos)),
                 ));
             }
             for &velocidade in &velocidades {
                 medir(montar(
                     recebido,
+                    TOTAL_DE_TESTE,
                     Ritmo::Baixando {
                         velocidade,
-                        faltam: falta_em(recebido, velocidade),
+                        faltam: falta_em(recebido, TOTAL_DE_TESTE, velocidade),
                     },
                 ));
-                medir(montar(recebido, Ritmo::Entregue(Some(velocidade))));
+                medir(montar(
+                    recebido,
+                    TOTAL_DE_TESTE,
+                    Ritmo::Entregue(Some(velocidade)),
+                ));
             }
         }
 
@@ -519,12 +545,12 @@ mod testes {
         // A borda dos critérios 8 e 10: a 64 KB/s, com 39.321.600 bytes
         // faltando, faltam exatamente 600 s, e a fonte continua; um byte a
         // mais e ela sai. `>=` no lugar de `>` passaria pelos outros testes,
-        // que ficam em 570 s e em 7.798 s. Os numeros sao do pacote de
-        // 512.345.611 bytes (WPC-658): 512.345.611 - 39.321.600 = 473.024.011.
-        let no_limite = medindo(471_713_291, &[(20.0, 473_024_011)]);
+        // que ficam em 576 s e em 7.980 s. Os numeros sao do pacote de teste
+        // de 524.288.000 bytes: 524.288.000 - 39.321.600 = 484.966.400.
+        let no_limite = medindo(483_655_680, &[(20.0, 484_966_400)]);
         assert_eq!(no_limite.lentidao(), None);
 
-        let um_byte_alem = medindo(471_713_290, &[(20.0, 473_024_010)]);
+        let um_byte_alem = medindo(483_655_679, &[(20.0, 484_966_399)]);
         assert!(
             matches!(
                 um_byte_alem.lentidao(),
@@ -541,7 +567,7 @@ mod testes {
     #[test]
     fn a_fonte_lenta_e_julgada_pelo_que_falta() {
         // O critério 8: 1.310.720 bytes em 20 s, do zero, sao 64 KB/s, e o
-        // que falta do pacote de 512.345.611 bytes levaria 7.798 s.
+        // que falta do pacote de teste levaria 7.980 s.
         let lenta = medindo(0, &[(20.0, 1_310_720)]);
         let lentidao = lenta
             .lentidao()
@@ -549,14 +575,14 @@ mod testes {
         assert_eq!(lentidao.velocidade(), 65_536);
         assert_eq!(
             lentidao.to_string(),
-            "lenta: faltariam 2 h 10 min a 64,0 KB/s"
+            "lenta: faltariam 2 h 13 min a 64,0 KB/s"
         );
 
         // E a linha da tela, na mesma amostra, diz os mesmos numeros.
         assert!(
             lenta
                 .linha_viva()
-                .ends_with(" · 64,0 KB/s · faltam 2 h 10 min"),
+                .ends_with(" · 64,0 KB/s · faltam 2 h 13 min"),
             "{}",
             lenta.linha_viva()
         );
@@ -577,10 +603,8 @@ mod testes {
 
     #[test]
     fn perto_do_fim_a_fonte_lenta_termina() {
-        // O critério 10: com 453 MB do pacote de 512.345.611 bytes e
-        // 64 KB/s, faltam 570 s. Era 500 MB do pacote da `3.3.3-15`, com
-        // 567 s, e o de agora nao chega a 500 MB (WPC-658).
-        let perto = medindo(473_694_208, &[(20.0, 475_004_928)]);
+        // O critério 10: com 464 MB do pacote de teste e 64 KB/s, faltam 576 s.
+        let perto = medindo(485_228_544, &[(20.0, 486_539_264)]);
         assert_eq!(perto.lentidao(), None);
         assert!(
             perto.linha_viva().ends_with(" · 64,0 KB/s · faltam 10 min"),
@@ -595,7 +619,7 @@ mod testes {
         // nada depois. A janela ainda ve os 5 MB, a 256 KB/s, e a fonte sai;
         // a linha viva diz `parada` desde os 6 s, e a de saida diz o mesmo,
         // no texto que o usuario escolheu.
-        let mut medicao = Medicao::comecando_com(0);
+        let mut medicao = Medicao::comecando_com(0, TOTAL_DE_TESTE);
         for segundos in 1..=20 {
             medicao.anotar(amostra(segundos as f64, 5_242_880));
         }
@@ -616,7 +640,7 @@ mod testes {
         // A borda: com 4 s sem crescer, a linha viva ainda estima, e a saida
         // traz a velocidade; com 5 s, as duas dizem `parada`.
         let a_64_kb_ate = |ultimo: u64| {
-            let mut medicao = Medicao::comecando_com(0);
+            let mut medicao = Medicao::comecando_com(0, TOTAL_DE_TESTE);
             for segundos in 1..=20 {
                 let recebido = segundos.min(ultimo) * 65_536;
                 medicao.anotar(amostra(segundos as f64, recebido));

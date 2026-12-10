@@ -914,7 +914,7 @@ fn tentar_a_fonte(
     }
     tela(&linha("Fonte", &valor));
 
-    let mut medicao = Medicao::comecando_com(antes);
+    let mut medicao = Medicao::comecando_com(antes, pacote::TAMANHO_BYTES);
     let mut linha_viva = LinhaViva::default();
     linha_viva.escrever(tela, &medicao.linha_viva());
 
@@ -1827,12 +1827,35 @@ mod testes {
         }
     }
 
+    /// O total do pacote como a tela o diz, na unidade da barra.
+    fn total_em_megabytes() -> String {
+        crate::formato::em_megabytes(pacote::TAMANHO_BYTES)
+    }
+
+    /// A linha viva que a [`Medicao`] escreve, com o rotulo, depois de
+    /// `amostras` (segundos, recebido) numa fonte que comecou com `comeco`
+    /// bytes, sobre o pacote de verdade.
+    ///
+    /// Desde a WPC-656 o que `andamento.rs` calcula (barra, porcentagem,
+    /// velocidade, quanto falta) tem os literais nos testes de la, sobre um
+    /// total fixo. Os testes daqui cobram a fiacao — que a linha da tela e a da
+    /// `Medicao`, com o total do pacote que o ARCA baixa — e nao refazem a
+    /// conta a cada pacote novo.
+    fn linha_viva_depois_de(comeco: u64, amostras: &[(f64, u64)]) -> String {
+        let mut medicao = Medicao::comecando_com(comeco, pacote::TAMANHO_BYTES);
+        for (segundos, recebido) in amostras {
+            medicao.anotar(amostra(*segundos, *recebido));
+        }
+        andamento::com_o_rotulo(&medicao.linha_viva())
+    }
+
     // ─────────── o pré-voo do `--iso`, e o disco que ele salva ───────────
 
     /// Onde um pacote baixado costuma estar de verdade — e o caminho tem
     /// espaço, que é metade das formas de digitá-lo errado.
-    const NA_PASTA_DE_DOWNLOADS: &str =
-        r"C:\Users\Ana Paula\Downloads\clonezilla-live-3.3.5-3-amd64.zip";
+    fn na_pasta_de_downloads() -> String {
+        format!(r"C:\Users\Ana Paula\Downloads\{}", pacote::ARQUIVO)
+    }
 
     /// Uma bancada onde o arquivo do `--iso` **está lá**, e o `certutil`
     /// responde o resumo que se pedir sobre ele.
@@ -1872,7 +1895,7 @@ mod testes {
         let erro = executar(
             &bancada.contexto(false),
             Some(1),
-            Some(Path::new(NA_PASTA_DE_DOWNLOADS)),
+            Some(Path::new(&na_pasta_de_downloads())),
         )
         .unwrap_err();
 
@@ -1896,7 +1919,7 @@ mod testes {
         // E a mensagem fala do caminho, que é o problema — e não do
         // `0x80070002`, que é o sintoma.
         let dito = erro.to_string();
-        assert!(dito.contains(NA_PASTA_DE_DOWNLOADS), "{dito}");
+        assert!(dito.contains(&na_pasta_de_downloads()), "{dito}");
         assert!(dito.contains("Nada foi apagado"), "{dito}");
     }
 
@@ -1909,7 +1932,7 @@ mod testes {
         let outra_versao = "1d76439d27aa20ec74a8e22c486dcfab67473b6fd6bbc7376a806fede0293b10";
         let bancada = com_o_pacote_em(
             "iso-divergente",
-            NA_PASTA_DE_DOWNLOADS,
+            &na_pasta_de_downloads(),
             outra_versao,
             ConsoleDeMentira::mudo(),
         );
@@ -1917,7 +1940,7 @@ mod testes {
         let erro = executar(
             &bancada.contexto(false),
             Some(1),
-            Some(Path::new(NA_PASTA_DE_DOWNLOADS)),
+            Some(Path::new(&na_pasta_de_downloads())),
         )
         .unwrap_err();
 
@@ -1941,15 +1964,15 @@ mod testes {
         // boota — e isso só se descobriria quando alguém precisasse dele.
         let mut bancada = Bancada::nova("iso-incompleto", ConsoleDeMentira::mudo());
         bancada.arquivos =
-            ArquivosEmMemoria::novo().com(NA_PASTA_DE_DOWNLOADS, "o zip, de mentira");
+            ArquivosEmMemoria::novo().com(na_pasta_de_downloads(), "o zip, de mentira");
         bancada.sistema = SistemaDeMentira::novo()
-            .com_resumo(NA_PASTA_DE_DOWNLOADS, pacote::SHA256)
+            .com_resumo(&na_pasta_de_downloads(), pacote::SHA256)
             .listando(0, "boot/grub/grub.cfg\nlive/vmlinuz\nlive/initrd.img\n");
 
         let erro = executar(
             &bancada.contexto(false),
             Some(1),
-            Some(Path::new(NA_PASTA_DE_DOWNLOADS)),
+            Some(Path::new(&na_pasta_de_downloads())),
         )
         .unwrap_err();
 
@@ -1974,7 +1997,7 @@ mod testes {
         // vale para o disco vale para o pacote.
         let bancada = com_o_pacote_em(
             "iso-bom",
-            NA_PASTA_DE_DOWNLOADS,
+            &na_pasta_de_downloads(),
             pacote::SHA256,
             ConsoleDeMentira::respondendo(&["s", "JMicron Generic"]),
         );
@@ -1986,7 +2009,7 @@ mod testes {
         let _ = executar(
             &bancada.contexto(false),
             Some(1),
-            Some(Path::new(NA_PASTA_DE_DOWNLOADS)),
+            Some(Path::new(&na_pasta_de_downloads())),
         );
 
         assert!(
@@ -2000,9 +2023,9 @@ mod testes {
         assert_eq!(
             bancada.sistema.resumidos(),
             vec![
-                PathBuf::from(NA_PASTA_DE_DOWNLOADS),
+                PathBuf::from(na_pasta_de_downloads()),
                 bancada.parcial(),
-                PathBuf::from(NA_PASTA_DE_DOWNLOADS)
+                PathBuf::from(na_pasta_de_downloads())
             ],
             "o pacote tem de ser conferido duas vezes: antes e depois do ponto sem volta"
         );
@@ -2336,7 +2359,7 @@ mod testes {
             escritas[..2],
             [
                 "  Fonte ........................... free.nchc.org.tw (oldstable) · retomando\n",
-                "  Baixando Clonezilla ............. [████░░░░░░░░░░░░░░░░]  24% · 120,0 de 488,6 MB · medindo",
+                linha_viva_depois_de(CENTO_E_VINTE_MB, &[]).as_str(),
             ],
             "{escritas:?}"
         );
@@ -2514,10 +2537,11 @@ mod testes {
         // começa no ponto em que o `.parcial` está: do zero, as duas dizem.
         let (_, tela) = bancada.pre_voo(false, None);
         assert!(
-            tela.starts_with(
+            tela.starts_with(&format!(
                 "  Fonte ........................... free.nchc.org.tw (oldstable)\n  \
-                 Baixando Clonezilla ............. [░░░░░░░░░░░░░░░░░░░░]   0% · 0,0 de 488,6 MB · medindo"
-            ),
+                 Baixando Clonezilla ............. [░░░░░░░░░░░░░░░░░░░░]   0% · 0,0 de {} MB · medindo",
+                total_em_megabytes()
+            )),
             "a execucao seguinte retomou a pagina: {tela}"
         );
     }
@@ -2715,19 +2739,23 @@ mod testes {
         assert_eq!(
             erro.to_string(),
             format!(
-                "faltam 489 MB para baixar o pacote, e {} tem 100 MB livres. Libere espaco e rode de novo. Nada foi apagado",
+                "faltam {} MB para baixar o pacote, e {} tem 100 MB livres. Libere espaco e rode de novo. Nada foi apagado",
+                pacote::TAMANHO_BYTES.div_ceil(pacote::MEGABYTE),
                 bancada.registro.pasta().display()
             )
         );
         assert!(bancada.sistema.baixados.borrow().is_empty());
 
-        // O que conta é o que falta: com 450 MB já no `.parcial`, faltam
-        // 38,6 MB, e 40 MB livres bastam.
+        // O que conta é o que falta: com 38 MB faltando no `.parcial`, 40 MB
+        // livres bastam.
         let mut bancada =
             Bancada::nova("sem-espaco-retomando", ConsoleDeMentira::mudo()).sem_pacote_guardado();
         let parcial = bancada.parcial();
-        bancada.arquivos =
-            ArquivosEmMemoria::novo().com_tamanho(&parcial, "o que ja veio", 450 * 1024 * 1024);
+        bancada.arquivos = ArquivosEmMemoria::novo().com_tamanho(
+            &parcial,
+            "o que ja veio",
+            pacote::TAMANHO_BYTES - 38 * 1024 * 1024,
+        );
         bancada.arquivos.espaco_livre = 40 * 1024 * 1024;
 
         let (pacote, _) = bancada.pre_voo(false, None);
@@ -2758,7 +2786,10 @@ mod testes {
         );
         assert_eq!(
             tela,
-            "  Pacote do Clonezilla ............ nao baixado · o preparo baixa 488,6 MB\n"
+            format!(
+                "  Pacote do Clonezilla ............ nao baixado · o preparo baixa {} MB\n",
+                total_em_megabytes()
+            )
         );
     }
 
@@ -2790,7 +2821,10 @@ mod testes {
             &AsImagens::NaoSeAplica,
         );
 
-        assert!(plano.contains("o Clonezilla 3.3.5-3 e o ARCA"), "{plano}");
+        assert!(
+            plano.contains(&format!("o Clonezilla {} e o ARCA", pacote::VERSAO)),
+            "{plano}"
+        );
         assert!(!plano.contains("baixa"), "{plano}");
     }
 
@@ -2806,7 +2840,7 @@ mod testes {
         // escrito na pasta, e a tela é a de antes.
         let mut bancada = com_o_pacote_em(
             "iso-com-guardado",
-            NA_PASTA_DE_DOWNLOADS,
+            &na_pasta_de_downloads(),
             pacote::SHA256,
             ConsoleDeMentira::respondendo(&["s", "JMicron Generic"]),
         );
@@ -2816,18 +2850,18 @@ mod testes {
             bancada.parcial(),
         );
         bancada.arquivos = ArquivosEmMemoria::novo()
-            .com(NA_PASTA_DE_DOWNLOADS, "o zip, de mentira")
+            .com(na_pasta_de_downloads(), "o zip, de mentira")
             .com(&guardado, O_PACOTE_GUARDADO);
         bancada.arquivos.espaco_livre = MUITO_ESPACO;
         bancada.sistema = SistemaDeMentira::novo()
-            .com_resumo(NA_PASTA_DE_DOWNLOADS, pacote::SHA256)
+            .com_resumo(&na_pasta_de_downloads(), pacote::SHA256)
             .com_resumo(&guardado.to_string_lossy(), pacote::SHA256);
 
-        let (pacote, tela) = bancada.pre_voo(false, Some(Path::new(NA_PASTA_DE_DOWNLOADS)));
+        let (pacote, tela) = bancada.pre_voo(false, Some(Path::new(&na_pasta_de_downloads())));
         let _ = executar(
             &bancada.contexto(false),
             Some(1),
-            Some(Path::new(NA_PASTA_DE_DOWNLOADS)),
+            Some(Path::new(&na_pasta_de_downloads())),
         );
 
         assert!(
@@ -2858,7 +2892,7 @@ mod testes {
         assert_eq!(tela, "  Pacote do Clonezilla ............ ok\n");
         assert_eq!(
             pacote.unwrap(),
-            PacoteDoPreVoo::DoIso(PathBuf::from(NA_PASTA_DE_DOWNLOADS))
+            PacoteDoPreVoo::DoIso(PathBuf::from(na_pasta_de_downloads()))
         );
     }
 
@@ -2888,12 +2922,12 @@ mod testes {
     fn com_um_iso_que_passa(etiqueta: &str, parcial: &str) -> Bancada {
         let mut bancada = com_o_pacote_em(
             etiqueta,
-            NA_PASTA_DE_DOWNLOADS,
+            &na_pasta_de_downloads(),
             pacote::SHA256,
             ConsoleDeMentira::mudo(),
         );
         bancada.sistema = SistemaDeMentira::novo()
-            .com_resumo(NA_PASTA_DE_DOWNLOADS, pacote::SHA256)
+            .com_resumo(&na_pasta_de_downloads(), pacote::SHA256)
             .com_resumo(&bancada.parcial().to_string_lossy(), parcial);
         bancada
     }
@@ -2914,7 +2948,7 @@ mod testes {
             bancada.guardado(),
             bancada.parcial(),
         );
-        let iso = PathBuf::from(NA_PASTA_DE_DOWNLOADS);
+        let iso = PathBuf::from(na_pasta_de_downloads());
 
         let (pacote, tela) = bancada.pre_voo(false, Some(&iso));
 
@@ -2957,7 +2991,7 @@ mod testes {
 
     #[test]
     fn um_iso_que_passa_substitui_o_guardado_que_nao_bate_depois_de_conferido() {
-        let iso = PathBuf::from(NA_PASTA_DE_DOWNLOADS);
+        let iso = PathBuf::from(na_pasta_de_downloads());
         for (parcial_resume, guardado_termina) in [
             (pacote::SHA256, "o zip, de mentira"),
             (OUTRA_VERSAO, "o pacote que nao bate"),
@@ -2973,7 +3007,7 @@ mod testes {
                 .com(&guardado, "o pacote que nao bate");
             bancada.arquivos.espaco_livre = MUITO_ESPACO;
             bancada.sistema = SistemaDeMentira::novo()
-                .com_resumo(NA_PASTA_DE_DOWNLOADS, pacote::SHA256)
+                .com_resumo(&na_pasta_de_downloads(), pacote::SHA256)
                 .com_resumo(&guardado.to_string_lossy(), OUTRA_VERSAO)
                 .com_resumo(&parcial.to_string_lossy(), parcial_resume);
 
@@ -3003,7 +3037,7 @@ mod testes {
 
     #[test]
     fn um_guardado_que_nao_se_deixa_medir_nao_e_tocado_pelo_iso() {
-        let iso = PathBuf::from(NA_PASTA_DE_DOWNLOADS);
+        let iso = PathBuf::from(na_pasta_de_downloads());
 
         // O `certutil` não resume o guardado.
         let mut bancada = com_um_iso_que_passa("guardado-sem-medida", pacote::SHA256);
@@ -3015,7 +3049,7 @@ mod testes {
         let recusa =
             "CertUtil: -hashfile comando FALHOU: 0x80070020 (WIN32: 32 ERROR_SHARING_VIOLATION)";
         bancada.sistema = SistemaDeMentira::novo()
-            .com_resumo(NA_PASTA_DE_DOWNLOADS, pacote::SHA256)
+            .com_resumo(&na_pasta_de_downloads(), pacote::SHA256)
             .com_resposta_do_certutil(&guardado.to_string_lossy(), -2147024864, recusa);
         let motivo = nao_resumiu(-2147024864, recusa);
 
@@ -3067,7 +3101,7 @@ mod testes {
 
     #[test]
     fn uma_copia_do_iso_que_nao_se_faz_vira_aviso_e_o_preparo_segue() {
-        let iso = PathBuf::from(NA_PASTA_DE_DOWNLOADS);
+        let iso = PathBuf::from(na_pasta_de_downloads());
         let cobrar = |bancada: &Bancada, tela: &str, motivo: &str| {
             assert_eq!(
                 tela,
@@ -3126,7 +3160,15 @@ mod testes {
         bancada.arquivos.espaco_livre = pacote::TAMANHO_BYTES - 1;
         let (pacote, tela) = bancada.pre_voo(false, Some(&iso));
         assert_eq!(pacote.unwrap(), PacoteDoPreVoo::DoIso(iso.clone()));
-        cobrar(&bancada, &tela, "precisa de 489 MB livres, e ha 488 MB");
+        cobrar(
+            &bancada,
+            &tela,
+            &format!(
+                "precisa de {} MB livres, e ha {} MB",
+                pacote::TAMANHO_BYTES.div_ceil(pacote::MEGABYTE),
+                (pacote::TAMANHO_BYTES - 1) / pacote::MEGABYTE
+            ),
+        );
         assert!(bancada.arquivos.copiados().is_empty(), "copiou sem espaco");
 
         // E com o tamanho exato do pacote, a cópia acontece.
@@ -3150,7 +3192,7 @@ mod testes {
         cobrar(
             &bancada,
             &tela,
-            "`clonezilla-live-3.3.5-3-amd64.zip` e uma pasta",
+            &format!("`{}` e uma pasta", pacote::ARQUIVO),
         );
         assert!(
             bancada.arquivos.copiados().is_empty(),
@@ -3161,7 +3203,7 @@ mod testes {
         // é zerada, porque não ter conseguido medir não é não bater.
         let mut bancada = com_um_iso_que_passa("copia-sem-medida", pacote::SHA256);
         bancada.sistema =
-            SistemaDeMentira::novo().com_resumo(NA_PASTA_DE_DOWNLOADS, pacote::SHA256);
+            SistemaDeMentira::novo().com_resumo(&na_pasta_de_downloads(), pacote::SHA256);
         let (pacote, tela) = bancada.pre_voo(false, Some(&iso));
         assert_eq!(pacote.unwrap(), PacoteDoPreVoo::DoIso(iso.clone()));
         cobrar(&bancada, &tela, CERTUTIL_SEM_O_ARQUIVO);
@@ -3209,7 +3251,7 @@ mod testes {
         // zerada.
         let mut bancada = com_um_iso_que_passa("copia-incompleta", pacote::SHA256);
         bancada.sistema = SistemaDeMentira::novo()
-            .com_resumo(NA_PASTA_DE_DOWNLOADS, pacote::SHA256)
+            .com_resumo(&na_pasta_de_downloads(), pacote::SHA256)
             .com_resumo(&bancada.parcial().to_string_lossy(), pacote::SHA256)
             .listando_em(
                 &bancada.parcial().to_string_lossy(),
@@ -3309,7 +3351,7 @@ mod testes {
             bancada.guardado(),
             bancada.parcial(),
         );
-        let iso = PathBuf::from(NA_PASTA_DE_DOWNLOADS);
+        let iso = PathBuf::from(na_pasta_de_downloads());
 
         let (pacote, tela) = bancada.pre_voo(false, Some(&iso));
 
@@ -3339,7 +3381,7 @@ mod testes {
         let mut bancada = com_um_iso_que_passa("iso-ate-o-fim", pacote::SHA256);
         bancada.console = ConsoleDeMentira::respondendo(&["s", "JMicron Generic"]);
         let (guardado, parcial) = (bancada.guardado(), bancada.parcial());
-        let iso = PathBuf::from(NA_PASTA_DE_DOWNLOADS);
+        let iso = PathBuf::from(na_pasta_de_downloads());
         let copia = PathBuf::from(format!(
             "{}:\\",
             o_que_o_particionamento_deixou().vault.letra
@@ -3380,25 +3422,25 @@ mod testes {
 
     #[test]
     fn um_iso_recusado_no_pre_voo_nao_escreve_na_pasta_do_arca() {
-        let iso = PathBuf::from(NA_PASTA_DE_DOWNLOADS);
+        let iso = PathBuf::from(na_pasta_de_downloads());
         let pasta_do_iso = PathBuf::from(A_PASTA_DE_DOWNLOADS);
 
         // NaoEstaLa, ResumoDivergente e PacoteIncompleto, num ArquivosEmMemoria.
         let ausente = Bancada::nova("recusa-ausente", ConsoleDeMentira::mudo());
         let divergente = com_o_pacote_em(
             "recusa-divergente",
-            NA_PASTA_DE_DOWNLOADS,
+            &na_pasta_de_downloads(),
             OUTRA_VERSAO,
             ConsoleDeMentira::mudo(),
         );
         let mut incompleto = com_o_pacote_em(
             "recusa-incompleto",
-            NA_PASTA_DE_DOWNLOADS,
+            &na_pasta_de_downloads(),
             pacote::SHA256,
             ConsoleDeMentira::mudo(),
         );
         incompleto.sistema = SistemaDeMentira::novo()
-            .com_resumo(NA_PASTA_DE_DOWNLOADS, pacote::SHA256)
+            .com_resumo(&na_pasta_de_downloads(), pacote::SHA256)
             .listando(0, "boot/grub/grub.cfg\nlive/vmlinuz\nlive/initrd.img\n");
         let mut pasta = Bancada::nova("recusa-pasta", ConsoleDeMentira::mudo());
         pasta.arquivos = ArquivosEmMemoria::novo().com_pasta_vazia(&pasta_do_iso);
@@ -3453,7 +3495,7 @@ mod testes {
 
     #[test]
     fn o_ensaio_com_iso_nao_copia_nem_fala_da_copia() {
-        let iso = PathBuf::from(NA_PASTA_DE_DOWNLOADS);
+        let iso = PathBuf::from(na_pasta_de_downloads());
         // Desde a WPC-670 a cópia que daria certo não ganha linha, no ensaio
         // nem no preparo de verdade.
         let copia_no_preparo = linha_do_iso();
@@ -3468,7 +3510,7 @@ mod testes {
                     .com(&guardado, "o pacote que nao bate");
                 bancada.arquivos.espaco_livre = MUITO_ESPACO;
                 bancada.sistema = SistemaDeMentira::novo()
-                    .com_resumo(NA_PASTA_DE_DOWNLOADS, pacote::SHA256)
+                    .com_resumo(&na_pasta_de_downloads(), pacote::SHA256)
                     .com_resumo(&guardado.to_string_lossy(), resumo);
             }
 
@@ -3491,7 +3533,7 @@ mod testes {
             .com(&guardado, O_PACOTE_GUARDADO);
         bancada.arquivos.espaco_livre = MUITO_ESPACO;
         bancada.sistema = SistemaDeMentira::novo()
-            .com_resumo(NA_PASTA_DE_DOWNLOADS, pacote::SHA256)
+            .com_resumo(&na_pasta_de_downloads(), pacote::SHA256)
             .com_resumo(&guardado.to_string_lossy(), pacote::SHA256);
         let (_, tela) = bancada.pre_voo(true, Some(&iso));
         assert_eq!(tela, linha_do_iso());
@@ -3527,7 +3569,7 @@ mod testes {
             format!(
                 "{}{}",
                 linha_do_iso(),
-                linha_da_copia("`clonezilla-live-3.3.5-3-amd64.zip` e uma pasta")
+                linha_da_copia(&format!("`{}` e uma pasta", pacote::ARQUIVO))
             )
         );
         assert_eq!(bancada.arquivos.escritos(), Vec::<PathBuf>::new());
@@ -3548,7 +3590,7 @@ mod testes {
             bancada.guardado(),
             bancada.parcial(),
         );
-        let iso = PathBuf::from(NA_PASTA_DE_DOWNLOADS);
+        let iso = PathBuf::from(na_pasta_de_downloads());
         let antigo = pasta.join("clonezilla-live-3.3.2-1-amd64.zip");
         let log = pasta.join("arca.log");
         bancada.arquivos = ArquivosEmMemoria::novo()
@@ -3558,7 +3600,7 @@ mod testes {
             .com(&log, "o registro");
         bancada.arquivos.espaco_livre = MUITO_ESPACO;
         bancada.sistema = SistemaDeMentira::novo()
-            .com_resumo(NA_PASTA_DE_DOWNLOADS, pacote::SHA256)
+            .com_resumo(&na_pasta_de_downloads(), pacote::SHA256)
             .com_resumo(&guardado.to_string_lossy(), OUTRA_VERSAO)
             .com_resumo(&parcial.to_string_lossy(), pacote::SHA256);
 
@@ -3724,8 +3766,11 @@ mod testes {
         assert_eq!(
             escritas[..2],
             [
-                "  Fonte ........................... free.nchc.org.tw (oldstable)\n",
-                "  Baixando Clonezilla ............. [░░░░░░░░░░░░░░░░░░░░]   0% · 0,0 de 488,6 MB · medindo",
+                "  Fonte ........................... free.nchc.org.tw (oldstable)\n".to_string(),
+                format!(
+                    "  Baixando Clonezilla ............. [░░░░░░░░░░░░░░░░░░░░]   0% · 0,0 de {} MB · medindo",
+                    total_em_megabytes()
+                ),
             ],
             "{escritas:?}"
         );
@@ -3770,7 +3815,10 @@ mod testes {
         );
         assert_eq!(
             viva[3],
-            "\r  Baixando Clonezilla ............. [████░░░░░░░░░░░░░░░░]  22% · 110,0 de 488,6 MB · 5,0 MB/s · faltam 2 min"
+            format!(
+                "\r{}",
+                linha_viva_depois_de(0, &[(0.0, 0), (10.0, 10_485_760), (30.0, 115_343_360)])
+            )
         );
     }
 
@@ -3795,7 +3843,10 @@ mod testes {
 
         assert_eq!(
             sem_a_sobra(&viva, 3),
-            "\r  Baixando Clonezilla ............. [░░░░░░░░░░░░░░░░░░░░]   2% · 10,0 de 488,6 MB · 0 B/s · parada ha 5 s"
+            format!(
+                "\r{}",
+                linha_viva_depois_de(0, &[(0.0, 0), (10.0, 10_485_760), (15.0, 10_485_760)])
+            )
         );
     }
 
@@ -3810,7 +3861,9 @@ mod testes {
                 crate::duplos::entregou(),
                 &[
                     amostra(0.0, 0),
-                    amostra(90.0, 407_488_011),
+                    // 100 MiB antes do fim, 20 s antes: a 5,0 MB/s, qualquer
+                    // que seja o pacote.
+                    amostra(90.0, pacote::TAMANHO_BYTES - 104_857_600),
                     amostra(110.0, pacote::TAMANHO_BYTES),
                 ],
             );
@@ -3822,7 +3875,10 @@ mod testes {
         let ultima = sem_a_sobra(&viva, viva.len() - 1);
         assert_eq!(
             ultima,
-            "\r  Baixando Clonezilla ............. [████████████████████] 100% · 488,6 de 488,6 MB · 5,0 MB/s"
+            format!(
+                "\r  Baixando Clonezilla ............. [████████████████████] 100% · {0} de {0} MB · 5,0 MB/s",
+                total_em_megabytes()
+            )
         );
         assert!(!viva.last().unwrap().contains("faltam"), "{viva:?}");
         // Logo depois da última escrita da linha viva vem o `\n` que a
@@ -3942,12 +3998,14 @@ mod testes {
                 primeira.url
             ),
             format!(
-                "fonte {} · parou de mandar por 60 s, com 120,0 MB de 488,6 MB · 125829120 bytes desta fonte",
-                segunda.url
+                "fonte {} · parou de mandar por 60 s, com 120,0 MB de {} MB · 125829120 bytes desta fonte",
+                segunda.url,
+                total_em_megabytes()
             ),
             format!(
-                "fonte {} · entregou · 386516491 bytes desta fonte",
-                terceira.url
+                "fonte {} · entregou · {} bytes desta fonte",
+                terceira.url,
+                pacote::TAMANHO_BYTES - CENTO_E_VINTE_MB
             ),
         ];
         assert_eq!(linhas.len(), 3, "{registrado}");
@@ -4043,7 +4101,9 @@ mod testes {
             "{tela}"
         );
         // A tela mostra o mesmo número que decide (Key decision 3).
-        assert!(tela.contains(" · 64,0 KB/s · faltam 2 h 10 min"), "{tela}");
+        let viva = linha_viva_depois_de(0, &[(0.0, 0), (20.0, VINTE_SEGUNDOS_A_64_KB)]);
+        let ritmo = &viva[viva.find(" · 64,0 KB/s").expect("a 64 KB/s ha ritmo")..];
+        assert!(tela.contains(ritmo), "{ritmo}: {tela}");
         assert!(
             tela.contains(
                 "  Fonte ........................... free.nchc.org.tw (stable) · retomando\n"
@@ -4093,16 +4153,23 @@ mod testes {
     fn uma_fonte_lenta_perto_do_fim_vai_ate_o_fim() {
         let mut bancada =
             Bancada::nova("perto-do-fim", ConsoleDeMentira::mudo()).sem_pacote_guardado();
+        // Faltam 576 s a 64 KB/s, o que a tela arredonda para 10 min e a fonte
+        // nao perde a vez. Contado de tras para frente, e nao do zero, para que
+        // valha para qualquer pacote.
+        let faltam_576_s = 576 * 65_536;
         let parcial = bancada.parcial();
-        bancada.arquivos =
-            ArquivosEmMemoria::novo().com_tamanho(&parcial, "quase tudo", 473_694_208);
+        bancada.arquivos = ArquivosEmMemoria::novo().com_tamanho(
+            &parcial,
+            "quase tudo",
+            pacote::TAMANHO_BYTES - faltam_576_s - VINTE_SEGUNDOS_A_64_KB,
+        );
         bancada.arquivos.espaco_livre = MUITO_ESPACO;
         bancada.sistema = SistemaDeMentira::novo()
             .com_resumo(&parcial.to_string_lossy(), pacote::SHA256)
             .baixando_de(
                 pacote::FONTES[0].url,
                 crate::duplos::entregou(),
-                &[amostra(20.0, 475_004_928)],
+                &[amostra(20.0, pacote::TAMANHO_BYTES - faltam_576_s)],
             );
 
         let (pacote, tela) = bancada.pre_voo(false, None);
@@ -4386,6 +4453,13 @@ mod testes {
         let (pacote, _) = bancada.pre_voo(false, None);
         assert!(pacote.is_ok(), "{pacote:?}");
 
+        // O literal de `faltariam` esta em `andamento.rs`, sobre um total fixo;
+        // aqui cobra-se que o log diz o que a `Medicao` julga com o pacote de
+        // verdade.
+        let mut medicao = Medicao::comecando_com(0, pacote::TAMANHO_BYTES);
+        medicao.anotar(amostra(20.0, VINTE_SEGUNDOS_A_64_KB));
+        let lentidao = medicao.lentidao().expect("a 64 KB/s, do zero, e lenta");
+
         let registrado = bancada.registrado();
         let linhas: Vec<&str> = registrado
             .lines()
@@ -4393,7 +4467,7 @@ mod testes {
             .collect();
         let esperadas = [
             format!(
-                "fonte {} · lenta: faltariam 2 h 10 min a 64,0 KB/s · 1310720 bytes desta fonte",
+                "fonte {} · {lentidao} · 1310720 bytes desta fonte",
                 oldstable.url
             ),
             format!(
@@ -4405,8 +4479,9 @@ mod testes {
                 sourceforge.url
             ),
             format!(
-                "fonte {} · entregou · 511034891 bytes desta fonte",
-                oldstable.url
+                "fonte {} · entregou · {} bytes desta fonte",
+                oldstable.url,
+                pacote::TAMANHO_BYTES - VINTE_SEGUNDOS_A_64_KB
             ),
         ];
         assert_eq!(linhas.len(), 4, "{registrado}");
@@ -4508,7 +4583,10 @@ mod testes {
         // arquivo que o `--iso` nomeia não está ali.
         let mut bancada = Bancada::nova("iso-pasta-sem-pacote", ConsoleDeMentira::mudo());
         bancada.arquivos = ArquivosEmMemoria::novo().com(
-            r"C:\Users\Ana Paula\Downloads\clonezilla-live-3.3.5-3-amd64.iso",
+            format!(
+                r"C:\Users\Ana Paula\Downloads\clonezilla-live-{}-amd64.iso",
+                pacote::VERSAO
+            ),
             "o iso, de mentira",
         );
 
@@ -4530,7 +4608,7 @@ mod testes {
         for trecho in [
             r"C:\Users\Ana Paula\Downloads",
             "e uma pasta",
-            "clonezilla-live-3.3.5-3-amd64.zip",
+            pacote::ARQUIVO,
             "nao esta nela",
             "Nada foi apagado",
         ] {
@@ -4559,7 +4637,7 @@ mod testes {
         // o zip, e o console responde a pergunta e o modelo.
         let bancada = com_o_pacote_em(
             "iso-pasta-com-pacote",
-            NA_PASTA_DE_DOWNLOADS,
+            &na_pasta_de_downloads(),
             pacote::SHA256,
             ConsoleDeMentira::respondendo(&["s", "JMicron Generic"]),
         );
@@ -4584,7 +4662,7 @@ mod testes {
         let dito = erro.to_string();
         for trecho in [
             "e uma pasta",
-            r"C:\Users\Ana Paula\Downloads\clonezilla-live-3.3.5-3-amd64.zip",
+            na_pasta_de_downloads().as_str(),
             "Nada foi apagado",
         ] {
             assert!(dito.contains(trecho), "falta `{trecho}`: {dito}");
@@ -4618,7 +4696,7 @@ mod testes {
         // círculo.
         let mut bancada = Bancada::nova("iso-pasta-com-pasta", ConsoleDeMentira::mudo());
         bancada.arquivos = ArquivosEmMemoria::novo().com(
-            r"C:\Users\Ana Paula\Downloads\clonezilla-live-3.3.5-3-amd64.zip\live\vmlinuz",
+            format!(r"{}\live\vmlinuz", na_pasta_de_downloads()),
             "o kernel, de mentira",
         );
 
@@ -4648,7 +4726,7 @@ mod testes {
 
         let mut bancada = Bancada::nova("iso-pasta-sem-dispositivo", console());
         bancada.arquivos =
-            ArquivosEmMemoria::novo().com(NA_PASTA_DE_DOWNLOADS, "o zip, de mentira");
+            ArquivosEmMemoria::novo().com(na_pasta_de_downloads(), "o zip, de mentira");
 
         let erro = executar(
             &bancada.contexto(false),
@@ -4694,7 +4772,7 @@ mod testes {
         // dele não promete nada — ali o disco já foi.
         let mut bancada = Bancada::nova("iso-pasta-no-passo-7", ConsoleDeMentira::mudo());
         bancada.arquivos =
-            ArquivosEmMemoria::novo().com(NA_PASTA_DE_DOWNLOADS, "o zip, de mentira");
+            ArquivosEmMemoria::novo().com(na_pasta_de_downloads(), "o zip, de mentira");
 
         let erro = obter_o_pacote(
             &bancada.contexto(false),
@@ -4732,15 +4810,19 @@ mod testes {
         // que o usuário aprovou em 29/09/2026.
         let bancada = Bancada::nova("iso-ilegivel", ConsoleDeMentira::mudo());
         let arquivos = ArquivosQueRecusam::com(
-            NA_PASTA_DE_DOWNLOADS,
+            na_pasta_de_downloads(),
             std::io::ErrorKind::PermissionDenied,
             "Acesso negado. (os error 5)",
         );
         let mut contexto = bancada.contexto(false);
         contexto.arquivos = &arquivos;
 
-        let erro =
-            executar(&contexto, Some(1), Some(Path::new(NA_PASTA_DE_DOWNLOADS))).unwrap_err();
+        let erro = executar(
+            &contexto,
+            Some(1),
+            Some(Path::new(&na_pasta_de_downloads())),
+        )
+        .unwrap_err();
 
         match &erro {
             Erro::PacoteRecusado(recusa @ pacote::RecusaDoPacote::NaoDeuParaOlhar { .. }) => {
