@@ -317,11 +317,12 @@ pub fn julgar(
         disco: disco.clone(),
         plano: PlanoDeParticoes {
             indice_do_disco: disco.indice,
-            // O `vault_bytes` e uma **estimativa** aqui: quem sabe quanto sobra
-            // de verdade e o Windows, depois de escrever a tabela, e o
-            // adaptador o recalcula pelo espaco livre real. O numero desta
-            // struct existe para a tela poder dizer o tamanho antes de agir, e
-            // por isso ele desconta o que a tabela cobra — ver
+            // O `vault_bytes` e uma **estimativa**, e o script do adaptador
+            // a usa como `-Size` da `ARCAVAULT`: ele nao relê o espaco livre
+            // que o Windows reporta depois de escrever a tabela. Ate
+            // 10/12/2026 (WPC-656) este comentario dizia o contrario. Num
+            // disco em que a tabela cobra mais do que `ALINHAMENTO_BYTES`, e
+            // a `ARCABOOT`, que fica com o que sobra, quem encolhe — ver
             // [`ALINHAMENTO_BYTES`].
             vault_bytes: disco
                 .tamanho_bytes
@@ -346,13 +347,25 @@ pub fn julgar(
 /// **A GPT cobra menos**, e não mais, apesar de ter duas cópias da tabela — o
 /// que surpreende e é o que está medido.
 ///
-/// Os dois discos medidos têm o mesmo tamanho, então esta medição **não**
-/// separa "a GPT cobra 1.400.832" de "a GPT cobra isso num disco deste
-/// tamanho". A GPT tem 128 entradas de tamanho fixo, o que sugere a primeira
-/// leitura, mas sugerir não é medir — e é por isso que o número entra só na
-/// **estimativa** que a tela imprime. Quem manda no tamanho de verdade é o
-/// espaço livre que o Windows reporta na hora, e o adaptador o lê em vez de
-/// calcular.
+/// # A GPT não cobra um valor fixo (WPC-690, 09/12/2026)
+///
+/// Os dois discos de 25/08/2026 têm o mesmo tamanho, e por isso aquela medição
+/// não separava "a GPT cobra 1.400.832" de "a GPT cobra isso num disco deste
+/// tamanho". A de 09/12/2026 separou: no Kingston DataTraveler 70, de
+/// 123.983.626.240 bytes, o `LargestFreeExtent` com a GPT vazia deu
+/// 123.981.529.088, ou seja, **2.097.152 bytes a menos**
+/// (`recursos/capturas/medicao-gpt-removivel-2026-12-09.txt`). Os dois números
+/// medidos, 1.400.832 e 2.097.152, são do mesmo tipo de tabela em discos de
+/// tamanhos diferentes.
+///
+/// **O adaptador não corrige isso.** `script_do_particionamento`, em
+/// `adaptadores/windows/particionador.rs`, cria a `ARCAVAULT` com `-Size`
+/// igual ao `vault_bytes` do plano, que desconta 1.400.832, e cria a
+/// `ARCABOOT` com `-UseMaximumSize`. No DataTraveler 70 sobraram 1.048.576 bytes
+/// a menos para a `ARCABOOT`: ela saiu com 1.676.673.024 bytes, que são 1599
+/// MiB, e não os 1600 MiB de [`ARCABOOT_BYTES`]. Ninguém vê isso na tela, e o
+/// Clonezilla cabe com folga. Por isso o conserto ficou nos comentários, e não
+/// no script.
 const ALINHAMENTO_BYTES: u64 = 1_400_832;
 
 /// Os discos desta máquina repartidos entre o que se pode preparar e o que
@@ -680,9 +693,10 @@ mod testes {
         // ao byte.
         //
         // Nao e coincidencia nem sorte: e `ALINHAMENTO_BYTES` ter vindo da
-        // mesma medicao. Se um dia a estimativa e a releitura divergirem, e
-        // aqui que se descobre por que — e continua sendo a releitura que
-        // manda, porque o adaptador le o espaco livre real em vez de calcular.
+        // mesma medicao, e por isso so vale para discos desse tamanho. No
+        // DataTraveler 70, de 124 GB, a GPT cobrou 2.097.152 e a `ARCABOOT`
+        // saiu com 1599 MiB (ver `ALINHAMENTO_BYTES`): o script usa a conta
+        // do plano como `-Size`, e nao relê o espaco livre.
         const DISCO_DO_MARCO: u64 = 256_060_514_304;
         const VAULT_MEDIDA: u64 = 254_381_391_872;
 
