@@ -38,7 +38,7 @@
 //! displayorder {novo} /remove`, conferido por releitura. Tirar não quebra o
 //! armar: o `bootsequence` funciona sobre uma entrada fora da ordem (ADR-0007).
 
-use crate::erro::{Erro, Resultado};
+use crate::erro::{Erro, EscritaNoFirmware, Resultado};
 use crate::firmware::{self, Alvo};
 use crate::portas::Firmware;
 use crate::registro::Registro;
@@ -420,6 +420,7 @@ fn tirar_da_ordem(
 
     if sumiu_alguma_outra {
         return Err(Erro::OrdemPermanenteAlterada {
+            durante: EscritaNoFirmware::CriarAEntrada,
             antes: antes.ordem_permanente.join(", "),
             depois: depois.ordem_permanente.join(", "),
         });
@@ -775,8 +776,15 @@ mod testes {
 
         let erro = criar_a_entrada(&ferramenta, 'R', &antes)
             .expect_err("a `{outra}` sumiu da ordem entre a leitura de antes e a de depois");
+        // WPC-698: aqui nada foi armado, e a tela nao fala em desarmar.
         assert!(
-            matches!(erro, Erro::OrdemPermanenteAlterada { .. }),
+            matches!(
+                erro,
+                Erro::OrdemPermanenteAlterada {
+                    durante: EscritaNoFirmware::CriarAEntrada,
+                    ..
+                }
+            ),
             "{erro:?}"
         );
     }

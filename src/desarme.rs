@@ -54,7 +54,7 @@
 //! **arquivo**, e nao distingue os dois casos — dai valer deixar isto escrito
 //! onde alguem va procurar.
 
-use crate::erro::{Erro, Resultado};
+use crate::erro::{Erro, EscritaNoFirmware, Resultado};
 use crate::firmware;
 use crate::grub;
 use crate::portas::{Arquivos, Firmware};
@@ -232,6 +232,7 @@ fn limpar_a_marca(
     // chance de pegar um `bcdedit` que tenha mexido no que nao devia.
     if depois.ordem_permanente != antes.ordem_permanente {
         return Err(Erro::OrdemPermanenteAlterada {
+            durante: EscritaNoFirmware::Desarmar,
             antes: antes.ordem_permanente.join(", "),
             depois: depois.ordem_permanente.join(", "),
         });
@@ -412,7 +413,12 @@ mod testes {
             );
 
         match executar(&arquivos, &ferramenta, Path::new(GRUB)).unwrap_err() {
-            Erro::OrdemPermanenteAlterada { antes, depois } => {
+            Erro::OrdemPermanenteAlterada {
+                durante,
+                antes,
+                depois,
+            } => {
+                assert_eq!(durante, EscritaNoFirmware::Desarmar);
                 assert_eq!(antes, "{bootmgr}");
                 assert_eq!(depois, "{outra-coisa}");
             }

@@ -55,7 +55,7 @@
 
 use crate::computador::NumeroDaPlaca;
 use crate::dispositivo::Dispositivo;
-use crate::erro::{Erro, Resultado};
+use crate::erro::{Erro, EscritaNoFirmware, Resultado};
 use crate::estado::{self, Estado, MomentoDoArmar};
 use crate::firmware::{self, Alvo, EntradaDeFirmware, Procedencia};
 use crate::grub;
@@ -524,6 +524,7 @@ fn marcar_o_boot_unico(
     // sobre um computador cuja configuracao de boot ele mudou para sempre.
     if depois.ordem_permanente != antes.ordem_permanente {
         return Err(Erro::OrdemPermanenteAlterada {
+            durante: EscritaNoFirmware::Armar,
             antes: antes.ordem_permanente.join(", "),
             depois: depois.ordem_permanente.join(", "),
         });
@@ -1038,7 +1039,13 @@ mod testes {
         let erro = marcar_o_boot_unico(&ferramenta, GUID, &outra_ordem)
             .expect_err("a ordem permanente mudou");
         assert!(
-            matches!(erro, Erro::OrdemPermanenteAlterada { .. }),
+            matches!(
+                erro,
+                Erro::OrdemPermanenteAlterada {
+                    durante: EscritaNoFirmware::Armar,
+                    ..
+                }
+            ),
             "C-5 vem antes de saber de quem e o slot: {erro:?}"
         );
     }
@@ -1249,7 +1256,14 @@ mod testes {
             );
 
         match armar_com(&arquivos, &ferramenta).unwrap_err() {
-            Erro::OrdemPermanenteAlterada { antes, depois } => {
+            Erro::OrdemPermanenteAlterada {
+                durante,
+                antes,
+                depois,
+            } => {
+                // WPC-698: a tela diz que o dispositivo ficou armado, e nao
+                // "durante o desarmar" — o `grub.cfg` ja esta gravado aqui.
+                assert_eq!(durante, EscritaNoFirmware::Armar);
                 assert_eq!(antes, "{bootmgr}");
                 assert!(depois.contains("f4057bd0"), "veio {depois}");
             }

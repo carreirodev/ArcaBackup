@@ -433,10 +433,21 @@ pub enum Erro {
     )]
     FirmwareIlegivel { alvo: &'static str },
 
-    /// C-5: a ordem permanente de boot mudou durante o desarmar, que nao tem
-    /// nada que ver com ela.
-    #[error("a ordem de boot do computador mudou durante o desarmar. Confira com: arca status")]
-    OrdemPermanenteAlterada { antes: String, depois: String },
+    /// C-5: a ordem permanente de boot mudou durante uma escrita no firmware
+    /// que nao tem nada que ver com ela.
+    ///
+    /// Ate a WPC-698 (10/12/2026) o texto dizia "durante o desarmar" nas tres
+    /// escritas que conferem a ordem, e so uma delas desarma. A do armar e a
+    /// que custava: quando ela recusa, o `grub.cfg` e o boot unico ja estao
+    /// gravados, e quem lia "desarmar" nao ficava sabendo que o proximo
+    /// reinicio roda a receita. O texto de cada escrita esta em
+    /// `mensagem_da_ordem_alterada`.
+    #[error("{}", mensagem_da_ordem_alterada(.durante))]
+    OrdemPermanenteAlterada {
+        durante: EscritaNoFirmware,
+        antes: String,
+        depois: String,
+    },
 
     /// C-13: mandou-se pôr o `{bootmgr}` no topo da ordem permanente, e a
     /// releitura mostra outra coisa em primeiro.
@@ -620,6 +631,45 @@ fn mensagem_de_dispositivos_demais(
     )
 }
 
+/// A escrita no firmware durante a qual a ordem permanente mudou (C-5).
+///
+/// Cada uma deixa o dispositivo num estado diferente quando a conferencia
+/// recusa, e a tela diz o que fazer a partir dele.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EscritaNoFirmware {
+    /// A marca de boot unico, a ultima das tres gravacoes do armar.
+    Armar,
+    /// A entrada de boot do ARCA saindo da ordem, no `arca prepare` e no
+    /// `arca sondar`, antes de qualquer armar.
+    CriarAEntrada,
+    /// A marca de boot unico sendo apagada.
+    Desarmar,
+}
+
+/// O texto de [`Erro::OrdemPermanenteAlterada`], que segue o das recusas
+/// vizinhas de cada escrita (WPC-698, 10/12/2026).
+///
+/// No armar, o `estado.json` e o `grub.cfg` ja foram gravados e o boot unico
+/// ja foi pedido quando a releitura mostra a ordem mudada: o texto diz que o
+/// dispositivo ficou armado e manda desarmar, como o de
+/// [`Erro::BootUnicoNaoArmou`]. Ao criar a entrada nada foi armado ainda, como
+/// diz o de [`Erro::AlvoDoFirmwareRecusado`], que sai do mesmo lugar. Os tres
+/// textos deixam a ordem de antes e a de depois para o `arca.log`, que
+/// registra a forma de depuracao do erro.
+fn mensagem_da_ordem_alterada(durante: &EscritaNoFirmware) -> &'static str {
+    match durante {
+        EscritaNoFirmware::Armar => {
+            "a ordem de boot do computador mudou ao armar, e o computador nao foi reiniciado. O dispositivo ficou armado. Rode: arca desarmar"
+        }
+        EscritaNoFirmware::CriarAEntrada => {
+            "a ordem de boot do computador mudou ao criar a entrada de boot do ARCA. Nada foi armado. Confira com: arca status"
+        }
+        EscritaNoFirmware::Desarmar => {
+            "a ordem de boot do computador mudou durante o desarmar. Confira com: arca status"
+        }
+    }
+}
+
 /// A recusa do pacote como o `erro:` a mostra.
 ///
 /// As de PR-1 e PR-2 dizem por que o pacote nao serve, e o prefixo diz que ele
@@ -752,6 +802,35 @@ mod testes {
             ordem.to_string(),
             "o Windows nao voltou para o topo da ordem de boot. Remova o dispositivo antes de \
              religar"
+        );
+    }
+
+    #[test]
+    fn a_ordem_que_mudou_diz_o_que_ficou_de_cada_escrita() {
+        // WPC-698 (10/12/2026): as tres escritas no firmware diziam "durante o
+        // desarmar", e duas delas nao desarmam. No armar o texto escondia o
+        // pior: o `grub.cfg` e o boot unico ja estavam gravados, e o proximo
+        // reinicio rodaria a receita. Os textos seguem os das recusas vizinhas
+        // de cada escrita.
+        let ordem = |durante| Erro::OrdemPermanenteAlterada {
+            durante,
+            antes: "{bootmgr}, {outra}".to_string(),
+            depois: "{bootmgr}".to_string(),
+        };
+
+        assert_eq!(
+            ordem(EscritaNoFirmware::Armar).to_string(),
+            "a ordem de boot do computador mudou ao armar, e o computador nao foi reiniciado. \
+             O dispositivo ficou armado. Rode: arca desarmar"
+        );
+        assert_eq!(
+            ordem(EscritaNoFirmware::CriarAEntrada).to_string(),
+            "a ordem de boot do computador mudou ao criar a entrada de boot do ARCA. Nada foi \
+             armado. Confira com: arca status"
+        );
+        assert_eq!(
+            ordem(EscritaNoFirmware::Desarmar).to_string(),
+            "a ordem de boot do computador mudou durante o desarmar. Confira com: arca status"
         );
     }
 

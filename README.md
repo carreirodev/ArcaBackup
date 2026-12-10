@@ -2504,6 +2504,30 @@ O comando desarma e encerra o job de qualquer forma — ausência de desfecho é
 
 O `bcdedit` respondeu "êxito" sem ter feito nada — é o modo de falha medido desde o começo deste projeto, e é por isso que **toda escrita no firmware é conferida com uma releitura**. Rode `arca status` e confira o firmware antes de reiniciar.
 
+### `a ordem de boot do computador mudou ao armar`, e as outras duas
+
+As escritas do ARCA no firmware releem a ordem permanente e a comparam com a de antes, porque nenhuma delas tem por que mexer nela (C-5). Quando a ordem mudou, a mensagem diz em qual escrita:
+
+```
+erro: a ordem de boot do computador mudou ao armar, e o computador nao foi reiniciado. O dispositivo ficou armado. Rode: arca desarmar
+```
+
+**É a que pede pressa.** O `grub.cfg` já tem a receita e o boot único já foi pedido: o próximo reinício roda a operação, que pode ser uma restauração. Rode `arca desarmar` antes de reiniciar.
+
+```
+erro: a ordem de boot do computador mudou ao criar a entrada de boot do ARCA. Nada foi armado. Confira com: arca status
+```
+
+Sai do `arca prepare` e do `arca sondar`, ao tirar da ordem a entrada que o `bcdedit` acabou de criar: uma entrada que estava na ordem no começo do comando não está mais nela.
+
+```
+erro: a ordem de boot do computador mudou durante o desarmar. Confira com: arca status
+```
+
+Sai de todo comando que desarma. Até 10/12/2026 este era o texto das três (WPC-698).
+
+Nos três casos o `arca status` mostra a ordem de agora, e a de antes fica no `arca.log`. O ARCA não refaz a ordem de antes (ADR-0009).
+
 ### `a entrada de boot do ARCA nao ficou apontando para o Clonezilla` e `a entrada de boot deste computador nao aceitou apontar para o dispositivo`
 
 A rejeição silenciosa: o `bcdedit` aceitou o comando, respondeu "êxito" e não gravou, e a releitura mostrou o valor antigo. A primeira mensagem é do caminho do carregador, e manda rodar o comando de novo. A segunda é de para onde a entrada aponta, e sai assim no fim do `arca prepare`, no `arca sondar` ao criar a entrada e em todo comando que arma:
