@@ -192,36 +192,20 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
     };
     computador::gravar(contexto.arquivos, &raiz_do_vault, &este)?;
 
-    let armado = armar::executar(
-        contexto.arquivos,
-        contexto.firmware,
-        contexto.entropia,
-        contexto.relogio,
+    // Armado e sem reiniciar, o proximo reinicio, seja qual for a causa, boota
+    // no dispositivo e roda a sondagem. A mensagem de falha diz as duas saidas.
+    super::armar_avisar_e_reiniciar(
+        contexto,
         &armar::Pedir {
             dispositivo: &dispositivo,
             operacao: OperacaoPedida::Sondagem,
             computador: &placa,
         },
-    )?;
-
-    contexto.registro.info(format!(
-        "armada sondagem de `{}` · selo {} · {} · desfecho em {}",
-        este.nome,
-        armado.selo,
-        armar::montar_a_entrada_para_o_registro(&armado),
-        armado.pasta_do_desfecho
-    ));
-
-    print!("{}", montar_o_armado(&armado));
-
-    // Armado e sem reiniciar, o proximo reinicio, seja qual for a causa, boota
-    // no dispositivo e roda a sondagem. A tela diz as duas saidas.
-    contexto.sistema.reiniciar().inspect_err(|_| {
-        eprintln!(
-            "\nO computador nao reiniciou, e o dispositivo ficou armado.\n\
-             Reinicie para sondar, ou desfaca com:  arca desarmar"
-        );
-    })
+        &format!("armada sondagem de `{}`", este.nome),
+        montar_o_armado,
+        "\nO computador nao reiniciou, e o dispositivo ficou armado.\n\
+         Reinicie para sondar, ou desfaca com:  arca desarmar",
+    )
 }
 
 /// O que o cabecalho do `arca sondar` mostra.

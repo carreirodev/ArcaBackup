@@ -257,15 +257,20 @@ fn quebrar(frase: &str) -> Vec<String> {
 }
 
 /// A ultima coluna: o veredito de uma imagem, ou a palavra que diz que aquilo
-/// nao e uma.
-fn parecer(especie: &Especie) -> &'static str {
+/// nao e uma. E a mesma coluna na lista do `arca restore`.
+///
+/// A reprovacao vai em maiuscula, como nas telas do `arca resultado` e do
+/// `arca verify`: e o unico parecer que pede atencao. Ate 10/12/2026
+/// (WPC-704) havia uma copia desta funcao no `restore.rs`, e as duas tinham
+/// divergido — `reprovada` aqui, `REPROVADA` la.
+pub fn parecer(especie: &Especie) -> &'static str {
     match especie {
         Especie::Imagem {
             veredito: Some(Veredito::Aprovada),
         } => "aprovada",
         Especie::Imagem {
             veredito: Some(Veredito::Reprovada),
-        } => "reprovada",
+        } => "REPROVADA",
         // Imagem nao verificada e suposicao: dizer isso e melhor do que
         // deixar a coluna vazia.
         Especie::Imagem { veredito: None } => "sem veredito",
@@ -710,13 +715,17 @@ mod testes {
 
     #[test]
     fn imagem_reprovada_aparece_reprovada() {
+        // Em maiuscula, como na lista do `arca restore` e nas telas do
+        // `arca resultado` e do `arca verify`: a reprovacao e o unico parecer
+        // que pede atencao. Ate 10/12/2026 (WPC-704) esta lista dizia
+        // `reprovada`, de uma copia da funcao que tinha divergido da outra.
         let pastas = vec![imagem(
             "2026-08-22_Apps",
             "2026-08-22T09:14:02",
             1024,
             Some(Veredito::Reprovada),
         )];
-        assert!(montar(&pastas, 0, Descricoes::Mostrar).contains("· reprovada"));
+        assert!(montar(&pastas, 0, Descricoes::Mostrar).contains("· REPROVADA"));
     }
 
     #[test]

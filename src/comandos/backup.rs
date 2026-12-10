@@ -273,11 +273,8 @@ fn armar_e_reiniciar(
     // passou por aqui.
     confirmar(contexto, nome)?;
 
-    let armado = armar::executar(
-        contexto.arquivos,
-        contexto.firmware,
-        contexto.entropia,
-        contexto.relogio,
+    super::armar_avisar_e_reiniciar(
+        contexto,
         &armar::Pedir {
             dispositivo,
             operacao: OperacaoPedida::Backup {
@@ -286,27 +283,11 @@ fn armar_e_reiniciar(
             },
             computador: placa,
         },
-    )?;
-
-    contexto.registro.info(format!(
-        "armado `{nome}` · selo {} · disco {disco} · {} · desfecho em {}",
-        armado.selo,
-        armar::montar_a_entrada_para_o_registro(&armado),
-        armado.pasta_do_desfecho
-    ));
-
-    print!("{}", montar_o_armado(&armado));
-
-    // C-9, e so entao o reinicio. Um erro do `shutdown` chega aqui com o
-    // dispositivo **armado**, e a mensagem tem de dizer isso: o computador
-    // continua no Windows e o proximo reinicio, venha de onde vier, vai para o
-    // dispositivo.
-    contexto.sistema.reiniciar().inspect_err(|_| {
-        eprintln!(
-            "\nO computador nao reiniciou, e o backup ficou armado para o proximo reinicio.\n\
-             Para desfazer: arca desarmar"
-        );
-    })
+        &format!("armado `{nome}` · disco {disco}"),
+        montar_o_armado,
+        "\nO computador nao reiniciou, e o backup ficou armado para o proximo reinicio.\n\
+         Para desfazer: arca desarmar",
+    )
 }
 
 /// S-2: o nome da imagem por extenso, lido do console.

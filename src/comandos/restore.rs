@@ -528,7 +528,7 @@ pub fn montar_a_lista(oferta: &Oferta) -> String {
             pasta.nome,
             crate::formato::dia_e_mes(pasta.modificado_em),
             tamanho(pasta.tamanho_bytes),
-            parecer(&pasta.especie),
+            super::list::parecer(&pasta.especie),
         ));
     }
 
@@ -567,30 +567,17 @@ pub fn montar_a_lista(oferta: &Oferta) -> String {
     saida
 }
 
-/// A ultima coluna da lista: o que o `ocs-chkimg` disse daquela imagem.
-///
-/// # Reprovada continua sendo oferecida, e isso e decisao
-///
-/// L-2 fala de **residuo**, e nao de veredito. Uma imagem reprovada tem
-/// `MD5SUMS` e e uma imagem; o que ela nao tem e a garantia de que restaura.
-/// Recusa-la aqui seria o ARCA decidir por quem esta na frente da tela — e o
-/// caso em que isso e caro e justamente o que motiva o projeto: com o disco de
-/// origem morto, uma imagem reprovada pode ser tudo que restou.
-///
-/// O que o ARCA faz e dizer, na lista e outra vez na tela de confirmacao. Ver
-/// [`avisos_da_imagem`].
-fn parecer(especie: &Especie) -> &'static str {
-    match especie {
-        Especie::Imagem {
-            veredito: Some(Veredito::Aprovada),
-        } => "aprovada",
-        Especie::Imagem {
-            veredito: Some(Veredito::Reprovada),
-        } => "REPROVADA",
-        Especie::Imagem { veredito: None } => "sem veredito",
-        Especie::Residuo => "residuo",
-    }
-}
+// # Reprovada continua sendo oferecida, e isso e decisao
+//
+// A ultima coluna da lista e o [`super::list::parecer`] da imagem. L-2 fala
+// de **residuo**, e nao de veredito. Uma imagem reprovada tem `MD5SUMS` e e
+// uma imagem; o que ela nao tem e a garantia de que restaura. Recusa-la aqui
+// seria o ARCA decidir por quem esta na frente da tela — e o caso em que isso
+// e caro e justamente o que motiva o projeto: com o disco de origem morto, uma
+// imagem reprovada pode ser tudo que restou.
+//
+// O que o ARCA faz e dizer, na lista e outra vez na tela de confirmacao. Ver
+// `avisos_da_imagem`.
 
 // ─────────────────── a conferencia da imagem (R-2) ───────────────────
 
@@ -1211,11 +1198,8 @@ pub fn executar(contexto: &Contexto, nome_pedido: Option<&str>) -> Resultado<()>
     // S-2 e R-3: o nome da imagem por extenso, antes de qualquer escrita.
     confirmacao::pedir(contexto, "Digite o nome da imagem para confirmar", &nome)?;
 
-    let armado = armar::executar(
-        contexto.arquivos,
-        contexto.firmware,
-        contexto.entropia,
-        contexto.relogio,
+    super::armar_avisar_e_reiniciar(
+        contexto,
         &armar::Pedir {
             dispositivo: &dispositivo,
             operacao: OperacaoPedida::Restauracao {
@@ -1224,30 +1208,15 @@ pub fn executar(contexto: &Contexto, nome_pedido: Option<&str>) -> Resultado<()>
             },
             computador: &placa,
         },
-    )?;
-
-    contexto.registro.info(format!(
-        "armada restauracao de `{nome}` · selo {} · disco {} · {} · desfecho em {}",
-        armado.selo,
-        destino.disco,
-        armar::montar_a_entrada_para_o_registro(&armado),
-        armado.pasta_do_desfecho
-    ));
-
-    // A ordem de boot e lida **depois** de armar, e nao antes: o aviso fala do
-    // que acontece a partir de agora, e agora o dispositivo esta armado. Ler
-    // antes daria a mesma resposta neste computador e responderia outra pergunta.
-    print!(
-        "{}",
-        montar_o_armado(&armado, ordem_de_boot(contexto, &dispositivo))
-    );
-
-    contexto.sistema.reiniciar().inspect_err(|_| {
-        eprintln!(
-            "\nO computador nao reiniciou, e a restauracao ficou armada: o proximo\n\
-             reinicio APAGA o disco de destino. Para cancelar:  arca desarmar"
-        );
-    })
+        &format!("armada restauracao de `{nome}` · disco {}", destino.disco),
+        // A ordem permanente e lida **depois** de armar, e nao antes: o aviso
+        // fala do que acontece a partir de agora, e agora o dispositivo esta
+        // armado. Ler antes daria a mesma resposta neste computador e
+        // responderia outra pergunta.
+        |armado| montar_o_armado(armado, ordem_de_boot(contexto, &dispositivo)),
+        "\nO computador nao reiniciou, e a restauracao ficou armada: o proximo\n\
+         reinicio APAGA o disco de destino. Para cancelar:  arca desarmar",
+    )
 }
 
 /// O que a ordem permanente diz sobre o proximo reinicio.

@@ -120,11 +120,8 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
         achado.disco.como_texto(),
     )?;
 
-    let armado = armar::executar(
-        contexto.arquivos,
-        contexto.firmware,
-        contexto.entropia,
-        contexto.relogio,
+    super::armar_avisar_e_reiniciar(
+        contexto,
         &armar::Pedir {
             dispositivo: &dispositivo,
             operacao: OperacaoPedida::Limpeza {
@@ -132,24 +129,11 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
             },
             computador: &placa,
         },
-    )?;
-
-    contexto.registro.info(format!(
-        "armada limpeza de {} ({sobra}) · selo {} · {} · desfecho em {}",
-        achado.disco,
-        armado.selo,
-        armar::montar_a_entrada_para_o_registro(&armado),
-        armado.pasta_do_desfecho
-    ));
-
-    print!("{}", montar_o_armado(&armado));
-
-    contexto.sistema.reiniciar().inspect_err(|_| {
-        eprintln!(
-            "\nO computador nao reiniciou, e o dispositivo ficou armado.\n\
-             Reinicie para tirar a sobra, ou desfaca com:  arca desarmar"
-        );
-    })
+        &format!("armada limpeza de {} ({sobra})", achado.disco),
+        montar_o_armado,
+        "\nO computador nao reiniciou, e o dispositivo ficou armado.\n\
+         Reinicie para tirar a sobra, ou desfaca com:  arca desarmar",
+    )
 }
 
 /// O dispositivo e o desarme, antes de qualquer recusa poder cortar a saida.

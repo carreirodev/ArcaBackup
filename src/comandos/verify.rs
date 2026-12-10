@@ -412,33 +412,18 @@ fn armada(
     // porque o computador vai reiniciar. Ver o cabecalho deste modulo.
     crate::confirmacao::pedir(contexto, "Digite o nome da imagem para confirmar", nome)?;
 
-    let armado = armar::executar(
-        contexto.arquivos,
-        contexto.firmware,
-        contexto.entropia,
-        contexto.relogio,
+    super::armar_avisar_e_reiniciar(
+        contexto,
         &armar::Pedir {
             dispositivo,
             operacao: OperacaoPedida::Verificacao { nome: nome.clone() },
             computador: &placa,
         },
-    )?;
-
-    contexto.registro.info(format!(
-        "armada verificacao de `{nome}` · selo {} · {} · desfecho em {}",
-        armado.selo,
-        armar::montar_a_entrada_para_o_registro(&armado),
-        armado.pasta_do_desfecho
-    ));
-
-    print!("{}", montar_o_armado(&armado));
-
-    contexto.sistema.reiniciar().inspect_err(|_| {
-        eprintln!(
-            "\nO computador nao reiniciou, e a verificacao ficou armada.\n\
-             Para cancelar:  arca desarmar"
-        );
-    })
+        &format!("armada verificacao de `{nome}`"),
+        montar_o_armado,
+        "\nO computador nao reiniciou, e a verificacao ficou armada.\n\
+         Para cancelar:  arca desarmar",
+    )
 }
 
 /// O que se imprime depois de armado, com o aviso de C-9 no fim.
