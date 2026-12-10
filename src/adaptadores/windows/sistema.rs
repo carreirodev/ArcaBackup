@@ -8,8 +8,12 @@
 //!   "indisponivel".
 //! - **B-6 roda o `chkdsk` e olha o codigo de saida**, nunca o texto. Medido
 //!   neste computador: `chkdsk C: /scan` elevado sai com **codigo 0** em 16,3 s,
-//!   e o texto vem em **CP850** mesmo chamado de um console em UTF-8 — o mesmo
-//!   caso do `bcdedit` da E2, e `de_pagina_de_codigo` resolve.
+//!   e o texto vem em **CP850**, que e a pagina da janela elevada daqui. O
+//!   texto e decodificado pela pagina do console de quem chamou, como o do
+//!   `bcdedit`: a medicao que mostrou que a pagina segue o console, e nao e
+//!   fixa, esta em [`super::texto::pagina_do_console`]. Ate 10/12/2026
+//!   (WPC-704) este paragrafo dizia que o `chkdsk` escrevia CP850 mesmo num
+//!   console em UTF-8, e o codigo nunca supôs isso.
 
 use crate::erro::{Erro, Resultado};
 use crate::portas::{Amostra, DoWindows, Limites, SaidaDeFerramenta, Sistema, Transferencia};

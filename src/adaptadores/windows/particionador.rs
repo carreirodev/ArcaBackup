@@ -16,15 +16,21 @@
 //! # Tudo o que este arquivo faz foi medido à mão antes de virar código
 //!
 //! Em 23/08/2026, no segundo dispositivo desta mesa, e preservado em
-//! `recursos/capturas/particionamento-medido-2026-08-23.txt`. Como a E7 fez
-//! com o `bootsequence` e o C-13 com o `displayorder`.
+//! `recursos/capturas/medicao-particionamento-2026-08-23.txt`; em GPT, de novo
+//! em 25/08/2026, em `recursos/capturas/medicao-gpt-2026-08-25.txt`. Como a E7
+//! fez com o `bootsequence` e o C-13 com o `displayorder`.
 //!
-//! Quatro coisas saíram daquela medição, e três não eram óbvias:
+//! Quatro coisas saíram daquelas medições, e três não eram óbvias:
 //!
-//! 1. **`New-Partition` cria as duas com `MbrType 6`**, e quem acerta para 7 e
-//!    12 é o `Format-Volume`. Não há `Set-Partition -MbrType` no caminho — o
-//!    tipo é efeito colateral de outra operação, e é por isso que a releitura
-//!    de [`crate::preparacao::conferir_o_que_saiu`] importa.
+//! 1. **`New-Partition` cria as duas já com o `GptType` final**, o
+//!    [`crate::preparacao::TIPO_GPT_DADOS_BASICOS`], e o `Format-Volume` não
+//!    mexe nele (medido em 25/08/2026). Em MBR era o contrário: as duas
+//!    nasciam `MbrType 6`, e quem as levava a 7 e 12 era o `Format-Volume`.
+//!    Este parágrafo continuou descrevendo o MBR depois de o script passar a
+//!    GPT ([ADR-0025](../../../docs/adr/0025-o-arca-particiona-em-gpt.md)),
+//!    até 10/12/2026 (WPC-704). A
+//!    releitura de [`crate::preparacao::conferir_o_que_saiu`] continua
+//!    conferindo o tipo: o sucesso do cmdlet não é prova (C-3).
 //! 2. **`Clear-Disk` deixa o disco `RAW`**, com `LargestFreeExtent` em zero.
 //!    Sem o `Initialize-Disk` depois, não há onde criar partição. **Num disco
 //!    `Removable Media`, não**: medido em 09/12/2026 (WPC-690), ele tira as

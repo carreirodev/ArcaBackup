@@ -136,7 +136,7 @@ pub enum Comando {
     //
     // # Por que ele nao tem argumento nenhum
     //
-    // Os outros tres comandos que armam nomeiam uma imagem. A sondagem nao
+    // Os comandos que armam sobre uma imagem a nomeiam. A sondagem nao
     // opera sobre imagem nenhuma — ela pergunta *"que discos ha neste
     // computador?"* —, e ela existe justamente para o dispositivo que **ainda
     // nao tem imagem** (§4.5, P-26). Um argumento aqui seria um valor que
@@ -465,7 +465,7 @@ mod testes {
                 tela.lines().all(|linha| linha.chars().count() <= 80),
                 "`{nome} --help` passa de 80 colunas:\n{tela}"
             );
-            // A raiz lista os nove comandos, e por isso fica fora da conta.
+            // A raiz lista todos os comandos, e por isso fica fora da conta.
             assert!(
                 nome == "arca" || tela.lines().count() <= 20,
                 "`{nome} --help` ficou comprido:\n{tela}"

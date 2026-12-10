@@ -477,13 +477,16 @@ pub enum Fonte {
 ///
 /// Entao a sondagem e consultada primeiro, sozinha. Respondendo, e a resposta
 /// — e o que as imagens dizem do mesmo modelo entra como
-/// [`Origem::LidoDaSondagem::divergencia`], para a tela. **Nao** respondendo —
-/// nao ha sondagem, ela esta ilegivel, ou o modelo nao casa nela —, as imagens
-/// respondem exatamente como respondiam antes da E12.
+/// [`Origem::LidoDaSondagem::divergencia`], para a tela. **Nao** havendo o que
+/// ler — nao ha sondagem, ou ela esta ilegivel —, as imagens respondem
+/// exatamente como respondiam antes da E12. Ate 10/12/2026 (WPC-704) esta
+/// frase incluia "o modelo nao casa nela" entre os casos, e o codigo nunca fez
+/// isso: o paragrafo de baixo e a secao seguinte dizem por que.
 ///
 /// Vale registrar que a defesa velha continua embaixo desta: o casamento e por
 /// **modelo**, e uma sondagem obsoleta que descrevesse outro disco cai em
 /// [`SemNome::ModeloNaoCasa`], que e recusa e nao palpite.
+///
 /// # E `SemOraculo` e a **unica** recusa da sondagem que deixa as imagens falar
 ///
 /// As outras tres sao afirmacoes sobre o computador de agora, e nao a ausencia de

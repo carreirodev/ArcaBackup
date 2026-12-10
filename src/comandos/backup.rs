@@ -1,11 +1,17 @@
-//! `arca backup <nome>` — o pre-voo do §5.2, terminando antes de armar.
+//! `arca backup <nome>` — o pre-voo do §5.2, a confirmacao, o armar e o
+//! reinicio.
 //!
 //! Desarma (C-1), enumera imagens e discos, julga B-3, B-4 e C-10, lê a
-//! Inicializacao Rapida (B-5) e roda o `chkdsk` (B-6). **Termina antes da
-//! confirmacao digitada**: confirmar e armar sao a etapa E7, e um comando que
-//! armasse aqui pularia o que o plano poe entre os dois.
+//! Inicializacao Rapida (B-5) e roda o `chkdsk` (B-6). So depois do pre-voo
+//! inteiro vem a segunda metade, em `armar_e_reiniciar`: a confirmacao
+//! digitada (S-2), o armar com a releitura de C-3 e o reinicio.
 //!
-//! Com `--dry-run`, imprime tambem a receita inteira — e nao desarma.
+//! Ate a E6 este cabecalho dizia que o comando terminava antes da confirmacao,
+//! porque confirmar e armar eram a etapa E7. A E7 chegou e o cabecalho ficou
+//! dizendo isso ate 10/12/2026 (WPC-704).
+//!
+//! Com `--dry-run`, para depois do pre-voo e imprime a receita inteira — e nao
+//! desarma.
 //!
 //! # A receita de restauracao saiu daqui na E9
 //!
@@ -328,8 +334,8 @@ pub fn montar_o_armado(armado: &armar::Armado) -> String {
     let mut saida = String::from("\n");
     saida.push_str(&armar::montar_as_linhas(armado));
 
-    // O que se vê do outro lado do reinício é igual nos quatro comandos que
-    // armam, e mora em [`armar::montar_o_que_vem_pela_frente`] desde a E11 —
+    // O que se vê do outro lado do reinício é igual em todo comando que arma,
+    // e mora em [`armar::montar_o_que_vem_pela_frente`] desde a E11 —
     // ver lá por que ele existe.
     saida.push_str(armar::montar_o_que_vem_pela_frente());
 

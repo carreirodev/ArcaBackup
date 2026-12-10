@@ -1085,9 +1085,9 @@ pub fn montar_o_armado(armado: &armar::Armado, ordem: OrdemDeBoot) -> String {
     let mut saida = String::from("\n");
     saida.push_str(&armar::montar_as_linhas(armado));
 
-    // O que se vê do outro lado do reinício é igual nos três comandos que
-    // armam, e mora em [`armar::montar_o_que_vem_pela_frente`] desde a E11 —
-    // ver lá por que ele existe. Aqui ele vale mais do que nos outros dois:
+    // O que se vê do outro lado do reinício é igual em todo comando que arma,
+    // e mora em [`armar::montar_o_que_vem_pela_frente`] desde a E11 — ver lá
+    // por que ele existe. Aqui ele vale mais do que nos outros:
     // desligar durante o menu numa restauração é desligar antes de a receita
     // começar, e o computador fica com o disco intacto e o job pendente.
     saida.push_str(armar::montar_o_que_vem_pela_frente());

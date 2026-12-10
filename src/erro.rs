@@ -35,8 +35,8 @@ pub enum Erro {
     /// C-10). Como o de C-2, este erro nunca chega depois de algo ter sido
     /// tocado.
     ///
-    /// Sem prefixo desde a WPC-670 (08/12/2026): o pre-voo serve a quatro
-    /// comandos, e "o pre-voo recusou" nomeava uma peca interna. O motivo
+    /// Sem prefixo desde a WPC-670 (08/12/2026): o pre-voo serve a mais de um
+    /// comando, e "o pre-voo recusou" nomeava uma peca interna. O motivo
     /// sozinho ja diz o que houve.
     #[error("{0}")]
     PreVooRecusou(crate::prevoo::RecusaDoPreVoo),

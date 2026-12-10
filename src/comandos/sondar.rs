@@ -15,7 +15,7 @@
 //! de imagem nenhuma. O parser nao muda: [`crate::blkdev`] continua sendo o
 //! unico lugar que lê aquele formato.
 //!
-//! # Ele arma como os outros tres, e nao faz mais nada
+//! # Ele arma como os outros comandos que armam, e nao faz mais nada
 //!
 //! Desarma (C-1), imprime o que ja aconteceu, recusa o dispositivo partido
 //! entre dois discos (C-10), pergunta, arma, avisa C-9 e reinicia. O que muda
@@ -24,8 +24,8 @@
 //!
 //! # Por que ele nao lê imagem nenhuma antes de armar
 //!
-//! Os outros tres comandos enumeram o `ARCAVAULT` porque precisam julgar uma
-//! imagem: B-3 recusa nome repetido, L-2 recusa residuo, R-1 lista o que ha.
+//! Os comandos que armam sobre uma imagem enumeram o `ARCAVAULT` porque
+//! precisam julgar uma: B-3 recusa nome repetido, L-2 recusa residuo, R-1 lista o que ha.
 //! A sondagem nao tem imagem por sujeito, e o dispositivo em que ela mais
 //! importa **nao tem nenhuma**. Enumerar aqui seria trabalho cujo resultado
 //! nao muda nada — e uma tela dizendo "Nenhuma imagem" logo antes de um
@@ -419,7 +419,7 @@ pub fn montar_o_que_vai_acontecer() -> &'static str {
 
 /// O que se imprime depois de armado, com o aviso de C-9 no fim.
 ///
-/// As linhas do meio sao as mesmas dos outros tres comandos que armam —
+/// As linhas do meio sao as mesmas dos outros comandos que armam —
 /// [`armar::montar_as_linhas`]. O fim, com o `arca resultado`, vem de
 /// [`armar::montar_o_fim`]; ate a WPC-670 este comando repetia ali o
 /// `arca resultado` e acrescentava que o `arca backup` passaria a achar o

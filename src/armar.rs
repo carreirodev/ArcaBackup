@@ -250,9 +250,9 @@ pub fn executar(
 /// **idêntico** ao de "o Clonezilla descartou a receita". Foi preciso ir ao
 /// dispositivo procurar a pasta do log para separar os dois.
 ///
-/// O aviso é comum aos **quatro** comandos que armam, e por isso mora aqui: o
-/// que se vê na tela do outro lado do reinício é o mesmo nos quatro, e quatro
-/// cópias divergiriam.
+/// O aviso é comum a **todo** comando que arma, e por isso mora aqui: o que se
+/// vê na tela do outro lado do reinício é o mesmo em todos, e uma cópia por
+/// comando divergiria.
 ///
 /// # Uma linha, desde a WPC-670
 ///
@@ -337,7 +337,7 @@ pub fn montar_a_entrada_para_o_registro(armado: &Armado) -> String {
 ///
 /// São a **releitura de C-3 impressa**: cada uma é algo que o ARCA mandou fazer
 /// e conferiu perguntando de novo, porque o sucesso do `bcdedit` nunca é prova.
-/// Os quatro comandos que armam mostram as mesmas três, e é isso que justifica
+/// Todo comando que arma mostra as mesmas três, e é isso que justifica
 /// elas serem uma função só: cópias divergiriam na primeira mudança, e uma
 /// delas passaria a dizer sobre a releitura algo que não é verdade.
 ///

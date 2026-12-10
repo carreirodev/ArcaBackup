@@ -1,7 +1,7 @@
 //! O estado do job: o `estado.json` do `ARCABOOT` (§4.1, §4.3, C-11).
 //!
-//! Seis campos — selo, comando, nome, disco alvo, momento do armar e situacao
-//! — num arquivo que mora **no dispositivo, e nunca no `C:`**. A razao esta no §4.1
+//! O selo, a operacao (comando, nome e disco alvo), o computador que armou, o
+//! momento do armar e a situacao, num arquivo que mora **no dispositivo, e nunca no `C:`**. A razao esta no §4.1
 //! do PRD e nao e preferencia: o `C:` e o que a restauracao substitui, e o que
 //! julga a restauracao nao pode morar no disco que ela troca. Morando no
 //! `ARCABOOT`, o estado sobrevive a qualquer restauracao.
@@ -9,17 +9,18 @@
 //! # Sem `serde`, e por que isso nao e teimosia
 //!
 //! O `Cargo.toml` tem tres dependencias e nenhuma delas serializa JSON.
-//! Acrescentar `serde`/`serde_json` seria o caminho de sempre; escrever seis
-//! campos a mao e menos codigo do que parece **porque os seis valores nao
-//! podem conter nada que o JSON precise escapar** — e isso nao e sorte, e
+//! Acrescentar `serde`/`serde_json` seria o caminho de sempre; escrever os
+//! campos a mao e menos codigo do que parece **porque nenhum dos valores
+//! pode conter nada que o JSON precise escapar** — e isso nao e sorte, e
 //! propriedade de validadores que ja existem:
 //!
 //! | campo | quem o julga | alfabeto |
 //! |---|---|---|
 //! | selo | [`Selo::novo`] | 16 digitos hexadecimais minusculos |
-//! | comando | [`Operacao`] | [`Operacao::nome`] de uma das cinco |
+//! | comando | [`Operacao`] | [`Operacao::nome`] de uma delas |
 //! | nome | [`Nome::novo`] (B-2) | `A-Z a-z 0-9 . _ -` |
 //! | disco | [`Disco::novo`] | `[a-z][a-z0-9]*` |
+//! | computador | [`NumeroDaPlaca::novo`] | digitos hexadecimais maiusculos e `-` |
 //! | momento | [`MomentoDoArmar`] | digitos, `-`, `:`, `T`, `+` |
 //! | situacao | [`Situacao`] | `armado` ou `colhido` |
 //!
@@ -782,7 +783,7 @@ pub enum RecusaDoEstado {
     },
 
     /// Um valor precisaria de escape para caber no JSON. Nao deveria acontecer
-    /// — os seis campos passam por validadores que o impedem —, e por isso
+    /// — todos os campos passam por validadores que o impedem —, e por isso
     /// mesmo e erro alto em vez de escape silencioso.
     ValorPrecisaEscape {
         chave: String,
@@ -1340,7 +1341,7 @@ mod testes {
         // O teste que importa, e o unico que prova que escrever a mao nao
         // perdeu nada pelo caminho.
         let original = estado();
-        let json = original.como_json().expect("os seis campos cabem no JSON");
+        let json = original.como_json().expect("os campos cabem no JSON");
         let volta = Estado::de_json(&json).expect("o proprio arquivo se lê");
 
         assert_eq!(volta, original);

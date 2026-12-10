@@ -758,8 +758,8 @@ pub struct Pedido {
     /// A operacao, com a imagem e o disco que ela nomeia.
     pub operacao: OperacaoPedida,
 
-    /// O numero da placa do computador que arma o job. Obrigatorio nas quatro
-    /// operacoes desde a WPC-675.
+    /// O numero da placa do computador que arma o job. Obrigatorio em toda
+    /// operacao desde a WPC-675.
     ///
     /// Ate ali era `Option`, e so a sondagem o levava, para dar nome a pasta
     /// dela (WPC-663). Agora toda receita o leva, porque a trava 2 de S-7
@@ -1090,7 +1090,7 @@ fn envolver_nas_travas(pedido: &Pedido, sujeito: Sujeito<'_>, miolo: &str) -> St
 ///
 /// O que vem antes e depois — o `mkdir -p` do log, o selo na primeira linha
 /// do `arca-fim.txt` (§4.3), o `ARCA_FIM` que separa o desfecho completo do
-/// truncado (§5.5), a espera e o `poweroff` — e comum as quatro, e mora em
+/// truncado (§5.5), a espera e o `poweroff` — e comum a todas, e mora em
 /// [`envolver_nas_travas`] desde a WPC-675.
 fn montar_backup(pedido: &Pedido, nome: &Nome, disco: &Disco) -> String {
     let marcador = pedido.operacao.tipo().marcador();
@@ -1231,8 +1231,9 @@ fn montar_verificacao(pedido: &Pedido, nome: &Nome) -> String {
     )
 }
 
-/// A receita da sondagem (SD-1 a SD-3), e a unica das quatro que nao chama
-/// programa nenhum do Clonezilla.
+/// A receita da sondagem (SD-1 a SD-3), que nao chama programa nenhum do
+/// Clonezilla: so o `lsblk`. Foi a unica assim ate a limpeza da WPC-677, que
+/// chama o `wipefs` e o mesmo `lsblk`.
 ///
 /// # O que aqui e transcricao, o que rodou, e o que e codigo novo
 ///

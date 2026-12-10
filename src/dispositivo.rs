@@ -237,10 +237,6 @@ fn letras_e_rotulos_de(volumes: &[Volume]) -> String {
         .join(", ")
 }
 
-/// Os volumes que carregam um rotulo, sem diferenciar caixa.
-///
-/// Sem diferenciar porque quem grava o rotulo e a ferramenta de formatacao do
-/// usuario, e um `Arcavault` teimoso nao pode fazer o dispositivo desaparecer.
 /// As letras de uma lista de volumes, como `D:, E:` — para a recusa poder
 /// dizer **quais** desconectar.
 ///
@@ -258,6 +254,10 @@ fn letras_de(volumes: &[Volume]) -> String {
         .join(", ")
 }
 
+/// Os volumes que carregam um rotulo, sem diferenciar caixa.
+///
+/// Sem diferenciar porque quem grava o rotulo e a ferramenta de formatacao do
+/// usuario, e um `Arcavault` teimoso nao pode fazer o dispositivo desaparecer.
 fn com_rotulo(volumes: &[Volume], rotulo: &str) -> Vec<Volume> {
     volumes
         .iter()

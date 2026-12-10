@@ -1,8 +1,9 @@
 //! O despacho dos comandos.
 //!
-//! O contexto carrega as portas e a decisao de `--dry-run`. Cada etapa do
-//! plano preenche um ramo do `match`; ate la o ramo diz qual etapa o entrega,
-//! que e mais util do que o comando nao existir.
+//! O contexto carrega as portas e a decisao de `--dry-run`. Cada comando do
+//! `cli.rs` tem um ramo no `match`, e o `match` exaustivo e o que garante isso:
+//! um comando novo sem ramo nao compila. Ate a E10 havia ramos que so diziam
+//! qual etapa os entregaria; o ultimo foi o do `prepare`.
 
 use crate::cli::{Cli, Comando};
 use crate::comandos;
