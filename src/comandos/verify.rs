@@ -416,8 +416,10 @@ fn armada(
     )?;
 
     contexto.registro.info(format!(
-        "armada verificacao de `{nome}` · selo {} · desfecho em {}",
-        armado.selo, armado.pasta_do_desfecho
+        "armada verificacao de `{nome}` · selo {} · {} · desfecho em {}",
+        armado.selo,
+        armar::montar_a_entrada_para_o_registro(&armado),
+        armado.pasta_do_desfecho
     ));
 
     print!("{}", montar_o_armado(&armado));
@@ -928,6 +930,23 @@ mod testes {
             bancada.firmware.executados()
         );
         bancada.nada_foi_armado();
+    }
+
+    #[test]
+    fn o_arca_log_diz_o_que_o_armar_fez_com_a_entrada() {
+        // WPC-690, 09/12/2026: so a linha do backup dizia a entrada, e ler o
+        // `arca.log` para saber se ela estava la so funcionava nela.
+        let bancada = Bancada::com_discos(crate::duplos::discos_desta_mesa());
+
+        executar(&bancada.contexto(), IMAGEM, true).expect("arma e reinicia");
+
+        let registro = std::fs::read_to_string(bancada.registro.caminho()).expect("arca.log");
+        let linha = registro
+            .lines()
+            .find(|linha| linha.contains("armada verificacao de"))
+            .unwrap_or_else(|| panic!("o arca.log nao tem a linha da verificacao:\n{registro}"));
+        assert!(linha.contains(" · entrada {"), "{linha}");
+        assert!(linha.contains("(ja era do ARCA)"), "{linha}");
     }
 
     #[test]

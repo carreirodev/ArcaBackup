@@ -135,8 +135,11 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
     )?;
 
     contexto.registro.info(format!(
-        "armada limpeza de {} ({sobra}) · selo {} · desfecho em {}",
-        achado.disco, armado.selo, armado.pasta_do_desfecho
+        "armada limpeza de {} ({sobra}) · selo {} · {} · desfecho em {}",
+        achado.disco,
+        armado.selo,
+        armar::montar_a_entrada_para_o_registro(&armado),
+        armado.pasta_do_desfecho
     ));
 
     print!("{}", montar_o_armado(&armado));
@@ -428,6 +431,22 @@ mod testes {
             }
             bancada.nada_foi_armado();
         }
+    }
+
+    #[test]
+    fn o_arca_log_diz_o_que_o_armar_fez_com_a_entrada() {
+        // WPC-690, 09/12/2026: so a linha do backup dizia a entrada.
+        let bancada = Bancada::com_a_sondagem(Some(COM_SOBRA)).digitando(&["nvme0n1"]);
+
+        executar(&bancada.contexto(false)).expect("arma e reinicia");
+
+        let registro = std::fs::read_to_string(bancada.registro.caminho()).expect("arca.log");
+        let linha = registro
+            .lines()
+            .find(|linha| linha.contains("armada limpeza de"))
+            .unwrap_or_else(|| panic!("o arca.log nao tem a linha da limpeza:\n{registro}"));
+        assert!(linha.contains(" · entrada {"), "{linha}");
+        assert!(linha.contains("(ja era do ARCA)"), "{linha}");
     }
 
     #[test]

@@ -205,8 +205,11 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
     )?;
 
     contexto.registro.info(format!(
-        "armada sondagem de `{}` · selo {} · desfecho em {}",
-        este.nome, armado.selo, armado.pasta_do_desfecho
+        "armada sondagem de `{}` · selo {} · {} · desfecho em {}",
+        este.nome,
+        armado.selo,
+        armar::montar_a_entrada_para_o_registro(&armado),
+        armado.pasta_do_desfecho
     ));
 
     print!("{}", montar_o_armado(&armado));
@@ -875,6 +878,24 @@ mod testes {
             "nao marcou o boot unico"
         );
         assert_eq!(bancada.sistema.reinicios(), 1);
+    }
+
+    #[test]
+    fn o_arca_log_diz_o_que_o_armar_fez_com_a_entrada() {
+        // WPC-690, 09/12/2026: no marco do pendrive a sondagem reapontou a
+        // entrada do HD da manha, e o `arca.log` nao registrou nada disso;
+        // quem mostrava era o `bcdedit`. So a linha do backup dizia a entrada.
+        let bancada = Bancada::com_discos(crate::duplos::discos_desta_mesa());
+
+        executar(&bancada.contexto()).expect("arma e reinicia");
+
+        let registro = std::fs::read_to_string(bancada.registro.caminho()).expect("arca.log");
+        let linha = registro
+            .lines()
+            .find(|linha| linha.contains("armada sondagem de"))
+            .unwrap_or_else(|| panic!("o arca.log nao tem a linha da sondagem:\n{registro}"));
+        assert!(linha.contains(" · entrada {"), "{linha}");
+        assert!(linha.contains("(ja era do ARCA)"), "{linha}");
     }
 
     // ─────────────── apresentar o computador (WPC-663) ───────────────

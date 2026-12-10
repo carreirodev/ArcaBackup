@@ -315,6 +315,22 @@ pub fn montar_o_fim(operacao: Operacao) -> &'static str {
     }
 }
 
+/// O que o armar fez com a entrada `ARCA`, na forma que o `arca.log` guarda.
+///
+/// Os cinco comandos que armam escrevem a mesma frase, e por isso ela mora
+/// aqui. Até 10/12/2026 (WPC-656) só o `arca backup` a escrevia, e na sondagem
+/// de 09/12/2026 (WPC-690) a entrada do HD da manhã foi reapontada para o
+/// pendrive sem que o `arca.log` registrasse nada: quem mostrava era o
+/// `bcdedit`. Quem lê o log procurando `ja era do ARCA` ou `migrada de` conta
+/// com este texto, e mudá-lo quebra essa busca.
+pub fn montar_a_entrada_para_o_registro(armado: &Armado) -> String {
+    let que_fez = match &armado.entrada {
+        Entrada::JaEraDoArca => "ja era do ARCA".to_string(),
+        Entrada::MigradaDaLegada { de } => format!("migrada de `{de}`"),
+    };
+    format!("entrada {} ({que_fez})", armado.identificador)
+}
+
 /// As três linhas que contam o que armar fez, para a tela.
 ///
 /// # Elas moram aqui, e não em cada comando
@@ -748,6 +764,34 @@ mod testes {
             "{migrada}"
         );
     }
+
+    #[test]
+    fn o_registro_diz_a_entrada_e_o_que_o_armar_fez_com_ela() {
+        let mut armado = Armado {
+            caminho_do_estado: PathBuf::from(ESTADO),
+            caminho_do_grub: PathBuf::from(GRUB),
+            selo: Selo::novo(SELO).unwrap(),
+            entrada: Entrada::JaEraDoArca,
+            identificador: GUID.to_string(),
+            alvo: Alvo::ParticaoComLetra('R'),
+            caminho_do_desfecho: PathBuf::from(r"E:\ARCA-LOGS\backup-x\arca-fim.txt"),
+            pasta_do_desfecho: "backup-x".to_string(),
+        };
+
+        assert_eq!(
+            montar_a_entrada_para_o_registro(&armado),
+            format!("entrada {GUID} (ja era do ARCA)")
+        );
+
+        armado.entrada = Entrada::MigradaDaLegada {
+            de: "Clonezilla".to_string(),
+        };
+        assert_eq!(
+            montar_a_entrada_para_o_registro(&armado),
+            format!("entrada {GUID} (migrada de `Clonezilla`)")
+        );
+    }
+
     const LEGADO: &str = include_str!("../recursos/capturas/bcdedit-enum-firmware-legado-pt.txt");
 
     const GRUB: &str = r"R:\boot\grub\grub.cfg";

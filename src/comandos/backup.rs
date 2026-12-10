@@ -283,13 +283,9 @@ fn armar_e_reiniciar(
     )?;
 
     contexto.registro.info(format!(
-        "armado `{nome}` · selo {} · disco {disco} · entrada {} ({}) · desfecho em {}",
+        "armado `{nome}` · selo {} · disco {disco} · {} · desfecho em {}",
         armado.selo,
-        armado.identificador,
-        match &armado.entrada {
-            armar::Entrada::JaEraDoArca => "ja era do ARCA".to_string(),
-            armar::Entrada::MigradaDaLegada { de } => format!("migrada de `{de}`"),
-        },
+        armar::montar_a_entrada_para_o_registro(&armado),
         armado.pasta_do_desfecho
     ));
 
@@ -1019,6 +1015,26 @@ mod testes {
             "nao marcou o boot unico"
         );
         assert_eq!(bancada.sistema.reinicios(), 1);
+    }
+
+    #[test]
+    fn o_arca_log_do_backup_continua_dizendo_a_entrada_como_sempre_disse() {
+        // Quem le o `arca.log` procurando `ja era do ARCA` conta com esta
+        // forma, que desde a WPC-656 os outros comandos repetem.
+        let bancada = bancada_completa().digitando(&["2026-08-22_Apps"]);
+
+        executar(&bancada.contexto(false), "2026-08-22_Apps").expect("arma e reinicia");
+
+        let registro = std::fs::read_to_string(bancada.registro.caminho()).expect("arca.log");
+        let linha = registro
+            .lines()
+            .find(|linha| linha.contains("armado `2026-08-22_Apps`"))
+            .unwrap_or_else(|| panic!("o arca.log nao tem a linha do backup:\n{registro}"));
+        assert!(linha.contains(" · entrada {"), "{linha}");
+        assert!(
+            linha.contains("} (ja era do ARCA) · desfecho em "),
+            "{linha}"
+        );
     }
 
     #[test]

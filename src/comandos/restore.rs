@@ -1227,8 +1227,11 @@ pub fn executar(contexto: &Contexto, nome_pedido: Option<&str>) -> Resultado<()>
     )?;
 
     contexto.registro.info(format!(
-        "armada restauracao de `{nome}` · selo {} · disco {} · desfecho em {}",
-        armado.selo, destino.disco, armado.pasta_do_desfecho
+        "armada restauracao de `{nome}` · selo {} · disco {} · {} · desfecho em {}",
+        armado.selo,
+        destino.disco,
+        armar::montar_a_entrada_para_o_registro(&armado),
+        armado.pasta_do_desfecho
     ));
 
     // A ordem de boot e lida **depois** de armar, e nao antes: o aviso fala do
@@ -2875,6 +2878,24 @@ mod antes_da_primeira_pergunta {
             "veio {erro}"
         );
         assert_eq!(bancada.console.lidas.get(), 1);
+    }
+
+    #[test]
+    fn o_arca_log_diz_o_que_o_armar_fez_com_a_entrada() {
+        // WPC-690, 09/12/2026: so a linha do backup dizia a entrada.
+        let mut bancada = Bancada::no_wpc();
+        bancada.console =
+            ConsoleDeMentira::respondendo(&["1", "2026-08-22_Apps", "2026-08-22_Apps"]);
+
+        executar(&bancada.contexto(false), None).expect("arma e reinicia");
+
+        let registro = std::fs::read_to_string(bancada.registro.caminho()).expect("arca.log");
+        let linha = registro
+            .lines()
+            .find(|linha| linha.contains("armada restauracao de"))
+            .unwrap_or_else(|| panic!("o arca.log nao tem a linha da restauracao:\n{registro}"));
+        assert!(linha.contains(" · entrada {"), "{linha}");
+        assert!(linha.contains("(ja era do ARCA)"), "{linha}");
     }
 
     // ──────────────── o computador de origem (WPC-667) ────────────────
