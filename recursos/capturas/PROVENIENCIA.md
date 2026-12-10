@@ -1745,10 +1745,22 @@ um caso só do lado da perda, e não uma causa medida.
 ## O pendrive que o Windows chama de removível (WPC-690, 09/12/2026)
 
 O marco do ciclo inteiro num pendrive começou no `WPC`, pelo `arca prepare`, e
-parou no primeiro passo que grava. O pendrive é um Kingston DataTraveler 70 de
-123 983 626 240 bytes, como o `Get-Disk` o leu antes do preparo, novo, que o Windows chama de `Removable Media` no disco e
+parou no primeiro passo que grava. O pendrive é um Kingston DataTraveler 70 novo.
+O `Get-Disk` do `WPC`, lido pelo agente antes do preparo, deu a ele
+123 983 626 240 bytes, e o Windows o chama de `Removable Media` no disco e de
 `Removable` no volume. É o primeiro disco assim a passar pelo ARCA: até a
 WPC-693, ele seria recusado antes da confirmação.
+
+| Arquivo | O que é | Bytes | Trocados | SHA256 | SHA256 do original |
+|---|---|---|---|---|---|
+| `arca-log-wpc-2026-12-09-prepare-do-pendrive-anonimizado.txt` | As linhas 242 a 260 do `arca.log` do `WPC`, das 19:14:06 às 19:30:15: os dois preparos recusados, um `--version` e o preparo com o conserto | 6415 | 12 | `2b605f85…24fdebcd` | `0879d264…603b4673` |
+
+É um recorte, e não o arquivo inteiro: as linhas são as do `arca.log`, byte a
+byte, com LF. As duas linhas de recusa trazem dentro delas um CRLF, porque a
+mensagem do PowerShell veio com um. Os doze dígitos finais do identificador da
+entrada `ARCA` do `WPC` viraram `ba9876543210`, como nas capturas desta mesa de
+06/12 (WPC-674). O `Activity ID` das recusas é do provedor de armazenamento do
+Windows, e não do hardware, e ficou como veio.
 
 O `arca.log` das 19:14:25 registra a recusa: *"o particionamento do disco 1
 falhou"*, com o `Initialize-Disk` respondendo *"The disk has already been
@@ -1772,7 +1784,9 @@ pendrive foi trocado de porta, e o Windows continuou a chamá-lo de
 
 As quebras são CRLF porque o PowerShell as escreve assim. **O original começava
 com um BOM**, os três bytes que o `Out-File -Encoding utf8` do 5.1 põe no
-começo. Eles saíram, e o resto é o arquivo byte a byte. Não há identificador:
+começo. Eles saíram, e o resto é o arquivo byte a byte. O BOM é do roteiro, que
+escolheu esse `Out-File`, e não do que se mediu, e o repositório guarda texto em
+UTF-8 sem BOM. O SHA256 do original fica na tabela. Não há identificador:
 nenhum número de série, e o único GUID é o tipo de partição de dados básicos,
 que é o mesmo em qualquer disco.
 
@@ -1812,14 +1826,16 @@ confere tamanho, e o Clonezilla cabe com folga.
 O script do `arca prepare` olha o estilo que o `Clear-Disk` deixou. No `RAW`,
 roda o `Initialize-Disk`. No MBR, o `Set-Disk`. No GPT, nada. Num estilo que
 ninguém mediu, recusa. Os testes de `src/adaptadores/windows/particionador.rs`
-cobram os quatro casos, e o
+cobram cada estilo, e o
 [ADR-0025](../../docs/adr/0025-o-arca-particiona-em-gpt.md) ganhou a nota.
 
 O `arca prepare` com o conserto rodou no mesmo pendrive às 19:28. O `arca.log`
 diz `apagando 2 particao(oes)`, as da medição, e às 19:30 `preparado o disco 1 ·
-ARCAVAULT em D: · ARCABOOT em E: · Clonezilla 3.3.5-3 · entrada {…} reusada`. É
-o `Clear-Disk` de um GPT **com** partições, que deixou o GPT, e o ramo do GPT do
-`switch`. O ramo do MBR, o de todo pendrive que sai da fábrica, rodou só pela
+ARCAVAULT em D: · ARCABOOT em E: · Clonezilla 3.3.5-3 · entrada {…} reusada`. O
+disco entrou em GPT, com as partições da medição, e pela medição o `Clear-Disk`
+de um GPT removível o deixa GPT. Então o ramo que rodou deve ter sido o do GPT. O
+script não registra qual ramo tomou, e o do `RAW` deixaria as mesmas linhas no
+`arca.log`. O ramo do MBR, o de todo pendrive que sai da fábrica, rodou só pela
 medição à mão: dentro do ARCA, não.
 
 ### O ciclo no `CARR`, e as seis capturas que ele deixou
@@ -1828,7 +1844,7 @@ Com o pendrive preparado, o resto do marco rodou no `CARR`, o notebook do marco
 de 07/12. O Windows dele foi reinstalado na manhã de 09/12 (WPC-680) e agora é
 em português: a saída do `bcdedit` traz os acentos na página de código do
 console, como as desta mesa. O usuário rodou cada comando num terminal de
-administrador e gravou as leituras numa pasta do próprio pendrive,
+administrador e gravou as leituras numa pasta do próprio dispositivo,
 `ARCAVAULT\ARCA-LOGS\marco-wpc-690\`. Os originais ficam lá e em
 `.tasks/wpc-690/originais/`, que o git ignora.
 
@@ -1863,10 +1879,29 @@ a byte, com LF.
   `C4A7E1D2-9B30-4F68-A215-7E0B3D9C6F81`, inventado, do mesmo tamanho e em
   maiúsculas, como o Windows o escreve.
 
-O tamanho de nenhum arquivo muda. Os `arca-fim.txt` das quatro pastas, os
-`arca-placa.txt`, o `arca-restore.log` e o `arca-check.log` da imagem ficaram no
-pendrive. Têm a forma dos que já estão aqui, e os desfechos deles são os que o
-`arca.log` registra.
+O tamanho de nenhum arquivo muda.
+
+**O `arca.log` termina antes da restauração**, porque foi copiado antes dela. O
+que prova a restauração são os registros que a receita gravou no dispositivo,
+byte a byte e sem identificador nenhum:
+
+| Arquivo | O que é | Bytes | SHA256 |
+|---|---|---|---|
+| `arca-fim-sondagem-2026-12-09-pendrive.txt` | O `arca-fim.txt` da sondagem: `ARCA_PROBE=OK` | 50 | `c7a97312…d5ea6199` |
+| `arca-fim-backup-2026-12-09-pendrive.txt` | O do backup `PENDRIVE_CARR`: `ARCA_BACKUP=OK` | 51 | `58031558…10b9b627` |
+| `arca-fim-verificacao-2026-12-09-pendrive.txt` | O da verificação completa: `ARCA_VERIFY=OK` | 51 | `a0349e08…65092592` |
+| `arca-fim-restauracao-2026-12-09-pendrive.txt` | O da restauração: `ARCA_RESTORE=OK`, com o selo `9b6e3b21bc890f9f` | 52 | `cb8e5871…7bed912b` |
+| `arca-restore-2026-12-09-PENDRIVE_CARR.log` | O `arca-restore.log` da restauração, com os escapes de terminal do Clonezilla, até `Ending /usr/sbin/ocs-sr at 2026-12-09 20:48:27 UTC` | 16614 | `74a49653…cf877aed` |
+
+Os selos das três primeiras são os que o `arca.log` registra ao armar e ao
+colher. Os `arca-placa.txt` de cada pasta trazem o número da placa do `CARR`, e
+ficaram no dispositivo, junto com o `arca-check.log` da imagem.
+
+**O que só a palavra do usuário prova.** Que o `CARR` voltou sozinho ao Windows
+depois da sondagem e da restauração, e que o boot das 20:27 aconteceu sem o
+pendrive conectado. As telas de cada `arca resultado` foram fotografadas e
+transcritas nos comentários do WPC-690, e as fotos não vieram para cá. O log do
+Windows do `CARR`, que diria dos boots, foi trocado pela restauração.
 
 #### O que elas mostram
 
@@ -1876,9 +1911,9 @@ e `USB` no disco, e `Removable` nos dois volumes. O `Win32_DiskDrive` dá
 do ADR-0010.
 
 **A entrada `ARCA` já existia, e a sondagem a reapontou.** Às 19:48 ela estava
-com `device unknown`. O `arca.log` diz que o `arca sondar` das 08:32 a criou,
-apontando para o `ARCABOOT` do HD da conferência da manhã, e esse HD estava
-desconectado. Às 19:52 ela tinha `partition=E:`, o `ARCABOOT` do pendrive, e
+com `device unknown`. O `arca.log` diz que o `arca sondar` das 08:32 a criou
+com `partition=E:`. Naquela hora, na conferência da manhã (WPC-680), o
+dispositivo conectado era o HD dela, e às 19:48 esse HD estava desconectado. Às 19:52 ela tinha `partition=E:`, o `ARCABOOT` do dispositivo, e
 continuava fora da ordem permanente (C-4). A linha do `arca.log` que arma a
 sondagem não diz o que fez com a entrada, e só a do backup diz.
 
@@ -1896,4 +1931,4 @@ pendrive.
 
 **Para o Linux, o pendrive é o `sda`**, com a `ARCAVAULT` montada em
 `/home/partimag` e a `ARCABOOT` em `vfat`. O `arca backup` nomeou o `nvme0n1`
-pelo modelo, como em qualquer dispositivo.
+pelo modelo, como sempre faz.

@@ -136,7 +136,7 @@ impl Particionador for ParticionadorDoWindows {
 /// | Passo | Se parar aqui, o disco fica |
 /// |---|---|
 /// | `Clear-Disk` | `RAW`, sem partição nenhuma, ou, num disco `Removable Media`, com a tabela vazia. **O conteúdo já se foi.** |
-/// | `Initialize-Disk` ou `Set-Disk` | GPT, com uma MSR se quem o fez foi o `Initialize-Disk` |
+/// | `Initialize-Disk`, `Set-Disk` ou nada | GPT, com uma MSR se quem o fez foi o `Initialize-Disk` |
 /// | `Remove-Partition` | GPT vazio, pronto para receber partições |
 /// | `New-Partition` ×2 | duas partições cruas, sem sistema de arquivos e sem letra |
 /// | `Format-Volume` ×2 | as duas formatadas e rotuladas, ainda sem letra |
@@ -182,7 +182,8 @@ impl Particionador for ParticionadorDoWindows {
 /// **Removem-se todas, e não só as do tipo `Reserved`.** Neste ponto do script
 /// o `Clear-Disk` acabou de rodar: o que existir aqui é obra do
 /// `Initialize-Disk`, e a linha não precisa saber o nome do que remove para
-/// estar certa. Duas medições bastam para isso ser um passo, e não uma
+/// estar certa. Quando quem fez o GPT foi o `Set-Disk`, ou quando o `Clear-Disk`
+/// já o deixou, não há nada aqui, e a linha não remove nada (WPC-690). Duas medições bastam para isso ser um passo, e não uma
 /// condicional — ver o
 /// [ADR-0025](../../../docs/adr/0025-o-arca-particiona-em-gpt.md).
 ///
@@ -748,32 +749,41 @@ mod testes {
         // A ordem dos passos, e ela nao e negociavel. O estilo da tabela so diz
         // alguma coisa lido **depois** do `Clear-Disk`: lido antes, ele seria o
         // da tabela que vai ser apagada, e o `switch` escolheria o passo pelo
-        // disco errado. O `Clear-Disk` deixa o disco RAW, ou, num disco
-        // `Removable Media`, com a tabela vazia (WPC-690); quem faz o GPT, o
-        // `Initialize-Disk` ou o `Set-Disk`, vem depois. E o `Remove-Partition`
-        // que tira a MSR tem de vir entre o `Initialize-Disk`, que a cria, e o
+        // disco errado. Quem faz o GPT, o `Initialize-Disk` ou o `Set-Disk`
+        // (ver o script), vem depois dessa leitura. E o `Remove-Partition` que
+        // tira a MSR tem de vir entre o `Initialize-Disk`, que a cria, e o
         // `New-Partition`, que numeraria as duas a partir dela.
+        let posicao = |passo: &str| {
+            script
+                .find(passo)
+                .unwrap_or_else(|| panic!("sumiu o {passo}"))
+        };
         let posicoes: Vec<usize> = [
             "Clear-Disk",
             "(Get-Disk -Number $n).PartitionStyle",
             "Initialize-Disk",
-            "Set-Disk",
             "Remove-Partition",
             "New-Partition",
             "Format-Volume",
             "Add-PartitionAccessPath",
         ]
-        .iter()
-        .map(|passo| {
-            script
-                .find(passo)
-                .unwrap_or_else(|| panic!("sumiu o {passo}"))
-        })
+        .into_iter()
+        .map(posicao)
         .collect();
 
         assert!(
             posicoes.windows(2).all(|par| par[0] < par[1]),
             "a ordem dos passos mudou:\n{script}"
+        );
+
+        // O `Set-Disk` e o outro ramo do mesmo `switch` que o `Initialize-Disk`:
+        // a ordem entre os dois e so a do texto, e nao a da execucao. O que
+        // importa e que ele tambem fique entre a leitura e o `Remove-Partition`.
+        let set_disk = posicao("Set-Disk");
+        assert!(
+            posicao("(Get-Disk -Number $n).PartitionStyle") < set_disk
+                && set_disk < posicao("Remove-Partition"),
+            "o `Set-Disk` saiu do lugar:\n{script}"
         );
     }
 
@@ -815,14 +825,10 @@ mod testes {
 
     #[test]
     fn o_script_converte_a_tabela_que_o_clear_disk_deixa_num_disco_removivel() {
-        // Medido em 09/12/2026 (WPC-690) num Kingston DataTraveler 70, que o
-        // Windows chama de `Removable Media`: o `Clear-Disk` tira as particoes
-        // e deixa a tabela em pe, MBR ou GPT. O `Initialize-Disk` recusou
-        // ("The disk has already been initialized") com o disco ja apagado.
-        // O que converteu o MBR vazio foi o `Set-Disk -PartitionStyle GPT`, e o
-        // GPT que o `Clear-Disk` deixou nao pediu nada. O `RAW` e o caso dos
-        // dois dispositivos medidos em 25/08/2026, que o Windows chama de
-        // `External hard disk media`, um deles o pendrive DataTraveler Max.
+        // Cada estilo que o `Clear-Disk` pode deixar, com o passo que se viu
+        // funcionar nele; a historia, com as datas, esta na documentacao de
+        // `script_do_particionamento`. Os valores esperados vem da medicao de
+        // `recursos/capturas/medicao-gpt-removivel-2026-12-09.txt` (WPC-690).
         let script = script_do_particionamento(&PlanoDeParticoes {
             indice_do_disco: 1,
             vault_bytes: 100,

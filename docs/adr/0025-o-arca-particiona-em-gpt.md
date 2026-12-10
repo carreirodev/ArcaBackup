@@ -86,9 +86,11 @@ independentes bastam para tratar a criação como comportamento do
 removesse "se houver" teria o mesmo efeito prático e uma condicional a mais para
 alguém desconfiar depois.
 
-> **Nota de 09/12/2026 (WPC-690): num pendrive removível, quem faz o GPT é o
-> `Set-Disk`, e ele não cria MSR.** Os dois dispositivos acima saíam `RAW` do
-> `Clear-Disk`. O primeiro pendrive que o Windows chama de `Removable Media`, um
+> **Nota de 09/12/2026 (WPC-690): num disco `Removable Media`, quem faz o GPT é
+> o `Set-Disk`, e ele não cria MSR.** Os dois dispositivos acima saíam `RAW` do
+> `Clear-Disk`, e um deles era o pendrive DataTraveler Max, que o Windows chama
+> de `External hard disk media`: quem separa os casos é a etiqueta, e não o tipo
+> do aparelho. O primeiro disco que o Windows chama de `Removable Media`, um
 > Kingston DataTraveler 70, saiu com o MBR de fábrica em pé, e o
 > `Initialize-Disk` recusou com o disco já apagado. Medido à mão no mesmo
 > pendrive: o `Set-Disk -PartitionStyle GPT` converte o MBR vazio sem criar
