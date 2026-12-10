@@ -43,7 +43,8 @@
 //!   arquivo que nao se deixou escrever. Aprovar uma imagem tendo conferido
 //!   zero arquivos e o pior desfecho possivel desta etapa.
 //! - **Linha que nao case a forma.** Inclusive a linha em branco: o arquivo
-//!   medido nao tem nenhuma.
+//!   medido nao tem nenhuma. E a linha com caractere fora do ASCII: o arquivo
+//!   medido nao tem nenhum, e o byte estragado chega aqui como um U+FFFD.
 //!
 //! # A caixa e normalizada aqui, e no [`crate::receita::Selo`] nao e
 //!
@@ -154,7 +155,15 @@ pub fn ler(texto: &str) -> Result<Vec<Entrada>, RecusaDoMd5sums> {
             tem: linha.to_string(),
         };
 
-        if linha.chars().count() < Algoritmo::Md5.digitos() + 2 {
+        // ASCII antes de qualquer corte (WPC-697, 10/12/2026). A guarda
+        // contava caracteres e o corte abaixo e em bytes: um caractere de
+        // varios bytes em cima da posicao 32 levava o ARCA ao panico, em vez
+        // desta recusa. E o caso que a verificacao existe para pegar, porque
+        // `ler_texto_alheio` troca cada byte estragado por um U+FFFD de tres
+        // bytes. Os 2129 bytes medidos sao todos ASCII — resumo, separador e
+        // os nomes que o Clonezilla da —, e o que nao e ASCII aqui e midia
+        // estragada ou um arquivo que o Clonezilla nao escreveu.
+        if !linha.is_ascii() || linha.len() < Algoritmo::Md5.digitos() + 2 {
             return Err(sem_forma());
         }
 
@@ -391,6 +400,40 @@ mod testes {
     #[test]
     fn nome_vazio_depois_do_separador_e_recusado() {
         assert!(ler("bf6850d736dc6b480994de0cee9c0f63  ").is_err());
+    }
+
+    #[test]
+    fn um_byte_invalido_em_qualquer_posicao_e_linha_sem_forma() {
+        // WPC-697, 10/12/2026. O `MD5SUMS` chega por `ler_texto_alheio`, que
+        // troca cada byte invalido por um U+FFFD de tres bytes. A guarda
+        // contava caracteres e o corte era em bytes: com o U+FFFD em cima da
+        // posicao 32, o corte caia no meio dele e o ARCA terminava em panico,
+        // em vez de dizer que a lista de conferencia esta estragada. A linha
+        // e montada aqui como o adaptador a monta, a partir dos bytes.
+        for posicao in 0..UMA_LINHA.len() {
+            let mut bytes = UMA_LINHA.as_bytes().to_vec();
+            bytes[posicao] = 0xFF;
+            let linha = String::from_utf8_lossy(&bytes);
+
+            let lido = ler(&linha);
+            assert!(
+                matches!(lido, Err(RecusaDoMd5sums::LinhaSemForma { numero: 1, .. })),
+                "o byte invalido na posicao {posicao} veio como {lido:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn um_caractere_nao_ascii_em_cima_da_posicao_32_e_linha_sem_forma() {
+        // O mesmo corte, com um caractere que e UTF-8 valido: o `é` ocupa os
+        // bytes 31 e 32, e nao passa pelo U+FFFD para cair no mesmo panico.
+        let linha = format!("{}é  blkdev.json", &UMA_LINHA[..31]);
+
+        let lido = ler(&linha);
+        assert!(
+            matches!(lido, Err(RecusaDoMd5sums::LinhaSemForma { numero: 1, .. })),
+            "veio {lido:?}"
+        );
     }
 
     #[test]
