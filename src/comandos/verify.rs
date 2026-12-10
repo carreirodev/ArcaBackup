@@ -93,13 +93,22 @@ pub fn executar(contexto: &Contexto, nome_bruto: &str, completo: bool) -> Result
     // B-2 primeiro, e antes de tocar no dispositivo: um nome recusado nao
     // precisa de dispositivo conectado para ser recusado. E o mesmo comeco do
     // `arca backup`.
-    let nome = Nome::novo(nome_bruto).map_err(Erro::NomeRecusado)?;
+    let pedido = Nome::novo(nome_bruto).map_err(Erro::NomeRecusado)?;
 
     let dispositivo = dispositivo::encontrar(contexto.discos)?;
     let raiz_do_vault = dispositivo.raiz_do_vault()?;
     let pastas = imagens::enumerar(contexto.arquivos, &raiz_do_vault)?;
 
-    let pasta = achar(&pastas, &nome).map_err(Erro::VerificacaoRecusada)?;
+    let pasta = achar(&pastas, &pedido).map_err(Erro::VerificacaoRecusada)?;
+
+    // Daqui em diante o nome e o da pasta, e nao o digitado (WPC-696,
+    // 10/12/2026): e ele que vai na receita e na confirmacao, como no
+    // `arca restore`. O Windows acha `2026-08-22_Apps` por `2026-08-22_apps`,
+    // e o `ARCAVAULT` montado no Linux nao — com o nome digitado, o
+    // `ocs-chkimg` procurava uma pasta que la nao existe e reprovava uma
+    // imagem integra. A pasta passa por B-2 sempre que o pedido passou,
+    // porque as regras de B-2 nao olham a caixa.
+    let nome = Nome::novo(&pasta.nome).map_err(Erro::NomeRecusado)?;
 
     if completo {
         return armada(contexto, &dispositivo, &nome, pasta, &raiz_do_vault);
@@ -965,6 +974,52 @@ mod testes {
         );
         assert_eq!(bancada.sistema.reinicios(), 1);
         assert_eq!(bancada.discos.consultas_aos_discos.get(), 1);
+    }
+
+    // ──────────── o nome digitado em outra caixa (WPC-696) ────────────
+
+    #[test]
+    fn o_completo_leva_para_a_receita_o_nome_da_pasta_e_nao_o_digitado() {
+        // WPC-696, 10/12/2026. O Windows acha `2026-08-22_Apps` quando se
+        // digita `2026-08-22_apps`, e o `ARCAVAULT` montado no Linux nao: com
+        // o nome digitado na receita, o `ocs-chkimg` procurava uma pasta que
+        // la nao existe, e uma imagem integra saia `FALHOU`. Aqui quem acha
+        // sem diferenciar caixa e o `achar`, como o Windows, e o
+        // `ArquivosEmMemoria` diferencia, como o Linux.
+        let bancada = Bancada::com_discos(crate::duplos::discos_desta_mesa());
+
+        executar(&bancada.contexto(), "2026-08-22_apps", true).expect("arma e reinicia");
+
+        let grub = bancada
+            .arquivos
+            .conteudo_de(r"R:\boot\grub\grub.cfg")
+            .expect("grub gravado");
+        assert!(grub.contains(IMAGEM), "{grub}");
+        assert!(!grub.contains("2026-08-22_apps"), "{grub}");
+    }
+
+    #[test]
+    fn a_confirmacao_pede_o_nome_da_pasta_e_nao_o_digitado() {
+        // S-2 pede o nome que esta na tela, e a linha `Imagem` mostra a pasta.
+        // E o que o `arca restore` ja pedia, e e o mesmo nome que vai na
+        // receita: confirmar um nome e armar outro seria a confirmacao dizendo
+        // sim a uma coisa que nao e a que vai rodar.
+        let mut bancada = Bancada::com_discos(crate::duplos::discos_desta_mesa());
+        bancada.console = ConsoleDeMentira::respondendo(&["2026-08-22_apps"]);
+
+        let erro = executar(&bancada.contexto(), "2026-08-22_apps", true).unwrap_err();
+
+        assert!(
+            matches!(&erro, Erro::ConfirmacaoNaoBate { esperado, .. } if esperado == IMAGEM),
+            "veio {erro}"
+        );
+        assert!(
+            bancada
+                .arquivos
+                .conteudo_de(r"R:\arca\estado.json")
+                .is_none(),
+            "armou com a confirmacao recusada"
+        );
     }
 
     #[test]
