@@ -97,6 +97,106 @@ pub fn de_pagina_de_codigo(bytes: &[u8], pagina: u32) -> String {
     String::from_utf16_lossy(&largo[..escritos.max(0) as usize])
 }
 
+/// O texto do erro, de volta do CLIXML em que o PowerShell o escreveu.
+///
+/// # Medido, e nao suposto
+///
+/// O PowerShell 5.1 chamado com `-EncodedCommand` nao escreve o erro como
+/// texto: escreve `#< CLIXML` e um `<Objs>` com um `<S S="Error">` por linha.
+/// Ate 10/12/2026 (WPC-705) a tela e o `arca.log` mostravam esse XML cru — e
+/// o caso que mais pedia um motivo legivel era o do particionamento, que sai
+/// ao lado de "O DISCO PODE JA TER SIDO APAGADO". A captura esta em
+/// `recursos/capturas/powershell-stderr-de-um-erro-2026-12-10.txt`.
+///
+/// Sao duas camadas, e a ordem de desfaze-las foi medida no mesmo dia com um
+/// `throw 'a <b> & "c" _x0041_ cao'`: a de fora e a do XML (`&lt;`, `&gt;`,
+/// `&amp;`), e a de dentro e a do PowerShell, que escreve o caractere de
+/// controle como `_xHHHH_` — a quebra de linha vira `_x000D__x000A_` — e um
+/// `_x` que ja estava no texto como `_x005F_x`, para nao ser confundido.
+///
+/// So os `<S S="Error">` entram, porque o motivo da recusa e o erro. Um
+/// `stderr` que nao comeca por `#< CLIXML`, ou que nao traz erro nenhum dentro
+/// do envelope, volta como chegou: o ARCA nao tem nada melhor a mostrar, e
+/// mostrar menos do que a ferramenta disse seria perder o motivo.
+pub fn de_clixml(texto: &str) -> String {
+    const ABERTURA: &str = r#"<S S="Error">"#;
+    const FECHAMENTO: &str = "</S>";
+
+    let Some(envelope) = texto.trim_start().strip_prefix("#< CLIXML") else {
+        return texto.to_string();
+    };
+
+    let mut erro = String::new();
+    let mut resto = envelope;
+    while let Some(inicio) = resto.find(ABERTURA) {
+        let dentro = &resto[inicio + ABERTURA.len()..];
+        let Some(fim) = dentro.find(FECHAMENTO) else {
+            break;
+        };
+        erro.push_str(&dentro[..fim]);
+        resto = &dentro[fim + FECHAMENTO.len()..];
+    }
+
+    // O `&amp;` por ultimo: desfeito antes, um `&amp;lt;` viraria `<` em vez
+    // do `&lt;` que estava escrito.
+    let sem_entidades = erro
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&amp;", "&");
+
+    // As quebras saem em LF, como o resto do `arca.log`, e sem o espaco que o
+    // PowerShell deixa no fim da linha que ele quebrou na largura do console.
+    let motivo = sem_escapes_do_powershell(&sem_entidades)
+        .lines()
+        .map(str::trim_end)
+        .collect::<Vec<_>>()
+        .join("\n")
+        .trim()
+        .to_string();
+
+    // Vazio aqui e um envelope sem erro, ou so com erro em branco: o motivo
+    // que sobra e o proprio `stderr`.
+    if motivo.is_empty() {
+        return texto.to_string();
+    }
+    motivo
+}
+
+/// Desfaz os `_xHHHH_` com que o PowerShell escreve um caractere no CLIXML.
+///
+/// Cada um e uma unidade de UTF-16, e nao um caractere: e assim que o .NET
+/// os escreve, e por isso a volta junta unidades antes de virar texto.
+fn sem_escapes_do_powershell(texto: &str) -> String {
+    let mut unidades: Vec<u16> = Vec::with_capacity(texto.len());
+    let mut resto = texto;
+
+    while let Some(caractere) = resto.chars().next() {
+        let escape = resto
+            .strip_prefix("_x")
+            .and_then(|depois| depois.get(..5))
+            .filter(|hhhh_| {
+                hhhh_.ends_with('_') && hhhh_[..4].bytes().all(|b| b.is_ascii_hexdigit())
+            })
+            .and_then(|hhhh_| u16::from_str_radix(&hhhh_[..4], 16).ok());
+
+        match escape {
+            Some(unidade) => {
+                unidades.push(unidade);
+                resto = &resto["_xHHHH_".len()..];
+            }
+            None => {
+                let mut largo = [0u16; 2];
+                unidades.extend_from_slice(caractere.encode_utf16(&mut largo));
+                resto = &resto[caractere.len_utf8()..];
+            }
+        }
+    }
+
+    String::from_utf16_lossy(&unidades)
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -174,6 +274,51 @@ mod testes {
         // A API do Windows recusa comprimento zero, e uma ferramenta que nao
         // imprimiu nada e um caso normal.
         assert_eq!(de_pagina_de_codigo(&[], 850), "");
+    }
+
+    /// O `stderr` de um script que falhou, como o PowerShell 5.1 o escreveu
+    /// com `-EncodedCommand` em 10/12/2026 (WPC-703). Ver `PROVENIENCIA.md`.
+    const STDERR_DE_UM_ERRO: &[u8] =
+        include_bytes!("../../../recursos/capturas/powershell-stderr-de-um-erro-2026-12-10.txt");
+
+    #[test]
+    fn o_erro_em_clixml_volta_a_ser_o_texto_que_o_powershell_escreveu() {
+        // O caminho do `rodar`: os bytes na pagina do console (850, como foram
+        // capturados), e depois o envelope. O texto esperado e o da captura
+        // lido a olho, um `<S S="Error">` por linha.
+        let motivo = de_clixml(&de_pagina_de_codigo(STDERR_DE_UM_ERRO, 850));
+
+        assert_eq!(
+            motivo,
+            "Get-Disk : Nenhum objeto MSFT_Disk encontrado com a propriedade 'Number' igual a \
+             '9999'. Verifique o valor da\n\
+             propriedade e tente de novo.\n\
+             No linha:4 caractere:20\n\
+             + $estilo = [string](Get-Disk -Number $n).PartitionStyle\n\
+             +                    ~~~~~~~~~~~~~~~~~~~\n\
+             \x20   + CategoryInfo          : ObjectNotFound: (9999:UInt32) [Get-Disk], CimJobException\n\
+             \x20   + FullyQualifiedErrorId : CmdletizationQuery_NotFound_Number,Get-Disk"
+        );
+    }
+
+    #[test]
+    fn o_stderr_que_nao_e_clixml_chega_como_chegava() {
+        // O que escreve no `stderr` por fora do fluxo de erro do PowerShell
+        // nao vem envelopado: medido em 10/12/2026 com o `[Console]::Error` de
+        // um script e com o proprio `powershell.exe` recusando um
+        // `-EncodedCommand` que nao era base64 — esta e a recusa dele, como
+        // saiu. A quebra do fim fica: o `rodar` e quem apara, como aparava
+        // antes da WPC-705.
+        let cru = "Não é possível processar o comando porque o valor especificado com \
+                   -EncodedCommand não está adequadamente codificado. O valor deve ser \
+                   codificado na Base64.\r\n";
+        assert_eq!(de_clixml(cru), cru);
+
+        // Um envelope sem erro nenhum dentro tambem volta inteiro: o XML cru
+        // e feio, e mesmo assim e mais do que nada.
+        let so_progresso =
+            "#< CLIXML\r\n<Objs Version=\"1.1.0.1\"><Obj S=\"progress\" RefId=\"0\"></Obj></Objs>";
+        assert_eq!(de_clixml(so_progresso), so_progresso);
     }
 
     #[test]

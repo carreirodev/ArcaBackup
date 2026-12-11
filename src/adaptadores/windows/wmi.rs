@@ -80,7 +80,7 @@ use crate::erro::{Erro, Resultado};
 use crate::portas::{DiscoFisico, DoWindows, Medida, TipoDeMidia};
 use std::process::Command;
 
-use super::texto::{de_pagina_de_codigo, pagina_do_console};
+use super::texto::{de_clixml, de_pagina_de_codigo, pagina_do_console};
 
 /// A consulta, exatamente como ela roda.
 ///
@@ -159,7 +159,11 @@ pub fn ler_o_computador(texto: &str) -> Resultado<DoWindows> {
 }
 
 /// Roda um script do PowerShell e devolve o que ele imprimiu no stdout.
-fn rodar(script: &str) -> Resultado<String> {
+///
+/// E o mesmo para as consultas daqui e para o particionamento: ate 10/12/2026
+/// o [`super::particionador`] tinha uma copia deste corpo, e o motivo da
+/// recusa tinha de ser consertado nas duas (WPC-705).
+pub(super) fn rodar(script: &str) -> Resultado<String> {
     // `-EncodedCommand` com UTF-16LE em base64: nao ha aspa a escapar, nao ha
     // linha a repartir, e a C-8 — que e sobre quem reparte a linha do Windows
     // — deixa de ter o que morder. Passar um script de varias linhas por
@@ -182,8 +186,9 @@ fn rodar(script: &str) -> Resultado<String> {
     let pagina = pagina_do_console();
 
     // **Somente stdout.** O `Bcdedit` concatena os dois porque o `bcdedit`
-    // escreve a recusa no stderr; aqui o stderr carrega CLIXML de progresso, e
-    // concatenar colaria XML antes do JSON.
+    // escreve a recusa no stderr; aqui o stderr carrega CLIXML — o de
+    // progresso, sem o `$ProgressPreference`, e o do erro, com ele (WPC-705) —
+    // e concatenar colaria XML antes do JSON.
     let texto = de_pagina_de_codigo(&saida.stdout, pagina);
 
     if !saida.status.success() {
@@ -192,8 +197,8 @@ fn rodar(script: &str) -> Resultado<String> {
             codigo: saida.status.code().unwrap_or(-1),
             // Aqui sim o stderr interessa: e onde a recusa aparece. Com o
             // progresso silenciado, um stderr nao vazio quer dizer alguma
-            // coisa.
-            saida: de_pagina_de_codigo(&saida.stderr, pagina)
+            // coisa — escrita em CLIXML, que o `de_clixml` desfaz.
+            saida: de_clixml(&de_pagina_de_codigo(&saida.stderr, pagina))
                 .trim()
                 .to_string(),
         });
@@ -206,7 +211,7 @@ fn rodar(script: &str) -> Resultado<String> {
 ///
 /// Escrito a mao pelo mesmo motivo do `estado.json` (ADR-0006): sao dezoito
 /// linhas e nenhuma arvore de dependencias.
-pub(super) fn base64_de_utf16(texto: &str) -> String {
+fn base64_de_utf16(texto: &str) -> String {
     const ALFABETO: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
     let bytes: Vec<u8> = texto
@@ -460,6 +465,35 @@ fn depois_da_chave<'a>(objeto: &'a str, chave: &str) -> Option<&'a str> {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn o_motivo_da_recusa_chega_como_o_powershell_o_escreveu_e_nao_em_xml() {
+        // Roda o PowerShell de verdade, pelo `rodar` que as consultas daqui e o
+        // particionamento usam. O script so lanca um erro e nao toca em disco.
+        // Os tres pedacos do `throw` sao os que o CLIXML escapa — o `<`, o `&`
+        // e um `_x` que ja estava no texto —, medidos em 10/12/2026 (WPC-705).
+        let erro = rodar(
+            "$ProgressPreference='SilentlyContinue'\n\
+             $ErrorActionPreference='Stop'\n\
+             throw 'a <b> & \"c\" _x0041_ cao'",
+        )
+        .unwrap_err();
+
+        assert!(
+            matches!(erro, Erro::FerramentaRecusou { codigo: 1, .. }),
+            "{erro:?}"
+        );
+        let tela = erro.to_string();
+        // So a primeira linha e a mensagem do `throw`; as de baixo sao a
+        // posicao no script, e saem na lingua do Windows.
+        assert!(
+            tela.starts_with("powershell recusou (codigo 1): a <b> & \"c\" _x0041_ cao\n"),
+            "{tela}"
+        );
+        for xml in ["CLIXML", "<Objs", "<S ", "_x000D_", "&amp;"] {
+            assert!(!tela.contains(xml), "sobrou {xml:?} em {tela}");
+        }
+    }
 
     #[test]
     fn uma_resposta_que_nao_se_entende_nao_vira_recusa_com_codigo_de_exito() {

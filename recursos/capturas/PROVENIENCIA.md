@@ -2041,5 +2041,8 @@ $estilo = [string](Get-Disk -Number $n).PartitionStyle
 **O erro chega em CLIXML.** O `$ProgressPreference` zera o progresso, como o
 `wmi.rs` registra desde a E6, mas não o erro: ele vem num `<Objs>` com uma
 `<S S="Error">` por linha, e as quebras de linha viram `_x000D__x000A_`. Só a
-primeira linha, `#< CLIXML`, termina em CRLF. É o que os dois `rodar` dos
-adaptadores passam à tela hoje.
+primeira linha, `#< CLIXML`, termina em CRLF. Era o que os dois `rodar` dos
+adaptadores passavam à tela até a WPC-705, no mesmo dia. Desde então o
+`rodar` é um só, em `wmi.rs`, e o `de_clixml` de
+`src/adaptadores/windows/texto.rs` desfaz o envelope antes de o motivo chegar
+à tela. Esta captura é o oráculo do teste dele.

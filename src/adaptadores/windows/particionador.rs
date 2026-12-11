@@ -64,10 +64,8 @@ use crate::portas::particionador::{
     PlanoDeParticoes,
 };
 use crate::preparacao::{ARCABOOT, ARCAVAULT, TIPO_GPT_MSR, UNIDADE_DE_ALOCACAO};
-use std::process::Command;
 
-use super::texto::{de_pagina_de_codigo, pagina_do_console};
-use super::wmi::{base64_de_utf16, cadeia, numero, objetos};
+use super::wmi::{cadeia, numero, objetos, rodar};
 
 /// A consulta que descreve os discos, com o que as sete defesas precisam.
 ///
@@ -243,41 +241,6 @@ ConvertTo-Json -InputObject @($saida) -Compress -Depth 4"#,
         boot_rotulo = ARCABOOT,
         unidade = UNIDADE_DE_ALOCACAO,
     )
-}
-
-/// Roda um script e devolve o `stdout`.
-///
-/// **Somente `stdout`**, pela mesma razão de [`super::wmi`]: o
-/// `-EncodedCommand` despeja CLIXML de progresso no `stderr`, e concatenar
-/// colaria XML antes do JSON.
-fn rodar(script: &str) -> Resultado<String> {
-    let saida = Command::new("powershell.exe")
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-EncodedCommand",
-            &base64_de_utf16(script),
-        ])
-        .output()
-        .map_err(|origem| Erro::Ferramenta {
-            ferramenta: "powershell",
-            origem,
-        })?;
-
-    let pagina = pagina_do_console();
-    let texto = de_pagina_de_codigo(&saida.stdout, pagina);
-
-    if !saida.status.success() {
-        return Err(Erro::FerramentaRecusou {
-            ferramenta: "powershell",
-            codigo: saida.status.code().unwrap_or(-1),
-            saida: de_pagina_de_codigo(&saida.stderr, pagina)
-                .trim()
-                .to_string(),
-        });
-    }
-
-    Ok(texto)
 }
 
 /// Os discos, a partir do JSON.
