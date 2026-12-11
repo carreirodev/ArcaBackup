@@ -2013,3 +2013,33 @@ pendrive.
 **Para o Linux, o pendrive é o `sda`**, com a `ARCAVAULT` montada em
 `/home/partimag` e a `ARCABOOT` em `vfat`. O `arca backup` nomeou o `nvme0n1`
 pelo modelo, como sempre faz.
+
+## O `stderr` de um erro do PowerShell (WPC-703, 10/12/2026)
+
+Cópia byte a byte, sem conversão: o que o `powershell.exe` escreveu no
+`stderr` deste computador, na página de código do console (850), com o
+`stdout` e o `stderr` redirecionados, como o `Command::output()` dos
+adaptadores os redireciona. Não tem identificador nenhum desta mesa: o disco
+pedido não existe.
+
+| Arquivo | O que é | Bytes | SHA256 |
+|---|---|---|---|
+| `powershell-stderr-de-um-erro-2026-12-10.txt` | O `stderr` de `powershell.exe -NoProfile -NonInteractive -EncodedCommand`, com o script abaixo. Saiu com código 1 e `stdout` vazio | 764 | `02365f22…23c9d817` |
+
+O script tem as duas primeiras linhas do de particionamento
+(`src/adaptadores/windows/particionador.rs`) e falha sem tocar em disco
+nenhum:
+
+```powershell
+$ProgressPreference='SilentlyContinue'
+$ErrorActionPreference='Stop'
+$n = 9999
+$estilo = [string](Get-Disk -Number $n).PartitionStyle
+"nao devia chegar aqui"
+```
+
+**O erro chega em CLIXML.** O `$ProgressPreference` zera o progresso, como o
+`wmi.rs` registra desde a E6, mas não o erro: ele vem num `<Objs>` com uma
+`<S S="Error">` por linha, e as quebras de linha viram `_x000D__x000A_`. Só a
+primeira linha, `#< CLIXML`, termina em CRLF. É o que os dois `rodar` dos
+adaptadores passam à tela hoje.
