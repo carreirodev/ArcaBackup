@@ -8,9 +8,16 @@
 //! # B-10 e uma propriedade destas assinaturas
 //!
 //! Nao ha metodo de exclusao aqui, e nao ha por descuido. O ARCA nunca apaga
-//! nada (B-10) — nem imagem, nem residuo, nem log. Quem quisesse apagar
-//! precisaria primeiro acrescentar o metodo, e `tests/b10_nada_e_apagado.rs`
-//! cobra isso a cada build. Um residuo se apaga a mao, de proposito.
+//! nada (B-10) — nem imagem, nem residuo, nem log do dispositivo. Quem
+//! quisesse apagar precisaria primeiro acrescentar o metodo, e
+//! `tests/b10_nada_e_apagado.rs` cobra isso a cada build. Um residuo se apaga
+//! a mao, de proposito.
+//!
+//! O registro local, o `arca.log` do `C:`, e o unico que perde o que tinha: a
+//! rotacao de [`crate::registro`] poe o arquivo corrente por cima do
+//! `arca.log.anterior`. Ele e descartavel por definicao, nao passa por esta
+//! porta, e a varredura de B-10 o lista entre as substituicoes sancionadas.
+//! Ate 10/12/2026 (WPC-704) esta frase dizia "nem log" sem a excecao.
 
 use crate::erro::Resultado;
 use chrono::{DateTime, Local};

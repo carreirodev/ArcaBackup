@@ -569,7 +569,7 @@ pub fn montar_a_lista(oferta: &Oferta) -> String {
 
 // # Reprovada continua sendo oferecida, e isso e decisao
 //
-// A ultima coluna da lista e o [`super::list::parecer`] da imagem. L-2 fala
+// A ultima coluna da lista e o `super::list::parecer` da imagem. L-2 fala
 // de **residuo**, e nao de veredito. Uma imagem reprovada tem `MD5SUMS` e e
 // uma imagem; o que ela nao tem e a garantia de que restaura. Recusa-la aqui
 // seria o ARCA decidir por quem esta na frente da tela — e o caso em que isso

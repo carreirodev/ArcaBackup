@@ -73,10 +73,17 @@ pub fn gerar_selo(entropia: &dyn Entropia) -> Resultado<Selo> {
 /// — o comentario existia.
 ///
 /// Por isso este tipo **guarda texto, e nao um `DateTime`**. Nao ha o que
-/// subtrair, nao ha o que comparar com o `modificado_em` de um arquivo, e nao
-/// ha acessor que devolva algo comparavel: quem quisesse violar S-6 precisaria
-/// primeiro parsear a string de volta, de proposito, num `let` que apareceria
-/// no diff.
+/// subtrair, nao ha o que comparar com o `modificado_em` de um arquivo, e
+/// nenhum acessor devolve um tempo: quem quisesse violar S-6 com um `DateTime`
+/// precisaria primeiro parsear a string de volta, de proposito, num `let` que
+/// apareceria no diff.
+///
+/// **O texto, ele mesmo, ordena.** [`MomentoDoArmar::como_texto`] devolve
+/// ISO-8601, e `<` entre dois deles compila e ordena por data dentro do mesmo
+/// fuso. Ate 10/12/2026 este paragrafo dizia que nao havia acessor que
+/// devolvesse algo comparavel, e a revisao da WPC-704 achou o furo. O que o
+/// fecha e a varredura: desde entao `tests/s6_o_tempo_nao_decide.rs` proibe
+/// `.armado_em` nos modulos que julgam o desfecho.
 ///
 /// Nao deriva `PartialOrd` nem `Ord`, e `tests/s6_o_tempo_nao_decide.rs` cobra
 /// isso a cada build — junto de nao existir metodo daqui que devolva

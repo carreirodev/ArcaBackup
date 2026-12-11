@@ -2362,7 +2362,7 @@ Nenhuma falha de escrita no registro interrompe uma operação: perder o registr
 ### O que o ARCA nunca escreve
 
 - **Nunca o disco em acesso raw.** Nenhuma assinatura das portas entrega um handle de dispositivo, um caminho de dispositivo bruto ou um deslocamento em setores. O que elas oferecem é metadado — rótulo, tamanho, modelo, espaço livre — e conversa com ferramentas do próprio Windows. Há um teste de arquitetura que cobra isso a cada build.
-- **Nunca apaga nada.** Nem imagem, nem resíduo, nem `estado.json`, nem log. A única exceção é o `arca prepare`, que apaga o disco inteiro que você nomeou e confirmou por escrito.
+- **Nunca apaga nada.** Nem imagem, nem resíduo, nem `estado.json`, nem log do dispositivo. A única exceção é o `arca prepare`, que apaga o disco inteiro que você nomeou e confirmou por escrito. O registro local do `C:` é descartável e guarda duas gerações: ao passar de 1 MB, o `arca.log` vira `arca.log.anterior`, por cima do que estava ali.
 - **Nunca grava no disco do computador por conta própria.** Quem grava é o Clonezilla, depois do reinício: a restauração, que reescreve o disco, e a limpeza, que apaga 16 bytes de uma sobra de outro sistema (`wipefs --types zfs_member`, [ADR-0033](docs/adr/0033-a-limpeza-e-a-segunda-operacao-que-grava-no-disco.md)). A tabela de partição e os arquivos não são tocados pela limpeza.
 
 ---
