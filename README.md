@@ -271,6 +271,27 @@ Os três primeiros são os mesmos do hook de pre-commit e do workflow semanal (v
 
 > Os comentários deste código não descrevem o que ele faz — descrevem **por que ele faz assim, e o que custou descobrir**. `cargo doc` é a melhor porta de entrada para o projeto depois deste README.
 
+### 3.7 — Compilar o `arca.exe` de uma release
+
+O `arca.exe` que vai para uma release do GitHub sai deste comando, e não do `cargo build --release` comum:
+
+```powershell
+cargo build --release --config "target.x86_64-pc-windows-msvc.rustflags=['--remap-path-prefix=$($env:USERPROFILE)=~']"
+```
+
+**Por quê.** O `rustc` grava no executável o caminho de cada dependência, para as mensagens de erro interno, e esse caminho começa na pasta do usuário do Windows: `C:\Users\<nome>\.cargo\registry\...`. Até 10/12/2026, o `arca.exe` das releases 2.0 a 2.3 levava 40 vezes o nome de usuário de quem compilou, num repositório público. Os quatro foram trocados por executáveis compilados com este comando, cada um do commit da sua tag.
+
+- **O `--remap-path-prefix` troca o começo do caminho por `~`.** O código, a versão e o carimbo do `--version` não mudam.
+- **Ele não mora no `.cargo/config.toml`**, porque ali teria de estar escrito o caminho de verdade, com o nome. O `$env:USERPROFILE` o pega na hora, de quem compila.
+- **O `--config` se soma à lista do `.cargo/config.toml`**, ao contrário do `RUSTFLAGS`, que a substitui (ver o [§3.3](#33--o-que-o-buildrs-faz-e-por-que-você-deve-se-importar)). O `+crt-static` continua valendo, e foi conferido no executável.
+- **O `trim-paths` do Cargo faria o mesmo sozinho**, mas em 10/12/2026 ele só existe no Cargo instável.
+
+Compile de uma árvore limpa, para o carimbo não dizer `arvore suja`. Depois, confira que o nome não ficou no executável. A resposta tem de ser `False`:
+
+```powershell
+Select-String -Path target\release\arca.exe -Pattern $env:USERNAME -SimpleMatch -Quiet
+```
+
 ---
 
 ## 4. Instalação e primeira execução
