@@ -9,7 +9,10 @@
 //! Windows, pelas quais o Windows responde. Quem lê e escreve setor e o
 //! Clonezilla, do outro lado do reinicio.
 
-use std::path::{Path, PathBuf};
+#[path = "comum/arvore.rs"]
+mod arvore;
+
+use std::path::Path;
 
 /// A linha numa forma em que as grafias de um mesmo caminho coincidem: em
 /// minusculas, e com cada sequencia de barras invertidas reduzida a uma so.
@@ -60,6 +63,13 @@ fn marcas_proibidas() -> Vec<(String, &'static str)> {
             // o dado virar caminho.
             "physical".to_string() + "drive",
             "abrir um disco fisico por caminho de dispositivo e exatamente o que S-1 proibe",
+        ),
+        (
+            // O prefixo do NT, que o Win32 aceita e repassa ao kernel sem
+            // traduzir. Achado pela revisao da WPC-704 (10/12/2026): o `\??\C:`
+            // nao contem o `\?\` do caminho longo, e passava.
+            format!("{barra}??{barra}"),
+            "o namespace de objetos do NT, onde o volume e o disco sao crus: S-1",
         ),
         (
             "global".to_string() + "root",
@@ -126,25 +136,11 @@ fn motivos(linha: &str) -> Vec<String> {
     motivos
 }
 
-fn fontes(diretorio: &Path, encontrados: &mut Vec<PathBuf>) {
-    let leitura = std::fs::read_dir(diretorio)
-        .unwrap_or_else(|erro| panic!("nao consegui ler {}: {erro}", diretorio.display()));
-
-    for entrada in leitura {
-        let caminho = entrada.expect("entrada de diretorio").path();
-        if caminho.is_dir() {
-            fontes(&caminho, encontrados);
-        } else if caminho.extension().is_some_and(|ext| ext == "rs") {
-            encontrados.push(caminho);
-        }
-    }
-}
-
 #[test]
 fn nenhuma_porta_abre_o_disco_em_modo_raw() {
     let raiz = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut arquivos = Vec::new();
-    fontes(&raiz, &mut arquivos);
+    arvore::fontes(&raiz, &mut arquivos);
 
     assert!(!arquivos.is_empty(), "a varredura precisa achar fontes");
 
@@ -216,6 +212,9 @@ fn a_varredura_pega_cada_grafia_do_caminho_de_dispositivo() {
         r#"let cru = r"\\{?}\{raiz}\Device\Harddisk0\Partition0";"#,
         r#"let cru = r"\\{.}\Harddisk0Partition1";"#,
         r#"let cru = r"\\{?}\Harddisk0Partition1";"#,
+        // O prefixo do NT, nas duas grafias.
+        r#"let volume = r"\{?}{?}\C:";"#,
+        r#"let volume = "\\{?}{?}\\C:";"#,
     ] {
         let linha = amostra(modelo);
         assert!(

@@ -52,7 +52,7 @@ fn executar(brutos: &[String]) -> Desfecho {
 
     let privilegios = privilegios();
     registro.info(arca::registro::linha_de_abertura(
-        privilegios.elevado().ok(),
+        &privilegios.elevado(),
         &elevacao::argumentos_a_repassar(brutos),
     ));
 

@@ -19,9 +19,8 @@
 //!    conferido, e um `impl PartialOrd for MomentoDoArmar` de quatro linhas
 //!    em qualquer arquivo de `src/` fazia `armado_em < outra_coisa` compilar
 //!    do mesmo jeito (WPC-704).
-//! 2. **Os modulos que julgam nao mencionam tempo em forma nenhuma.** Sao tres,
-//!    e ate 10/12/2026 so o primeiro era varrido (WPC-704): `src/desfecho.rs`
-//!    julga a quem um `arca-fim.txt` pertence; `src/colheita.rs` colhe o job
+//! 2. **Os modulos que julgam nao alcancam o tempo.** Ate 10/12/2026 so o
+//!    primeiro destes era varrido (WPC-704): `src/desfecho.rs` julga a quem um `arca-fim.txt` pertence; `src/colheita.rs` colhe o job
 //!    de outro computador e decide se ele se encerra; `src/comandos/resultado.rs`
 //!    colhe o deste, escolhe a pasta e a sondagem do job e decide o codigo de
 //!    saida. Nao e disciplina: e que o tipo nao esta la para ser usado.
@@ -46,6 +45,11 @@
 //! `a_precedencia_e_por_fonte_e_nunca_pela_data` —, que põe uma sondagem de
 //! 2020 contra uma imagem de hoje e cobra que a sondagem ganhe.
 
+#[path = "comum/arvore.rs"]
+mod arvore;
+#[path = "comum/producao.rs"]
+mod producao;
+
 use std::path::{Path, PathBuf};
 
 fn fonte(caminho: &str) -> String {
@@ -54,66 +58,19 @@ fn fonte(caminho: &str) -> String {
         .unwrap_or_else(|erro| panic!("nao consegui lê {}: {erro}", alvo.display()))
 }
 
-fn fontes(diretorio: &Path, encontrados: &mut Vec<PathBuf>) {
-    let leitura = std::fs::read_dir(diretorio)
-        .unwrap_or_else(|erro| panic!("nao consegui ler {}: {erro}", diretorio.display()));
-
-    for entrada in leitura {
-        let caminho = entrada.expect("entrada de diretorio").path();
-        if caminho.is_dir() {
-            fontes(&caminho, encontrados);
-        } else if caminho.extension().is_some_and(|ext| ext == "rs") {
-            encontrados.push(caminho);
-        }
-    }
-}
-
-/// O codigo do arquivo sem os seus modulos de teste: o mesmo corte de
-/// `tests/b10_nada_e_apagado.rs`, que explica o desenho e testa os casos.
+/// O codigo do arquivo sem os seus modulos de teste, num texto so, para as
+/// perguntas que atravessam linhas — um `derive` acima de uma declaracao, uma
+/// assinatura. O corte e o de [`producao::linhas_de_producao`].
 ///
 /// Um teste que constroi um momento a partir de um relogio parado nao e o que
 /// S-6 governa. Ate 10/12/2026 o corte era no primeiro `#[cfg(test)]`, e o
 /// que viesse depois de um atributo desses numa funcao escapava (WPC-704).
 fn sem_os_testes(conteudo: &str) -> String {
-    let linhas: Vec<&str> = conteudo.lines().collect();
-    let mut producao = Vec::new();
-    let mut i = 0;
-
-    while i < linhas.len() {
-        if linhas[i] == "#[cfg(test)]" {
-            let mut item = i + 1;
-            while item < linhas.len()
-                && (linhas[item].starts_with("#[") || linhas[item].starts_with("//"))
-            {
-                item += 1;
-            }
-            let declaracao = linhas.get(item).copied().unwrap_or_default();
-            let e_modulo = ["mod ", "pub mod ", "pub(crate) mod "]
-                .iter()
-                .any(|inicio| declaracao.starts_with(inicio));
-
-            if e_modulo && declaracao.trim_end().ends_with('{') {
-                let fim = (item + 1..linhas.len())
-                    .find(|&j| linhas[j] == "}")
-                    .unwrap_or_else(|| {
-                        panic!(
-                            "o modulo de testes da linha {} nao fecha com um `}}` na coluna zero",
-                            item + 1
-                        )
-                    });
-                i = fim + 1;
-                continue;
-            }
-            if e_modulo {
-                i = item + 1;
-                continue;
-            }
-        }
-        producao.push(linhas[i]);
-        i += 1;
-    }
-
-    producao.join("\n")
+    producao::linhas_de_producao(conteudo)
+        .into_iter()
+        .map(|(_, linha)| linha)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Os `derive` que estao logo acima de uma declaracao.
@@ -178,10 +135,13 @@ fn ordena_o_momento(cabecalho: &str) -> bool {
 
 /// O tempo em forma de codigo: os tipos, o relogio e o momento do armar.
 ///
-/// So formas de codigo — `.agora()`, e nao "agora"; `.armado_em`, e nao
-/// `armado_em` —, porque os modulos que julgam explicam em portugues por que
-/// nao olham a hora, e `src/desfecho.rs` cita o campo num `///` justamente
-/// para dizer que nao o alcanca.
+/// O relogio e o momento vao em forma de codigo — `.agora()`, e nao "agora";
+/// `.armado_em`, e nao `armado_em` —, porque `src/desfecho.rs` e varrido
+/// inteiro, comentario incluido, e cita o campo num `///` justamente para dizer
+/// que nao o alcanca. Os tipos vao pelo nome, e la o nome nao aparece nem em
+/// comentario. Nos modulos que colhem, comentario fica de fora, como em
+/// `b10_nada_e_apagado.rs`: eles explicam em portugues por que nao olham a
+/// hora, e um "Instante" no comeco de uma frase casaria com `Instant`.
 fn marcas_do_tempo() -> [&'static str; 12] {
     [
         "chrono",
@@ -237,7 +197,7 @@ fn ninguem_escreve_a_mao_a_ordem_do_momento_do_armar() {
     // O `impl` pode morar em qualquer modulo do crate, e nao so em
     // `src/estado.rs`: a varredura e de `src/` inteiro, testes inclusive.
     let mut arquivos = Vec::new();
-    fontes(
+    arvore::fontes(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
         &mut arquivos,
     );
@@ -323,30 +283,39 @@ fn quem_colhe_o_desfecho_nao_alcanca_o_tempo() {
     // mais fino e mais fragil: uma funcao nova que julgasse ficaria fora da
     // lista ate alguem lembrar dela.
     for caminho in ["src/colheita.rs", "src/comandos/resultado.rs"] {
-        let fonte = sem_os_testes(&fonte(caminho));
+        let conteudo = fonte(caminho);
+        let codigo: Vec<(usize, &str)> = producao::linhas_de_producao(&conteudo)
+            .into_iter()
+            .filter(|(_, linha)| !linha.trim_start().starts_with("//"))
+            .collect();
 
-        for marca in marcas_do_tempo() {
-            assert!(
-                !fonte.contains(marca),
-                "`{caminho}` menciona `{marca}`. Quem colhe um desfecho nao pode alcancar o \
-                 tempo: o Clonezilla roda 3 h adiantado, de forma permanente (P-7)"
-            );
-        }
-
-        for (numero, linha) in fonte.lines().enumerate() {
+        for (numero, linha) in &codigo {
+            for marca in marcas_do_tempo() {
+                assert!(
+                    !linha.contains(marca),
+                    "`{caminho}:{numero}` usa `{marca}`. Quem colhe um desfecho nao pode \
+                     alcancar o tempo: o Clonezilla roda 3 h adiantado, de forma permanente \
+                     (P-7):\n{}",
+                    linha.trim()
+                );
+            }
             assert!(
                 a_data_so_vira_texto(linha),
-                "`{caminho}`, linha {} de producao: `modificado_em` fora de `dia_e_mes`. A data \
-                 de uma pasta so entra aqui para virar texto de tela (P-7, S-6):\n{}",
-                numero + 1,
+                "`{caminho}:{numero}`: `modificado_em` fora de `dia_e_mes`. A data de uma \
+                 pasta so entra aqui para virar texto de tela (P-7, S-6):\n{}",
                 linha.trim()
             );
         }
+        let todo_o_codigo: String = codigo
+            .iter()
+            .map(|(_, linha)| *linha)
+            .collect::<Vec<_>>()
+            .join("\n");
 
         // E a pergunta ao selo tem de estar la, senao este teste passaria
         // num arquivo que deixou de julgar.
         assert!(
-            fonte.contains("desfecho::encontrar("),
+            todo_o_codigo.contains("desfecho::encontrar("),
             "`{caminho}` deixou de perguntar ao `desfecho.rs`: quem julga agora, e como?"
         );
     }
@@ -406,7 +375,7 @@ fn a_varredura_de_impl_pega_a_ordem_escrita_a_mao() {
 
 #[test]
 fn a_data_so_entra_para_virar_texto() {
-    // As tres formas de hoje, em `resultado.rs`, `list.rs` e `verify.rs`.
+    // As formas de hoje, de `resultado.rs`, `list.rs` e `verify.rs`.
     for linha in [
         "            dia_e_mes(pasta.modificado_em),",
         "        formato::dia_e_mes(pasta.modificado_em),",
@@ -430,36 +399,6 @@ fn a_data_so_entra_para_virar_texto() {
             "deixou passar a data numa decisao: {linha}"
         );
     }
-}
-
-#[test]
-fn o_corte_tira_o_modulo_de_testes_e_so_ele() {
-    let producao = sem_os_testes(
-        "\
-impl Nome {
-    #[cfg(test)]
-    pub fn sem_julgar_para_teste(bruto: &str) -> Nome {
-        Nome(bruto.to_string())
-    }
-}
-
-fn depois_do_atributo_na_funcao() {}
-
-#[cfg(test)]
-mod testes {
-    use crate::duplos::RelogioParado;
-}
-
-fn depois_dos_testes() {}
-",
-    );
-
-    assert!(
-        producao.contains("depois_do_atributo_na_funcao"),
-        "{producao}"
-    );
-    assert!(producao.contains("depois_dos_testes"), "{producao}");
-    assert!(!producao.contains("RelogioParado"), "{producao}");
 }
 
 #[test]

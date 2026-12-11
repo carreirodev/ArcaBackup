@@ -35,11 +35,21 @@
 //!   truncado no inicio de cada receita). Aquilo e Linux, do outro lado do
 //!   reinicio, e o PRD ja diz o que o `wipefs` muda em S-1 e em B-10, na
 //!   nota logo depois de LP-4.
+//! - **O que nao e o ARCA**: `examples/`, `build.rs` e os scripts de
+//!   `recursos/`. Sao diagnosticos e ferramentas de bancada, e alguns apagam
+//!   o que eles mesmos criaram para medir (`examples/estado_no_arcaboot.rs`).
+//!   B-10 e uma regra do programa que o usuario roda, e e `src/` que vira o
+//!   `arca.exe`.
 //! - **Os apelidos do PowerShell** (`rm`, `del`, `ri`). Duas letras casariam
 //!   com metade do portugues, e os scripts deste repositorio escrevem o
 //!   cmdlet por extenso.
 
-use std::path::{Path, PathBuf};
+#[path = "comum/arvore.rs"]
+mod arvore;
+#[path = "comum/producao.rs"]
+mod producao;
+
+use std::path::Path;
 
 /// Uma forma de apagar ou de escrever por cima, como a varredura a procura.
 struct Marca {
@@ -243,90 +253,16 @@ struct Achado {
     marca: &'static str,
 }
 
-fn fontes(diretorio: &Path, encontrados: &mut Vec<PathBuf>) {
-    let leitura = std::fs::read_dir(diretorio)
-        .unwrap_or_else(|erro| panic!("nao consegui ler {}: {erro}", diretorio.display()));
-
-    for entrada in leitura {
-        let caminho = entrada.expect("entrada de diretorio").path();
-        if caminho.is_dir() {
-            fontes(&caminho, encontrados);
-        } else if caminho.extension().is_some_and(|ext| ext == "rs") {
-            encontrados.push(caminho);
-        }
-    }
-}
-
-/// As linhas do arquivo fora dos modulos de teste, com o numero que tinham.
-///
-/// A convencao deste repositorio poe o `#[cfg(test)] mod testes` no fim de
-/// cada arquivo, e teste que limpa o proprio diretorio temporario nao e o que
-/// B-10 governa. Ate 10/12/2026 o corte era no **primeiro** `#[cfg(test)]`, e
-/// o de `src/nome.rs` esta numa funcao no meio do codigo de producao: tudo
-/// depois dela escapava (WPC-704). Agora sai so o modulo que o atributo
-/// marca — do atributo ate o `}` na coluna zero que o fecha —, e o que vier
-/// depois dele volta a ser varrido.
-///
-/// O corte erra para o lado barulhento. Um `}` sozinho numa string do teste
-/// encerra o modulo antes da hora, e o resto dele passa a ser varrido: o
-/// teste reprova algo que devia aceitar, e nunca o contrario.
-fn linhas_de_producao(conteudo: &str) -> Vec<(usize, &str)> {
-    let linhas: Vec<&str> = conteudo.lines().collect();
-    let mut producao = Vec::new();
-    let mut i = 0;
-
-    while i < linhas.len() {
-        if linhas[i] == "#[cfg(test)]" {
-            // Outros atributos e comentarios podem vir entre ele e o modulo:
-            // `src/adaptadores/windows/sistema.rs` tem `#[cfg(windows)]` ali.
-            let mut item = i + 1;
-            while item < linhas.len()
-                && (linhas[item].starts_with("#[") || linhas[item].starts_with("//"))
-            {
-                item += 1;
-            }
-            let declaracao = linhas.get(item).copied().unwrap_or_default();
-            let e_modulo = ["mod ", "pub mod ", "pub(crate) mod "]
-                .iter()
-                .any(|inicio| declaracao.starts_with(inicio));
-
-            if e_modulo && declaracao.trim_end().ends_with('{') {
-                let fim = (item + 1..linhas.len())
-                    .find(|&j| linhas[j] == "}")
-                    .unwrap_or_else(|| {
-                        panic!(
-                            "o modulo de testes da linha {} nao fecha com um `}}` na coluna \
-                             zero, e cortar ate o fim do arquivo esconderia o que vem depois",
-                            item + 1
-                        )
-                    });
-                i = fim + 1;
-                continue;
-            }
-            if e_modulo {
-                // `mod testes;`, num arquivo proprio: so a declaracao sai.
-                i = item + 1;
-                continue;
-            }
-        }
-        producao.push((i + 1, linhas[i]));
-        i += 1;
-    }
-
-    producao
-}
-
 /// Onde, num arquivo, a varredura acha uma marca.
 ///
 /// Comentario fica de fora, e e a unica coisa que fica: uma linha que comeca
 /// com `//` nao roda, e o comentario que explica uma substituicao aceita
-/// nomeia a primitiva que ela usa — `arquivos_do_sistema.rs` faz isso tres
-/// vezes. Cobrar sancao da explicacao seria cobrar o porque de quem ja o
+/// nomeia a primitiva que ela usa, como os de `arquivos_do_sistema.rs`. Cobrar sancao da explicacao seria cobrar o porque de quem ja o
 /// escreveu. (S-1 conta mencao, e tem razao: la o nome escrito ja e o
 /// caminho.)
 fn achados(arquivo: &str, conteudo: &str, marcas: &[Marca]) -> Vec<Achado> {
     let mut achados = Vec::new();
-    for (numero, linha) in linhas_de_producao(conteudo) {
+    for (numero, linha) in producao::linhas_de_producao(conteudo) {
         if linha.trim_start().starts_with("//") {
             continue;
         }
@@ -413,7 +349,7 @@ fn violacoes(achados: &[Achado], sancoes: &[Sancao], marcas: &[Marca]) -> Vec<St
 fn nada_no_codigo_apaga_nem_escreve_por_cima_sem_porque() {
     let manifesto = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut arquivos = Vec::new();
-    fontes(&manifesto.join("src"), &mut arquivos);
+    arvore::fontes(&manifesto.join("src"), &mut arquivos);
 
     assert!(!arquivos.is_empty(), "a varredura precisa achar fontes");
 

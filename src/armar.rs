@@ -317,8 +317,7 @@ pub fn montar_o_fim(operacao: Operacao) -> &'static str {
 
 /// O que o armar fez com a entrada `ARCA`, na forma que o `arca.log` guarda.
 ///
-/// Os cinco comandos que armam escrevem a mesma frase, e por isso ela mora
-/// aqui. Até 10/12/2026 (WPC-656) só o `arca backup` a escrevia, e na sondagem
+/// Todo comando que arma escreve a mesma frase, e por isso ela mora aqui. Até 10/12/2026 (WPC-656) só o `arca backup` a escrevia, e na sondagem
 /// de 09/12/2026 (WPC-690) a entrada do HD da manhã foi reapontada para o
 /// pendrive sem que o `arca.log` registrasse nada: quem mostrava era o
 /// `bcdedit`. Quem lê o log procurando `ja era do ARCA` ou `migrada de` conta
@@ -680,7 +679,8 @@ mod testes {
     #[test]
     fn o_aviso_da_espera_nao_diz_como_a_operacao_termina() {
         // Desde a WPC-671 o fim depende da operacao, e o aviso da espera e
-        // comum aos quatro comandos: dizer "desliga" ali mentiria para tres.
+        // comum a todo comando que arma: so o backup desliga, e dizer
+        // "desliga" ali mentiria para os outros.
         let aviso = montar_o_que_vem_pela_frente();
         assert!(!aviso.contains("o computador desliga"), "{aviso}");
         assert!(!aviso.contains("AO TERMINAR"), "{aviso}");

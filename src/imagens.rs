@@ -110,6 +110,31 @@ pub enum Especie {
     Residuo,
 }
 
+impl Especie {
+    /// A palavra da ultima coluna das listas do `arca list` e do
+    /// `arca restore`: o veredito de uma imagem, ou a que diz que aquilo nao e
+    /// uma.
+    ///
+    /// A reprovacao vai em maiuscula, como nas telas do `arca resultado` e do
+    /// `arca verify`: e o unico parecer que pede atencao. Ate 10/12/2026
+    /// (WPC-704) cada uma das duas listas tinha a sua copia desta funcao, e
+    /// elas tinham divergido — `reprovada` numa, `REPROVADA` na outra.
+    pub fn parecer(&self) -> &'static str {
+        match self {
+            Especie::Imagem {
+                veredito: Some(Veredito::Aprovada),
+            } => "aprovada",
+            Especie::Imagem {
+                veredito: Some(Veredito::Reprovada),
+            } => "REPROVADA",
+            // Imagem nao verificada e suposicao: dizer isso e melhor do que
+            // deixar a coluna vazia.
+            Especie::Imagem { veredito: None } => "sem veredito",
+            Especie::Residuo => "residuo",
+        }
+    }
+}
+
 /// Uma pasta do `ARCAVAULT`, ja julgada.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pasta {

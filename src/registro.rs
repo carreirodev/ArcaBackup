@@ -26,20 +26,22 @@ const LIMITE_DE_ROTACAO_BYTES: u64 = 1024 * 1024;
 /// O `arca.exe` mora em dois lugares, o `C:` e o `ARCABOOT`, e eles envelhecem
 /// em ritmos diferentes (ver [`crate::cli::VERSAO`]). Ate 10/12/2026 (WPC-704)
 /// esta linha gravava so o `CARGO_PKG_VERSION`, e um `arca.log` nao dizia qual
-/// dos dois binarios tinha rodado — os dois respondem `2.2.0`. O carimbo do
-/// commit e o mesmo do `--version`.
+/// dos dois binarios tinha rodado — os dois respondem a mesma versao do pacote.
+/// O carimbo do commit e o mesmo do `--version`.
 ///
-/// `elevado` e `None` quando o Windows nao deixou saber, e a linha diz isso em
-/// vez de escolher um lado.
-pub fn linha_de_abertura(elevado: Option<bool>, linha: &[String]) -> String {
+/// Quando o Windows nao deixa saber se o processo esta elevado, a linha diz
+/// `indeterminado` com o motivo, em vez de escolher um lado. O motivo entrou
+/// na revisao da WPC-704: ate ali o `main.rs` o descartava com um `.ok()`, e
+/// quem lia o registro nao sabia o que tinha falhado.
+pub fn linha_de_abertura(elevado: &crate::erro::Resultado<bool>, linha: &[String]) -> String {
+    let elevado = match elevado {
+        Ok(true) => "sim".to_string(),
+        Ok(false) => "nao".to_string(),
+        Err(erro) => format!("indeterminado ({erro})"),
+    };
     format!(
-        "arca {} · elevado={} · linha={linha:?}",
-        crate::cli::VERSAO,
-        match elevado {
-            Some(true) => "sim",
-            Some(false) => "nao",
-            None => "indeterminado",
-        },
+        "arca {} · elevado={elevado} · linha={linha:?}",
+        crate::cli::VERSAO
     )
 }
 
@@ -226,7 +228,7 @@ mod testes {
 
     #[test]
     fn a_linha_de_abertura_diz_de_qual_commit_e_o_binario() {
-        let linha = linha_de_abertura(Some(true), &["backup".to_string(), "n".to_string()]);
+        let linha = linha_de_abertura(&Ok(true), &["backup".to_string(), "n".to_string()]);
 
         assert!(
             linha.starts_with(&format!("arca {} · ", crate::cli::VERSAO)),
@@ -237,9 +239,17 @@ mod testes {
     }
 
     #[test]
-    fn sem_saber_se_esta_elevado_a_linha_diz_que_nao_sabe() {
-        let linha = linha_de_abertura(None, &[]);
-        assert!(linha.contains("elevado=indeterminado"), "{linha}");
+    fn sem_saber_se_esta_elevado_a_linha_diz_que_nao_sabe_e_por_que() {
+        // O motivo fica: "indeterminado" sozinho nao diz a quem investiga se
+        // foi o token, a API ou outra coisa (revisao da WPC-704).
+        let linha = linha_de_abertura(
+            &Err(crate::erro::Erro::ElevacaoIndeterminada(
+                "GetTokenInformation falhou".to_string(),
+            )),
+            &[],
+        );
+        assert!(linha.contains("elevado=indeterminado ("), "{linha}");
+        assert!(linha.contains("GetTokenInformation falhou"), "{linha}");
     }
 
     #[test]

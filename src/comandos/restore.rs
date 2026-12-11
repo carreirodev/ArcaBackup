@@ -528,7 +528,15 @@ pub fn montar_a_lista(oferta: &Oferta) -> String {
             pasta.nome,
             crate::formato::dia_e_mes(pasta.modificado_em),
             tamanho(pasta.tamanho_bytes),
-            super::list::parecer(&pasta.especie),
+            // Reprovada continua sendo oferecida, e isso e decisao. L-2 fala
+            // de **residuo**, e nao de veredito: uma imagem reprovada tem
+            // `MD5SUMS` e e uma imagem; o que ela nao tem e a garantia de que
+            // restaura. Recusa-la aqui seria o ARCA decidir por quem esta na
+            // frente da tela — e o caso em que isso e caro e justamente o que
+            // motiva o projeto: com o disco de origem morto, uma imagem
+            // reprovada pode ser tudo que restou. O que o ARCA faz e dizer, na
+            // lista e outra vez na tela de confirmacao (`avisos_da_imagem`).
+            pasta.especie.parecer(),
         ));
     }
 
@@ -566,18 +574,6 @@ pub fn montar_a_lista(oferta: &Oferta) -> String {
 
     saida
 }
-
-// # Reprovada continua sendo oferecida, e isso e decisao
-//
-// A ultima coluna da lista e o `super::list::parecer` da imagem. L-2 fala
-// de **residuo**, e nao de veredito. Uma imagem reprovada tem `MD5SUMS` e e
-// uma imagem; o que ela nao tem e a garantia de que restaura. Recusa-la aqui
-// seria o ARCA decidir por quem esta na frente da tela — e o caso em que isso
-// e caro e justamente o que motiva o projeto: com o disco de origem morto, uma
-// imagem reprovada pode ser tudo que restou.
-//
-// O que o ARCA faz e dizer, na lista e outra vez na tela de confirmacao. Ver
-// `avisos_da_imagem`.
 
 // ─────────────────── a conferencia da imagem (R-2) ───────────────────
 
@@ -952,7 +948,7 @@ pub fn montar_cabecalho(cabecalho: &Cabecalho) -> String {
     );
 
     // A montagem mora em [`crate::desarme::linha_do_desarme`] desde a E11 — ver
-    // o comentario la para por que os quatro comandos que armam a compartilham.
+    // o comentario la para por que todo comando que arma a compartilha.
     saida.push_str(&crate::desarme::linha_do_desarme(cabecalho.desarme));
 
     saida

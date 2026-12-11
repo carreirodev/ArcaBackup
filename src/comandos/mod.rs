@@ -32,7 +32,7 @@ use crate::erro::Resultado;
 /// e como desfazer.
 ///
 /// Essa ordem era escrita uma vez por comando, num bloco igual no fim de cada
-/// um, ate 10/12/2026 (WPC-704). O que muda de um comando para outro sao tres
+/// um, ate 10/12/2026 (WPC-704). O que muda de um comando para outro sao os
 /// textos, e eles chegam por argumento:
 ///
 /// - `o_que`, o comeco da linha do `arca.log`, como ``armado `<nome>` · disco

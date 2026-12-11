@@ -14,7 +14,7 @@ use crate::computador::{Dono, Donos, Grupo};
 use crate::dispositivo;
 use crate::erro::Resultado;
 use crate::formato;
-use crate::imagens::{self, Especie, Pasta, Veredito};
+use crate::imagens::{self, Pasta};
 
 /// Espacos entre a coluna do nome e a da data, como no §5.4.
 const SEPARACAO: usize = 3;
@@ -204,7 +204,7 @@ fn linha_da_pasta(pasta: &Pasta, coluna: usize, descricoes: Descricoes, recuo: &
         pasta.nome,
         formato::dia_e_mes(pasta.modificado_em),
         formato::tamanho(pasta.tamanho_bytes),
-        parecer(&pasta.especie),
+        pasta.especie.parecer(),
     );
 
     if descricoes == Descricoes::Mostrar {
@@ -256,28 +256,6 @@ fn quebrar(frase: &str) -> Vec<String> {
     linhas
 }
 
-/// A ultima coluna: o veredito de uma imagem, ou a palavra que diz que aquilo
-/// nao e uma. E a mesma coluna na lista do `arca restore`.
-///
-/// A reprovacao vai em maiuscula, como nas telas do `arca resultado` e do
-/// `arca verify`: e o unico parecer que pede atencao. Ate 10/12/2026
-/// (WPC-704) havia uma copia desta funcao no `restore.rs`, e as duas tinham
-/// divergido — `reprovada` aqui, `REPROVADA` la.
-pub fn parecer(especie: &Especie) -> &'static str {
-    match especie {
-        Especie::Imagem {
-            veredito: Some(Veredito::Aprovada),
-        } => "aprovada",
-        Especie::Imagem {
-            veredito: Some(Veredito::Reprovada),
-        } => "REPROVADA",
-        // Imagem nao verificada e suposicao: dizer isso e melhor do que
-        // deixar a coluna vazia.
-        Especie::Imagem { veredito: None } => "sem veredito",
-        Especie::Residuo => "residuo",
-    }
-}
-
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -286,6 +264,7 @@ mod testes {
         PLACA_DO_NOTE, PLACA_DO_WPC, com_descricao, computador_apresentado, da_placa, datada,
         info_dmi, pasta_de_imagem, pasta_de_residuo, placa_do_wpc,
     };
+    use crate::imagens::Veredito;
 
     fn imagem(nome: &str, dia: &str, tamanho_bytes: u64, veredito: Option<Veredito>) -> Pasta {
         datada(pasta_de_imagem(nome, tamanho_bytes, veredito), dia)
