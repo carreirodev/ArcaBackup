@@ -207,6 +207,18 @@ impl Listagem {
         })
     }
 
+    /// A pasta chamada `nome`, quando ela esta no dispositivo.
+    ///
+    /// Sem distinguir maiuscula de minuscula, como o `arca resultado` ja
+    /// procurava a pasta do job no comando de verdade e no ensaio. Num metodo
+    /// desde a WPC-728, para que os dois caminhos nao procurem de jeitos
+    /// diferentes.
+    pub fn pasta(&self, nome: &str) -> Option<&Pasta> {
+        self.pastas
+            .iter()
+            .find(|pasta| pasta.nome.eq_ignore_ascii_case(nome))
+    }
+
     /// A do `arca list`, sem a descricao de cada imagem.
     ///
     /// Agrupada desde a WPC-727 (13/12/2026). Ate ali as duas telas reusavam
@@ -739,6 +751,23 @@ mod testes {
                 "Computador desconhecido"
             ]
         );
+    }
+
+    #[test]
+    fn a_pasta_do_job_e_achada_sem_olhar_maiusculas() {
+        let listagem = Listagem {
+            pastas: pastas_do_exemplo(),
+            donos: None,
+            livre_bytes: 0,
+        };
+
+        assert_eq!(
+            listagem
+                .pasta("2026-08-22_APPS")
+                .map(|pasta| pasta.nome.as_str()),
+            Some("2026-08-22_Apps")
+        );
+        assert_eq!(listagem.pasta("2026-08-23_Apps"), None);
     }
 
     #[test]

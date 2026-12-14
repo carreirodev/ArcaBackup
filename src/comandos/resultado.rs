@@ -232,12 +232,10 @@ pub fn executar(contexto: &Contexto, antes: Option<&AntesDoComando>) -> Resultad
     // nao opera sobre imagem nenhuma. Procurar assim mesmo faria o `find`
     // comparar contra a string vazia — e `Nome` nunca e vazia, entao daria
     // `None` por acaso em vez de por decisao.
-    let pasta = estado_do_job.operacao.imagem().and_then(|nome| {
-        listagem
-            .pastas
-            .iter()
-            .find(|pasta| pasta.nome.eq_ignore_ascii_case(nome.como_texto()))
-    });
+    let pasta = estado_do_job
+        .operacao
+        .imagem()
+        .and_then(|nome| listagem.pasta(nome.como_texto()));
 
     // C-13, e **depois** do desarme de propósito. O desarme relê a ordem
     // permanente para conferir que ele próprio não a tocou (C-5); consertá-la
@@ -410,12 +408,10 @@ fn ensaiar(
                 &estado.selo,
                 &estado.computador,
             ),
-            pasta: estado.operacao.imagem().and_then(|nome| {
-                listagem
-                    .pastas
-                    .iter()
-                    .find(|pasta| pasta.nome.eq_ignore_ascii_case(nome.como_texto()))
-            }),
+            pasta: estado
+                .operacao
+                .imagem()
+                .and_then(|nome| listagem.pasta(nome.como_texto())),
             sondagem: ler_a_sondagem_do_job(contexto.arquivos, &raiz_do_vault, estado),
         },
     };
