@@ -11,7 +11,7 @@
 
 use crate::app::Contexto;
 use crate::computador::{Dono, Donos, Grupo};
-use crate::dispositivo;
+use crate::dispositivo::{self, Dispositivo};
 use crate::erro::Resultado;
 use crate::formato;
 use crate::imagens::{self, Pasta};
@@ -38,11 +38,12 @@ pub const LARGURA: usize = 76;
 
 /// Se a listagem mostra a descricao de cada pasta (L-3).
 ///
-/// Um enum, e nao um `bool`, porque esta funcao tem quatro chamadores e tres
-/// deles dizem "nao": o `arca resultado` e o `arca status` reusam a listagem
-/// em vez de formatar as imagens de novo, e a descricao nao e diagnostico —
-/// e do `arca list`. Num `montar(&pastas, livre, false)` nao ha como ver o
-/// que e falso.
+/// Um enum, e nao um `bool`, porque quase todo chamador diz "nao": o
+/// `arca resultado` e o `arca status` reusam a listagem em vez de formatar as
+/// imagens de novo, e o aviso do `arca prepare` reusa os grupos, e a
+/// descricao nao e diagnostico — e do `arca list`. Num
+/// `montar_por_computador(&grupos, livre, false)` nao ha como ver o que e
+/// falso.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Descricoes {
     Mostrar,
@@ -159,37 +160,84 @@ fn titulo(dono: &Dono) -> String {
     }
 }
 
-/// A listagem do `arca resultado` e do `arca status`: a do `arca list`, sem a
-/// descricao de cada imagem.
+/// As imagens do dispositivo como o `arca resultado` e o `arca status` as
+/// mostram: as pastas, de quem e cada uma e o espaco livre.
 ///
-/// Agrupada desde a WPC-727 (13/12/2026). Ate ali as duas telas reusavam a
-/// listagem sem grupos, e o `arca resultado` deste computador mostrava a
-/// imagem do computador do trabalho na mesma lista que as dele, sem dizer de
-/// quem era cada uma. Sem a descricao por decisao do usuario: as duas sao
-/// telas de diagnostico, e a descricao e do `arca list`.
-///
-/// `donos` e `None` quando nao deu para saber quem e este computador — ver
-/// [`donos_do_diagnostico`]. As imagens saem entao num bloco so, sob o
-/// titulo `SEM_DONOS`, e nao em grupos sem `(este computador)`: esses
-/// diriam, calados, que este computador nao tem imagem no dispositivo, que e o
-/// que a WPC-666 recusou no `arca list`.
-pub fn montar_no_diagnostico(pastas: &[Pasta], donos: Option<&Donos>, livre_bytes: u64) -> String {
-    match donos {
-        Some(donos) => montar_por_computador(
-            &donos.agrupar(pastas.to_vec()),
-            livre_bytes,
-            Descricoes::Omitir,
-        ),
-        None => {
-            let corpo = (!pastas.is_empty()).then(|| {
-                let coluna = coluna_do_nome(pastas);
-                let linhas: String = pastas
-                    .iter()
-                    .map(|pasta| linha_da_pasta(pasta, coluna, Descricoes::Omitir, ""))
-                    .collect();
-                format!("{SEM_DONOS}:\n{linhas}")
-            });
-            moldura(corpo, "\n", livre_bytes)
+/// Um tipo so desde a WPC-728 (13/12/2026). Na WPC-727 as tres coisas
+/// viajavam como tres parametros, e o par "enumerar as pastas + ler os donos"
+/// se repetia nos seis caminhos que mostram a listagem. Um caminho novo que
+/// enumerasse e esquecesse os donos mostraria as imagens sem grupos, sob o
+/// titulo de que o WMI falhou, sem que nada o acusasse. Com [`Listagem::ler`],
+/// quem quer as pastas leva os donos junto.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listagem {
+    pub pastas: Vec<Pasta>,
+
+    /// De quem e cada imagem, para os grupos. `None` quando nao deu para
+    /// saber: ver [`Listagem::ler`].
+    pub donos: Option<Donos>,
+    pub livre_bytes: u64,
+}
+
+impl Listagem {
+    /// As pastas do `ARCAVAULT`, de quem e cada uma e o espaco livre.
+    ///
+    /// # A falha da enumeracao sobe; a dos donos, nao
+    ///
+    /// As pastas sao o que a tela mostra, e sem elas nao ha listagem: o erro
+    /// sobe, e no `arca resultado` sobe com o job ainda pendente.
+    ///
+    /// Os donos sao `None`, e um aviso no `arca.log`, quando o WMI nao
+    /// responde ou os nomes do dispositivo nao se deixam lê. No `arca list`
+    /// essa falha e erro (WPC-666), e aqui nao pode ser: o `arca resultado` ja
+    /// desarmou e leu o desfecho quando chega a listagem, e perder a tela por
+    /// causa dos grupos seria repetir a WPC-699, em que a falha da ordem de
+    /// boot engolia a tela inteira. O `arca status` e o comando que se roda
+    /// quando algo nao esta como se esperava, e tambem nao pode calar o resto
+    /// por isso. A lista sai num bloco so, que diz isso no titulo, e o motivo
+    /// fica no log (WPC-727).
+    pub fn ler(contexto: &Contexto, dispositivo: &Dispositivo) -> Resultado<Listagem> {
+        let raiz = dispositivo.raiz_do_vault()?;
+        let pastas = imagens::enumerar(contexto.arquivos, &raiz)?;
+        let donos = ler_os_donos(contexto, &raiz);
+        Ok(Listagem {
+            pastas,
+            donos,
+            livre_bytes: dispositivo.vault.livre_bytes,
+        })
+    }
+
+    /// A do `arca list`, sem a descricao de cada imagem.
+    ///
+    /// Agrupada desde a WPC-727 (13/12/2026). Ate ali as duas telas reusavam
+    /// a listagem sem grupos, e o `arca resultado` deste computador mostrava a
+    /// imagem do computador do trabalho na mesma lista que as dele, sem dizer
+    /// de quem era cada uma. Sem a descricao por decisao do usuario: as duas
+    /// sao telas de diagnostico, e a descricao e do `arca list`.
+    ///
+    /// Sem donos, as imagens saem num bloco so, sob o titulo `SEM_DONOS`, e
+    /// nao em grupos sem `(este computador)`: esses diriam, calados, que este
+    /// computador nao tem imagem no dispositivo, que e o que a WPC-666
+    /// recusou no `arca list`.
+    pub fn montar(&self) -> String {
+        match &self.donos {
+            Some(donos) => montar_por_computador(
+                &donos.agrupar(self.pastas.clone()),
+                self.livre_bytes,
+                Descricoes::Omitir,
+            ),
+            None => {
+                let corpo = (!self.pastas.is_empty()).then(|| {
+                    let coluna = coluna_do_nome(&self.pastas);
+                    let linhas: String = self
+                        .pastas
+                        .iter()
+                        .map(|pasta| linha_da_pasta(pasta, coluna, Descricoes::Omitir, ""))
+                        .collect();
+                    format!("{SEM_DONOS}:\n{linhas}")
+                });
+                moldura(corpo, "\n", self.livre_bytes)
+            }
         }
     }
 }
@@ -204,18 +252,9 @@ pub fn montar_no_diagnostico(pastas: &[Pasta], donos: Option<&Donos>, livre_byte
 /// o que aconteceu, e nenhuma tela do ARCA manda alguem abrir o `arca.log`.
 const SEM_DONOS: &str = "Nao deu para saber de qual computador e cada imagem";
 
-/// Quem e quem no dispositivo, para a listagem do `arca resultado` e do
-/// `arca status`; `None`, e um aviso no `arca.log`, quando o WMI nao responde
-/// ou os nomes do dispositivo nao se deixam lê.
-///
-/// No `arca list` essa falha e erro (WPC-666), e aqui nao pode ser: o
-/// `arca resultado` ja desarmou e leu o desfecho quando chega a listagem, e
-/// perder a tela por causa dos grupos seria repetir a WPC-699, em que a falha
-/// da ordem de boot engolia a tela inteira. O `arca status` e o comando que se
-/// roda quando algo nao esta como se esperava, e tambem nao pode calar o resto
-/// por isso. A lista sai num bloco so, que diz isso no titulo, e o motivo
-/// fica no log (WPC-727).
-pub fn donos_do_diagnostico(contexto: &Contexto, raiz_do_vault: &Path) -> Option<Donos> {
+/// Os donos da [`Listagem`], ou `None` e o aviso no `arca.log`. O porque de
+/// nao ser erro esta em [`Listagem::ler`].
+fn ler_os_donos(contexto: &Contexto, raiz_do_vault: &Path) -> Option<Donos> {
     let donos = contexto
         .sistema
         .computador()
@@ -229,27 +268,6 @@ pub fn donos_do_diagnostico(contexto: &Contexto, raiz_do_vault: &Path) -> Option
             None
         }
     }
-}
-
-/// A saida do §5.4 sem grupos: uma linha por pasta, a descricao de quem tiver
-/// uma, e o espaco livre no fim.
-///
-/// Desde a WPC-727 nenhuma tela a usa: o `arca resultado` e o `arca status`
-/// passaram a [`montar_no_diagnostico`]. Ficou para os testes da forma da
-/// linha, e sai na limpeza da WPC-728.
-pub fn montar(pastas: &[Pasta], livre_bytes: u64, descricoes: Descricoes) -> String {
-    let corpo = if pastas.is_empty() {
-        None
-    } else {
-        let coluna = coluna_do_nome(pastas);
-        Some(
-            pastas
-                .iter()
-                .map(|pasta| linha_da_pasta(pasta, coluna, descricoes, ""))
-                .collect(),
-        )
-    };
-    moldura(corpo, "", livre_bytes)
 }
 
 /// Onde a data comeca: o nome mais longo e a [`SEPARACAO`].
@@ -333,10 +351,9 @@ fn quebrar(frase: &str) -> Vec<String> {
 #[cfg(test)]
 mod testes {
     use super::*;
-    use crate::computador::Donos;
     use crate::duplos::{
-        PLACA_DO_NOTE, PLACA_DO_WPC, com_descricao, computador_apresentado, da_placa, datada,
-        info_dmi, pasta_de_imagem, pasta_de_residuo, placa_do_wpc,
+        PLACA_DO_NOTE, PLACA_DO_WPC, com_descricao, da_placa, datada, donos_vistos_do_wpc,
+        info_dmi, pasta_de_imagem, pasta_de_residuo,
     };
     use crate::imagens::Veredito;
 
@@ -360,26 +377,32 @@ mod testes {
         )]
     }
 
+    /// As `pastas`, todas gravadas neste computador, num grupo so: o
+    /// `WPC (este computador)`.
+    ///
+    /// Para os testes da forma da linha, que nao falam de grupos. Ate a
+    /// WPC-728 (13/12/2026) eles usavam a listagem sem grupos, que nenhuma
+    /// tela mostrava mais desde a WPC-727 e saiu.
+    fn deste_computador(pastas: Vec<Pasta>) -> Vec<Grupo> {
+        donos_vistos_do_wpc().agrupar(
+            pastas
+                .into_iter()
+                .map(|pasta| da_placa(pasta, PLACA_DO_WPC))
+                .collect(),
+        )
+    }
+
     // ─────────────────────── agrupada por computador ───────────────────────
 
     /// O exemplo da WPC-657 visto do `WPC`: duas imagens dele, duas do
     /// `NOTE-TRABALHO`, uma sem `Info-dmi.txt` e um residuo do `NOTE`.
     fn grupos_vistos_do_wpc() -> Vec<Grupo> {
-        let (donos, pastas) = vistas_do_wpc();
-        donos.agrupar(pastas)
+        donos_vistos_do_wpc().agrupar(pastas_do_exemplo())
     }
 
-    /// O mesmo exemplo antes de agrupar: quem e quem, e as pastas na ordem da
-    /// enumeracao.
-    fn vistas_do_wpc() -> (Donos, Vec<Pasta>) {
-        let donos = Donos::novo(
-            Some(placa_do_wpc()),
-            vec![
-                computador_apresentado(PLACA_DO_WPC, "WPC"),
-                computador_apresentado(PLACA_DO_NOTE, "NOTE-TRABALHO"),
-            ],
-        );
-        let pastas = vec![
+    /// O mesmo exemplo antes de agrupar, na ordem da enumeracao.
+    fn pastas_do_exemplo() -> Vec<Pasta> {
+        vec![
             da_placa(
                 imagem(
                     "2026-08-21_WindowsCompleto",
@@ -417,8 +440,7 @@ mod testes {
                 residuo("2026-09-10_Interrompido", "2026-09-10T20:02:00", 512),
                 PLACA_DO_NOTE,
             ),
-        ];
-        (donos, pastas)
+        ]
     }
 
     // ─────────────────── o comando inteiro, com os duplos ───────────────────
@@ -452,6 +474,15 @@ mod testes {
     /// responde.
     fn listar_em(sistema: crate::duplos::SistemaDeMentira) -> Resultado<String> {
         com_o_vault_de_dois_computadores(sistema, montar_a_listagem)
+    }
+
+    /// A [`Listagem`] que o `arca resultado` e o `arca status` leem, no
+    /// computador que o WMI de mentira responde.
+    fn ler_no_diagnostico(sistema: crate::duplos::SistemaDeMentira) -> Listagem {
+        com_o_vault_de_dois_computadores(sistema, |contexto| {
+            let dispositivo = dispositivo::encontrar(contexto.discos).unwrap();
+            Listagem::ler(contexto, &dispositivo).unwrap()
+        })
     }
 
     /// `fazer` com um [`Contexto`] sobre o [`vault_de_dois_computadores`], no
@@ -572,10 +603,14 @@ mod testes {
     fn no_diagnostico_as_imagens_saem_agrupadas_como_no_arca_list() {
         // WPC-727: o `arca resultado` deste computador mostrava as imagens do
         // computador do trabalho misturadas com as dele.
-        let (donos, pastas) = vistas_do_wpc();
+        let listagem = Listagem {
+            pastas: pastas_do_exemplo(),
+            donos: Some(donos_vistos_do_wpc()),
+            livre_bytes: 196_400_000_000,
+        };
 
         assert_eq!(
-            montar_no_diagnostico(&pastas, Some(&donos), 196_400_000_000),
+            listagem.montar(),
             "Imagens em ARCAVAULT:\n\
              \n\
              WPC (este computador):\n\
@@ -596,17 +631,17 @@ mod testes {
     #[test]
     fn no_diagnostico_a_descricao_continua_de_fora() {
         // Decidido na WPC-727: os grupos entram, a descricao (L-3) nao.
-        let donos = Donos::novo(
-            Some(placa_do_wpc()),
-            vec![computador_apresentado(PLACA_DO_WPC, "WPC")],
-        );
-        let pastas: Vec<Pasta> = apps_descrita()
-            .into_iter()
-            .map(|pasta| da_placa(pasta, PLACA_DO_WPC))
-            .collect();
+        let listagem = Listagem {
+            pastas: apps_descrita()
+                .into_iter()
+                .map(|pasta| da_placa(pasta, PLACA_DO_WPC))
+                .collect(),
+            donos: Some(donos_vistos_do_wpc()),
+            livre_bytes: 196_400_000_000,
+        };
 
         assert_eq!(
-            montar_no_diagnostico(&pastas, Some(&donos), 196_400_000_000),
+            listagem.montar(),
             "Imagens em ARCAVAULT:\n\
              \n\
              WPC (este computador):\n\
@@ -623,10 +658,14 @@ mod testes {
         // que diriam calados que este computador nao tem imagem no
         // dispositivo. Sem o titulo, a lista sem grupos tambem calava a
         // falha — pedido do usuario em 13/12/2026 (WPC-727).
-        let (_, pastas) = vistas_do_wpc();
+        let listagem = Listagem {
+            pastas: pastas_do_exemplo(),
+            donos: None,
+            livre_bytes: 196_400_000_000,
+        };
 
         assert_eq!(
-            montar_no_diagnostico(&pastas, None, 196_400_000_000),
+            listagem.montar(),
             "Imagens em ARCAVAULT:\n\
              \n\
              Nao deu para saber de qual computador e cada imagem:\n\
@@ -642,21 +681,27 @@ mod testes {
 
     #[test]
     fn sem_imagem_nao_ha_o_que_separar_nem_o_que_avisar() {
+        let listagem = Listagem {
+            pastas: Vec::new(),
+            donos: None,
+            livre_bytes: 196_400_000_000,
+        };
+
         assert_eq!(
-            montar_no_diagnostico(&[], None, 196_400_000_000),
+            listagem.montar(),
             "Nenhuma imagem em ARCAVAULT.\n\n183 GB livres\n"
         );
     }
 
     #[test]
     fn o_diagnostico_sabe_quem_e_este_computador_pelo_wmi() {
-        let donos = com_o_vault_de_dois_computadores(
+        let listagem = ler_no_diagnostico(
             crate::duplos::SistemaDeMentira::novo().no_computador(PLACA_DO_NOTE, "NOTEBOOK-01"),
-            |contexto| donos_do_diagnostico(contexto, std::path::Path::new(r"E:\")),
         );
 
         assert_eq!(
-            donos
+            listagem
+                .donos
                 .as_ref()
                 .and_then(Donos::nome_deste)
                 .map(|nome| nome.como_texto()),
@@ -667,14 +712,33 @@ mod testes {
     #[test]
     fn o_wmi_que_nao_responde_nao_derruba_a_tela_do_diagnostico() {
         // No `arca resultado` a tela do desfecho tem de sair mesmo assim
-        // (WPC-699); no `arca list` o mesmo WMI e erro.
+        // (WPC-699); no `arca list` o mesmo WMI e erro. As pastas continuam
+        // lidas: so os grupos faltam.
         let mut sistema = crate::duplos::SistemaDeMentira::novo();
         sistema.computador = Err(crate::erro::Erro::FirmwareIlegivel { alvo: "wmi" });
 
-        let donos = com_o_vault_de_dois_computadores(sistema, |contexto| {
-            donos_do_diagnostico(contexto, std::path::Path::new(r"E:\"))
-        });
-        assert_eq!(donos, None);
+        let listagem = ler_no_diagnostico(sistema);
+        assert_eq!(listagem.donos, None);
+        assert_eq!(listagem.pastas.len(), 5, "{listagem:?}");
+    }
+
+    #[test]
+    fn a_listagem_le_as_pastas_e_os_donos_juntos() {
+        // WPC-728: o par era repetido em seis caminhos, e um caminho novo
+        // podia levar as pastas e esquecer os donos.
+        let listagem = ler_no_diagnostico(crate::duplos::SistemaDeMentira::novo());
+
+        assert_eq!(
+            grupos_na_tela(&listagem.montar())
+                .into_iter()
+                .map(|(titulo, _)| titulo)
+                .collect::<Vec<_>>(),
+            vec![
+                "WPC (este computador)",
+                "NOTE-TRABALHO",
+                "Computador desconhecido"
+            ]
+        );
     }
 
     #[test]
@@ -704,19 +768,12 @@ mod testes {
 
     #[test]
     fn a_descricao_continua_sob_a_imagem_dentro_do_grupo() {
-        let donos = Donos::novo(
-            Some(placa_do_wpc()),
-            vec![computador_apresentado(PLACA_DO_WPC, "WPC")],
-        );
-        let grupos = donos.agrupar(
-            apps_descrita()
-                .into_iter()
-                .map(|pasta| da_placa(pasta, PLACA_DO_WPC))
-                .collect(),
-        );
-
         assert_eq!(
-            montar_por_computador(&grupos, 196_400_000_000, Descricoes::Mostrar),
+            montar_por_computador(
+                &deste_computador(apps_descrita()),
+                196_400_000_000,
+                Descricoes::Mostrar
+            ),
             "Imagens em ARCAVAULT:\n\
              \n\
              WPC (este computador):\n\
@@ -729,6 +786,7 @@ mod testes {
 
     #[test]
     fn o_dispositivo_vazio_continua_dizendo_que_esta_vazio() {
+        // Nenhuma linha e silencio (§5.5).
         assert_eq!(
             montar_por_computador(&[], 196_400_000_000, Descricoes::Mostrar),
             "Nenhuma imagem em ARCAVAULT.\n\n183 GB livres\n"
@@ -762,47 +820,22 @@ mod testes {
         );
     }
 
-    #[test]
-    fn a_descricao_aparece_sob_a_imagem_no_arca_list() {
-        assert_eq!(
-            montar(&apps_descrita(), 196_400_000_000, Descricoes::Mostrar),
-            "Imagens em ARCAVAULT:\n\
-             \x20 2026-08-22_Apps   22/08 · 36,2 GB · aprovada\n\
-             \x20     Depois do Office e do Visual Studio.\n\
-             \n\
-             183 GB livres\n"
-        );
-    }
-
-    #[test]
-    fn as_telas_que_reusam_a_listagem_nao_ganham_a_descricao() {
-        // `arca resultado` e `arca status` reusam esta funcao em vez de
-        // formatar as imagens de novo, e as duas sao telas de diagnostico que
-        // este projeto vem encurtando. A descricao e do `arca list`, e o
-        // parametro existe para que isso seja escolha e nao efeito colateral.
-        assert_eq!(
-            montar(&apps_descrita(), 196_400_000_000, Descricoes::Omitir),
-            "Imagens em ARCAVAULT:\n\
-             \x20 2026-08-22_Apps   22/08 · 36,2 GB · aprovada\n\
-             \n\
-             183 GB livres\n"
-        );
-    }
+    // ─────────────────────────── a forma da linha ───────────────────────────
 
     #[test]
     fn imagem_sem_descricao_continua_uma_linha_so() {
         // O caso de toda imagem gravada antes de 27/08/2026: sem o arquivo, a
         // listagem e byte a byte a que sempre foi.
-        let pastas = vec![imagem(
+        let grupos = deste_computador(vec![imagem(
             "2026-08-22_Apps",
             "2026-08-22T09:14:02",
             38_823_623_035,
             Some(Veredito::Aprovada),
-        )];
+        )]);
 
         assert_eq!(
-            montar(&pastas, 196_400_000_000, Descricoes::Mostrar),
-            montar(&pastas, 196_400_000_000, Descricoes::Omitir)
+            montar_por_computador(&grupos, 196_400_000_000, Descricoes::Mostrar),
+            montar_por_computador(&grupos, 196_400_000_000, Descricoes::Omitir)
         );
     }
 
@@ -811,12 +844,12 @@ mod testes {
         // Ela vem de `interpretar_descricao` como **uma frase so**, de ate 300
         // caracteres. Quem decide onde a linha quebra e esta tela, e nao o
         // arquivo que alguem digitou.
-        let pastas = vec![com_descricao(
+        let grupos = deste_computador(vec![com_descricao(
             imagem("2026-08-22_Apps", "2026-08-22T09:14:02", 1024, None),
             "palavra ".repeat(20).trim(),
-        )];
+        )]);
 
-        let saida = montar(&pastas, 0, Descricoes::Mostrar);
+        let saida = montar_por_computador(&grupos, 0, Descricoes::Mostrar);
         let linhas: Vec<&str> = saida
             .lines()
             .filter(|linha| linha.contains("palavra"))
@@ -837,18 +870,20 @@ mod testes {
 
     #[test]
     fn uma_palavra_maior_que_a_largura_nao_some_nem_trava() {
-        let pastas = vec![com_descricao(
+        let grupos = deste_computador(vec![com_descricao(
             imagem("2026-08-22_Apps", "2026-08-22T09:14:02", 1024, None),
             &"x".repeat(LARGURA * 2),
-        )];
+        )]);
 
-        let saida = montar(&pastas, 0, Descricoes::Mostrar);
+        let saida = montar_por_computador(&grupos, 0, Descricoes::Mostrar);
         assert!(saida.contains(&"x".repeat(LARGURA * 2)));
     }
 
     #[test]
-    fn a_saida_e_a_do_paragrafo_5_4_do_prd() {
-        let pastas = vec![
+    fn as_linhas_sao_as_do_paragrafo_5_4_do_prd() {
+        // O §5.4 e de antes dos grupos (WPC-666); a linha de cada imagem
+        // continua a dele.
+        let grupos = deste_computador(vec![
             imagem(
                 "2026-08-21_WindowsCompleto",
                 "2026-08-21T12:56:31",
@@ -861,11 +896,13 @@ mod testes {
                 38_823_623_035,
                 Some(Veredito::Aprovada),
             ),
-        ];
+        ]);
 
         assert_eq!(
-            montar(&pastas, 196_400_000_000, Descricoes::Mostrar),
+            montar_por_computador(&grupos, 196_400_000_000, Descricoes::Mostrar),
             "Imagens em ARCAVAULT:\n\
+             \n\
+             WPC (este computador):\n\
              \x20 2026-08-21_WindowsCompleto   21/08 · 36,2 GB · aprovada\n\
              \x20 2026-08-22_Apps              22/08 · 36,2 GB · aprovada\n\
              \n\
@@ -876,22 +913,27 @@ mod testes {
     #[test]
     fn residuo_aparece_marcado_como_residuo() {
         // L-2: pasta sem MD5SUMS aparece como residuo, nunca como imagem.
-        let pastas = vec![residuo(
+        let grupos = deste_computador(vec![residuo(
             "2026-08-22_Interrompido",
             "2026-08-22T03:11:00",
             512,
-        )];
+        )]);
 
         assert!(
-            montar(&pastas, 0, Descricoes::Mostrar)
+            montar_por_computador(&grupos, 0, Descricoes::Mostrar)
                 .contains("2026-08-22_Interrompido   22/08 · 512 B · residuo")
         );
     }
 
     #[test]
     fn imagem_sem_check_log_diz_que_nao_ha_veredito() {
-        let pastas = vec![imagem("2026-08-22_Apps", "2026-08-22T09:14:02", 1024, None)];
-        assert!(montar(&pastas, 0, Descricoes::Mostrar).contains("· sem veredito"));
+        let grupos = deste_computador(vec![imagem(
+            "2026-08-22_Apps",
+            "2026-08-22T09:14:02",
+            1024,
+            None,
+        )]);
+        assert!(montar_por_computador(&grupos, 0, Descricoes::Mostrar).contains("· sem veredito"));
     }
 
     #[test]
@@ -900,27 +942,18 @@ mod testes {
         // `arca resultado` e do `arca verify`: a reprovacao e o unico parecer
         // que pede atencao. Ate 10/12/2026 (WPC-704) esta lista dizia
         // `reprovada`, de uma copia da funcao que tinha divergido da outra.
-        let pastas = vec![imagem(
+        let grupos = deste_computador(vec![imagem(
             "2026-08-22_Apps",
             "2026-08-22T09:14:02",
             1024,
             Some(Veredito::Reprovada),
-        )];
-        assert!(montar(&pastas, 0, Descricoes::Mostrar).contains("· REPROVADA"));
-    }
-
-    #[test]
-    fn vault_vazio_diz_que_esta_vazio_e_ainda_mostra_o_espaco() {
-        // Nenhuma linha e silencio (§5.5).
-        assert_eq!(
-            montar(&[], 196_400_000_000, Descricoes::Mostrar),
-            "Nenhuma imagem em ARCAVAULT.\n\n183 GB livres\n"
-        );
+        )]);
+        assert!(montar_por_computador(&grupos, 0, Descricoes::Mostrar).contains("· REPROVADA"));
     }
 
     #[test]
     fn a_coluna_acompanha_o_nome_mais_longo() {
-        let pastas = vec![
+        let grupos = deste_computador(vec![
             imagem("curto", "2026-08-22T09:14:02", 1024, None),
             imagem(
                 "um_nome_bem_mais_longo_que_o_outro",
@@ -928,9 +961,9 @@ mod testes {
                 1024,
                 None,
             ),
-        ];
+        ]);
 
-        let saida = montar(&pastas, 0, Descricoes::Mostrar);
+        let saida = montar_por_computador(&grupos, 0, Descricoes::Mostrar);
         let colunas: Vec<usize> = saida
             .lines()
             .filter(|linha| linha.contains("22/08"))

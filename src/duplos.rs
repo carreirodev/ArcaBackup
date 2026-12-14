@@ -1124,6 +1124,22 @@ pub fn computador_apresentado(placa: &str, nome: &str) -> crate::computador::Com
     }
 }
 
+/// O `WPC` e o `NOTE-TRABALHO` apresentados ao dispositivo, vistos do `WPC`:
+/// os dois computadores do exemplo da WPC-657.
+///
+/// Existe desde a WPC-728 (13/12/2026): os testes do `arca list`, do
+/// `arca resultado`, do `arca status` e do `arca restore` montavam estes
+/// mesmos donos cada um do seu jeito, dois deles num auxiliar proprio.
+pub fn donos_vistos_do_wpc() -> crate::computador::Donos {
+    crate::computador::Donos::novo(
+        Some(placa_do_wpc()),
+        vec![
+            computador_apresentado(PLACA_DO_WPC, "WPC"),
+            computador_apresentado(PLACA_DO_NOTE, "NOTE-TRABALHO"),
+        ],
+    )
+}
+
 /// Uma pasta de imagem do `ARCAVAULT`, ja julgada: sem data, sem descricao e
 /// sem placa.
 ///

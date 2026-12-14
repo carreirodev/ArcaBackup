@@ -130,59 +130,55 @@ fn as_pastas_de_servico_do_dispositivo_ficam_fora_da_listagem() {
 
 #[test]
 fn a_saida_tem_a_forma_do_paragrafo_5_4() {
+    // Sobre a listagem agrupada, a unica que o `arca list` mostra desde a
+    // WPC-666. Ate a WPC-728 (13/12/2026) este teste usava a sem grupos, que
+    // nenhuma tela mostrava mais e saiu. Cada linha e achada pelo nome, e nao
+    // pela posicao: a ordem e a dos grupos, e entre eles ha titulos.
     let Some(dispositivo) = dispositivo_conectado() else {
         return;
     };
     let raiz = dispositivo.raiz_do_vault().unwrap();
     let pastas = imagens::enumerar(&ArquivosDoSistema, &raiz).unwrap();
+    let do_windows = SistemaDoWindows.computador().expect("o WMI responde");
+    let donos = Donos::ler(&ArquivosDoSistema, &raiz, &do_windows).unwrap();
 
-    let saida = list::montar(
-        &pastas,
+    let nomes: Vec<String> = pastas.iter().map(|pasta| pasta.nome.clone()).collect();
+    let saida = list::montar_por_computador(
+        &donos.agrupar(pastas),
         dispositivo.vault.livre_bytes,
         list::Descricoes::Mostrar,
     );
     eprintln!("\n{saida}");
 
-    let mut linhas = saida.lines();
+    let linhas: Vec<&str> = saida.lines().collect();
     assert_eq!(
-        linhas.next(),
-        Some(if pastas.is_empty() {
+        linhas.first().copied(),
+        Some(if nomes.is_empty() {
             "Nenhuma imagem em ARCAVAULT."
         } else {
             "Imagens em ARCAVAULT:"
         })
     );
 
-    for pasta in &pastas {
-        let linha = linhas.next().expect("uma linha por pasta");
-        assert!(linha.starts_with(&format!("  {}", pasta.nome)), "{linha}");
+    // A linha da imagem comeca com dois espacos e o nome; as da descricao de
+    // L-3, com seis, e nao sao o que este teste afirma.
+    for nome in &nomes {
+        let linha = linhas
+            .iter()
+            .find(|linha| linha.starts_with(&format!("  {nome} ")))
+            .unwrap_or_else(|| panic!("`{nome}` sem linha:\n{saida}"));
         assert_eq!(
             linha.matches(" · ").count(),
             2,
             "faltou separador em: {linha}"
         );
-
-        // A descricao de L-3 e texto que alguem escreveu num bloco de notas, e
-        // ocupa quantas linhas recuadas precisar. O que este teste afirma e a
-        // forma da linha **da imagem**, e por isso as dela sao consumidas
-        // aqui: a linha da imagem comeca com dois espacos e o nome.
-        if pasta.descricao.is_some() {
-            while linhas
-                .clone()
-                .next()
-                .is_some_and(|proxima| proxima.starts_with("      "))
-            {
-                linhas.next();
-            }
-        }
     }
 
-    assert_eq!(linhas.next(), Some(""));
+    assert_eq!(linhas.get(linhas.len() - 2).copied(), Some(""), "{saida}");
     assert!(
-        linhas.next().is_some_and(|fim| fim.ends_with(" GB livres")),
+        linhas.last().is_some_and(|fim| fim.ends_with(" GB livres")),
         "o espaco livre tem de fechar a listagem"
     );
-    assert!(linhas.next().is_none(), "sobrou saida depois do rodape");
 }
 
 #[test]

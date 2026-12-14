@@ -18,17 +18,15 @@
 //! no Windows com um job armado esperando.
 
 use crate::app::Contexto;
-use crate::computador::Donos;
 use crate::desfecho::{self, Encontrado};
 use crate::dispositivo::{self, Dispositivo};
 use crate::erro::Resultado;
 use crate::estado::{self, Estado};
 use crate::firmware::{self, Alvo, Leitura};
 use crate::formato::{linha, tamanho};
-use crate::imagens::{self, Pasta};
 use crate::portas::{Arquivos, Volume};
 
-use super::list;
+use super::list::Listagem;
 
 /// O alvo que se pergunta ao `bcdedit`: as entradas de boot do firmware, que
 /// sao as que apontam para o dispositivo.
@@ -90,11 +88,7 @@ pub enum EstadoDoJob {
 /// Tudo que o `status` colheu, antes de virar texto.
 pub struct Diagnostico<'a> {
     pub dispositivo: &'a Dispositivo,
-    pub pastas: &'a [Pasta],
-
-    /// De quem e cada imagem, para os grupos da listagem. `None` quando nao
-    /// deu para saber: ver [`list::donos_do_diagnostico`].
-    pub donos: Option<&'a Donos>,
+    pub listagem: &'a Listagem,
     pub firmware: &'a Leitura,
     pub estado_do_job: EstadoDoJob,
 }
@@ -102,8 +96,7 @@ pub struct Diagnostico<'a> {
 pub fn executar(contexto: &Contexto) -> Resultado<()> {
     let dispositivo = dispositivo::encontrar(contexto.discos)?;
     let raiz_do_vault = dispositivo.raiz_do_vault()?;
-    let pastas = imagens::enumerar(contexto.arquivos, &raiz_do_vault)?;
-    let donos = list::donos_do_diagnostico(contexto, &raiz_do_vault);
+    let listagem = Listagem::ler(contexto, &dispositivo)?;
 
     let firmware = firmware::enumerar(contexto.firmware, ALVO)?;
 
@@ -140,8 +133,7 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
         "{}",
         montar(&Diagnostico {
             dispositivo: &dispositivo,
-            pastas: &pastas,
-            donos: donos.as_ref(),
+            listagem: &listagem,
             firmware: &firmware,
             estado_do_job,
         })
@@ -235,11 +227,7 @@ pub fn montar(diagnostico: &Diagnostico) -> String {
     // Sem segunda formatacao das imagens: a saida do §5.4 e criterio de aceite
     // da E1, e duas versoes dela divergiriam na primeira mudanca. Agrupada por
     // computador desde a WPC-727, como a do `arca list`.
-    saida.push_str(&list::montar_no_diagnostico(
-        diagnostico.pastas,
-        diagnostico.donos,
-        diagnostico.dispositivo.vault.livre_bytes,
-    ));
+    saida.push_str(&diagnostico.listagem.montar());
     saida.push('\n');
 
     saida.push_str(&secao_do_boot(
@@ -660,7 +648,7 @@ mod testes {
         pasta_de_imagem, volume,
     };
     use crate::estado::{MomentoDoArmar, Situacao};
-    use crate::imagens::Veredito;
+    use crate::imagens::{Pasta, Veredito};
     use crate::receita::{Operacao, OperacaoPedida, Selo};
 
     const PT: &str = include_str!("../../recursos/capturas/bcdedit-enum-firmware-pt.txt");
@@ -696,8 +684,7 @@ mod testes {
     fn com_estado(estado_do_job: EstadoDoJob) -> String {
         montar(&Diagnostico {
             dispositivo: &dispositivo_conectado(),
-            pastas: &uma_imagem(),
-            donos: None,
+            listagem: &com_uma_imagem(),
             firmware: &firmware::ler(PT),
             estado_do_job,
         })
@@ -729,12 +716,21 @@ mod testes {
         )]
     }
 
+    /// A listagem com [`uma_imagem`], sem saber de quem ela e: o WMI que nao
+    /// respondeu.
+    fn com_uma_imagem() -> Listagem {
+        Listagem {
+            pastas: uma_imagem(),
+            donos: None,
+            livre_bytes: dispositivo_conectado().vault.livre_bytes,
+        }
+    }
+
     fn montar_com(dispositivo: &Dispositivo, texto_do_bcdedit: &str) -> String {
         let leitura = firmware::ler(texto_do_bcdedit);
         montar(&Diagnostico {
             dispositivo,
-            pastas: &uma_imagem(),
-            donos: None,
+            listagem: &com_uma_imagem(),
             firmware: &leitura,
             estado_do_job: EstadoDoJob::Nenhum,
         })
@@ -775,8 +771,7 @@ mod testes {
         let leitura = firmware::ler(POS_MARCO);
         let saida = montar(&Diagnostico {
             dispositivo: &dispositivo_conectado(),
-            pastas: &uma_imagem(),
-            donos: None,
+            listagem: &com_uma_imagem(),
             firmware: &leitura,
             estado_do_job: job_pendente(Encontrado::SemArquivo),
         });
@@ -1708,16 +1703,8 @@ mod testes {
     fn as_imagens_de_dois_computadores_saem_agrupadas_como_no_arca_list() {
         // WPC-727: o mesmo dispositivo, com uma imagem deste computador e uma
         // do computador do trabalho, visto deste.
-        use crate::computador::Donos;
-        use crate::duplos::{PLACA_DO_NOTE, PLACA_DO_WPC, computador_apresentado, da_placa};
+        use crate::duplos::{PLACA_DO_NOTE, PLACA_DO_WPC, da_placa, donos_vistos_do_wpc};
 
-        let donos = Donos::novo(
-            Some(crate::duplos::placa_do_wpc()),
-            vec![
-                computador_apresentado(PLACA_DO_WPC, "WPC"),
-                computador_apresentado(PLACA_DO_NOTE, "NOTE-TRABALHO"),
-            ],
-        );
         let pastas = vec![
             datada(
                 da_placa(
@@ -1731,8 +1718,11 @@ mod testes {
 
         let saida = montar(&Diagnostico {
             dispositivo: &dispositivo_conectado(),
-            pastas: &pastas,
-            donos: Some(&donos),
+            listagem: &Listagem {
+                pastas,
+                donos: Some(donos_vistos_do_wpc()),
+                livre_bytes: dispositivo_conectado().vault.livre_bytes,
+            },
             firmware: &firmware::ler(PT),
             estado_do_job: EstadoDoJob::Nenhum,
         });

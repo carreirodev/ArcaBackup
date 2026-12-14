@@ -475,13 +475,13 @@ impl<'a> Oferta<'a> {
 
 /// A lista numerada do §6.1.
 ///
-/// # Por que ela nao reusa `list::montar`
+/// # Por que ela nao reusa a listagem do `arca list`
 ///
-/// A E8 estabeleceu que o `arca resultado` reusa `list::montar` em vez de
-/// formatar imagens de novo, e a regra continua boa. Esta lista **diverge**, e
-/// a razao e que ela responde outra pergunta.
+/// A E8 estabeleceu que o `arca resultado` reusa a listagem do `arca list` em
+/// vez de formatar imagens de novo, e a regra continua boa. Esta lista
+/// **diverge**, e a razao e que ela responde outra pergunta.
 ///
-/// `list::montar` responde *"o que ha no dispositivo"*, e por isso mostra
+/// A listagem responde *"o que ha no dispositivo"*, e por isso mostra
 /// residuo — mostrar e o servico que ela presta, e L-2 pede exatamente que ele
 /// apareca **marcado** como residuo. Esta responde *"o que da para
 /// restaurar"*, e L-2 pede que residuo **nunca seja oferecido**. Um numero ao
@@ -1425,7 +1425,9 @@ fn ensaio_da_receita(
 #[cfg(test)]
 mod testes {
     use super::*;
-    use crate::duplos::{DiscosDeMentira, da_placa, datada, pasta_de_imagem, pasta_de_residuo};
+    use crate::duplos::{
+        DiscosDeMentira, da_placa, datada, donos_vistos_do_wpc, pasta_de_imagem, pasta_de_residuo,
+    };
     use crate::portas::Medida;
 
     /// O `nvme0n1-gpt.sgdisk` de `E:\2026-08-22_Apps`, copiado do dispositivo.
@@ -1457,21 +1459,6 @@ Sector size (logical/physical): 512/512 bytes
             Some(numero) => da_placa(pasta, numero),
             None => pasta,
         }
-    }
-
-    /// O `WPC` e o `NOTE-TRABALHO` apresentados ao dispositivo, vistos do
-    /// `WPC`.
-    fn donos() -> Donos {
-        Donos::novo(
-            Some(crate::duplos::placa_do_wpc()),
-            vec![
-                crate::duplos::computador_apresentado(crate::duplos::PLACA_DO_WPC, "WPC"),
-                crate::duplos::computador_apresentado(
-                    crate::duplos::PLACA_DO_NOTE,
-                    "NOTE-TRABALHO",
-                ),
-            ],
-        )
     }
 
     /// Uma placa que nenhum computador apresentado tem.
@@ -2067,7 +2054,7 @@ Sector size (logical/physical): 512/512 bytes
             imagem("2026-08-22_Apps", Some(Veredito::Aprovada)),
             residuo("2026-08-22_Interrompido"),
         ];
-        let saida = montar_a_lista(&Oferta::de(&pastas, &donos()));
+        let saida = montar_a_lista(&Oferta::de(&pastas, &donos_vistos_do_wpc()));
 
         assert!(saida.contains("[1] 2026-08-21_WindowsCompleto"), "{saida}");
         assert!(saida.contains("[2] 2026-08-22_Apps"), "{saida}");
@@ -2091,7 +2078,7 @@ Sector size (logical/physical): 512/512 bytes
         // primeira pasta. Se o residuo ocupasse um lugar, quem digitasse `1`
         // olhando a lista escolheria a imagem errada.
         let pastas = vec![residuo("AAA_residuo"), imagem("ZZZ_imagem", None)];
-        let oferta = Oferta::de(&pastas, &donos());
+        let oferta = Oferta::de(&pastas, &donos_vistos_do_wpc());
 
         assert_eq!(oferta.imagens.len(), 1);
         assert_eq!(oferta.imagens[0].nome, "ZZZ_imagem");
@@ -2101,7 +2088,9 @@ Sector size (logical/physical): 512/512 bytes
     #[test]
     fn a_lista_marca_reprovada_em_maiuscula() {
         let pastas = vec![imagem("2026-08-22_Apps", Some(Veredito::Reprovada))];
-        assert!(montar_a_lista(&Oferta::de(&pastas, &donos())).contains("· REPROVADA"));
+        assert!(
+            montar_a_lista(&Oferta::de(&pastas, &donos_vistos_do_wpc())).contains("· REPROVADA")
+        );
     }
 
     #[test]
@@ -2115,7 +2104,7 @@ Sector size (logical/physical): 512/512 bytes
             imagem("Backup Antigo", Some(Veredito::Aprovada)),
             imagem("2026-08-22_Apps", Some(Veredito::Aprovada)),
         ];
-        let oferta = Oferta::de(&pastas, &donos());
+        let oferta = Oferta::de(&pastas, &donos_vistos_do_wpc());
 
         assert_eq!(oferta.imagens.len(), 1);
         assert_eq!(oferta.imagens[0].nome, "2026-08-22_Apps");
@@ -2156,7 +2145,7 @@ Sector size (logical/physical): 512/512 bytes
     #[test]
     fn so_a_imagem_deste_computador_ganha_numero() {
         let pastas = pastas_de_toda_origem();
-        let oferta = Oferta::de(&pastas, &donos());
+        let oferta = Oferta::de(&pastas, &donos_vistos_do_wpc());
 
         assert_eq!(
             oferta
@@ -2181,7 +2170,7 @@ Sector size (logical/physical): 512/512 bytes
         // Mostradas e nao escondidas: o `arca list` as mostra, e quem
         // procurasse a imagem do `NOTE-TRABALHO` aqui acharia que ela sumiu.
         let pastas = pastas_de_toda_origem();
-        let saida = montar_a_lista(&Oferta::de(&pastas, &donos()));
+        let saida = montar_a_lista(&Oferta::de(&pastas, &donos_vistos_do_wpc()));
 
         assert!(saida.contains("  Nao restauram aqui:\n"), "{saida}");
         let outro = saida
@@ -2209,7 +2198,7 @@ Sector size (logical/physical): 512/512 bytes
             None,
             Some(crate::duplos::PLACA_DO_NOTE),
         )];
-        let oferta = Oferta::de(&pastas, &donos());
+        let oferta = Oferta::de(&pastas, &donos_vistos_do_wpc());
 
         assert!(oferta.sem_nome_valido.is_empty());
         assert_eq!(oferta.de_outra_origem.len(), 1);
@@ -2281,7 +2270,7 @@ Sector size (logical/physical): 512/512 bytes
             residuo("no_meio_do_alfabeto"),
             imagem("segunda", None),
         ];
-        let oferta = Oferta::de(&pastas, &donos());
+        let oferta = Oferta::de(&pastas, &donos_vistos_do_wpc());
 
         assert_eq!(
             escolher_pelo_indice(&oferta, "1").map(|p| p.nome.as_str()),
