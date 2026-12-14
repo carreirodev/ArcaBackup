@@ -1148,6 +1148,8 @@ Backup 2026-08-22_Apps · 22/08 · 39,7 GB
   Desarmando dispositivo .......... ok
 
 Imagens em ARCAVAULT:
+
+WPC (este computador):
   2026-08-21_WindowsCompleto   21/08 · 36,2 GB · aprovada
   2026-08-22_Apps              22/08 · 39,7 GB · aprovada
   ARCA-TESTE-03                22/08 · 32,9 GB · aprovada
@@ -1171,6 +1173,8 @@ Backup 2026-08-22_Apps · 22/08 · 39,7 GB
 Ensaio: o job seria colhido e o dispositivo desarmado. Nada foi alterado.
 
 Imagens em ARCAVAULT:
+
+WPC (este computador):
   2026-08-21_WindowsCompleto   21/08 · 36,2 GB · aprovada
   2026-08-22_Apps              22/08 · 39,7 GB · aprovada
   ARCA-TESTE-03                22/08 · 32,9 GB · aprovada
@@ -1305,7 +1309,7 @@ Um dispositivo serve a vários computadores, e o `ARCAVAULT` é um só ([ADR-003
 | **O espaço livre** | Um só, no fim, porque o `ARCAVAULT` é um só |
 | **Resíduo** | Entra no grupo do computador dele quando já tem o `Info-dmi.txt`, e continua sendo julgado como sempre (L-2) |
 
-O `arca status` e o `arca resultado`, que reusam a listagem como diagnóstico, continuam sem grupos.
+O `arca status` e o `arca resultado` mostram a mesma listagem, com os mesmos grupos, desde 13/12/2026 (WPC-727); até ali saíam sem grupos, e a imagem de outro computador aparecia misturada com as deste. Neles, se o WMI não responder, a lista sai sem grupos e o motivo fica no `arca.log`: a tela do desfecho não pode se perder por causa disso. No `arca list` o mesmo WMI é erro.
 
 Com o dispositivo vazio — o caso de um recém-preparado:
 
@@ -1724,6 +1728,8 @@ Dispositivo ARCA
   ARCABOOT ........................ R: · FAT32 · 1,6 GB
 
 Imagens em ARCAVAULT:
+
+WPC (este computador):
   2026-08-21_WindowsCompleto   21/08 · 36,2 GB · aprovada
   2026-08-22_Apps              22/08 · 39,7 GB · aprovada
   ARCA-TESTE-03                22/08 · 32,9 GB · aprovada

@@ -15,6 +15,7 @@ use crate::dispositivo;
 use crate::erro::Resultado;
 use crate::formato;
 use crate::imagens::{self, Pasta};
+use std::path::Path;
 
 /// Espacos entre a coluna do nome e a da data, como no §5.4.
 const SEPARACAO: usize = 3;
@@ -158,11 +159,62 @@ fn titulo(dono: &Dono) -> String {
     }
 }
 
+/// A listagem do `arca resultado` e do `arca status`: a do `arca list`, sem a
+/// descricao de cada imagem.
+///
+/// Agrupada desde a WPC-727 (13/12/2026). Ate ali as duas telas reusavam a
+/// listagem sem grupos, e o `arca resultado` deste computador mostrava a
+/// imagem do computador do trabalho na mesma lista que as dele, sem dizer de
+/// quem era cada uma. Sem a descricao por decisao do usuario: as duas sao
+/// telas de diagnostico, e a descricao e do `arca list`.
+///
+/// `donos` e `None` quando nao deu para saber quem e este computador — ver
+/// [`donos_do_diagnostico`]. A lista sai entao sem grupos, como antes da
+/// WPC-727, e nao com grupos sem `(este computador)`: esses diriam, calados,
+/// que este computador nao tem imagem no dispositivo, que e o que a WPC-666
+/// recusou no `arca list`.
+pub fn montar_no_diagnostico(pastas: &[Pasta], donos: Option<&Donos>, livre_bytes: u64) -> String {
+    match donos {
+        Some(donos) => montar_por_computador(
+            &donos.agrupar(pastas.to_vec()),
+            livre_bytes,
+            Descricoes::Omitir,
+        ),
+        None => montar(pastas, livre_bytes, Descricoes::Omitir),
+    }
+}
+
+/// Quem e quem no dispositivo, para a listagem do `arca resultado` e do
+/// `arca status`; `None`, e um aviso no `arca.log`, quando o WMI nao responde
+/// ou os nomes do dispositivo nao se deixam lê.
+///
+/// No `arca list` essa falha e erro (WPC-666), e aqui nao pode ser: o
+/// `arca resultado` ja desarmou e leu o desfecho quando chega a listagem, e
+/// perder a tela por causa dos grupos seria repetir a WPC-699, em que a falha
+/// da ordem de boot engolia a tela inteira. O `arca status` e o comando que se
+/// roda quando algo nao esta como se esperava, e tambem nao pode calar o resto
+/// por isso. A lista sai sem grupos, e o motivo fica no log (WPC-727).
+pub fn donos_do_diagnostico(contexto: &Contexto, raiz_do_vault: &Path) -> Option<Donos> {
+    let donos = contexto
+        .sistema
+        .computador()
+        .and_then(|do_windows| Donos::ler(contexto.arquivos, raiz_do_vault, &do_windows));
+    match donos {
+        Ok(donos) => Some(donos),
+        Err(erro) => {
+            contexto.registro.aviso(format!(
+                "as imagens saem sem os grupos por computador: {erro}"
+            ));
+            None
+        }
+    }
+}
+
 /// A saida do §5.4 sem grupos: uma linha por pasta, a descricao de quem tiver
 /// uma, e o espaco livre no fim.
 ///
-/// Continua existindo para o `arca resultado` e o `arca status`, que reusam a
-/// listagem como diagnostico e nao foram tocados pela WPC-666.
+/// Desde a WPC-727 so a usa quem nao conseguiu saber de quem e cada imagem —
+/// ver [`montar_no_diagnostico`].
 pub fn montar(pastas: &[Pasta], livre_bytes: u64, descricoes: Descricoes) -> String {
     let corpo = if pastas.is_empty() {
         None
@@ -291,6 +343,13 @@ mod testes {
     /// O exemplo da WPC-657 visto do `WPC`: duas imagens dele, duas do
     /// `NOTE-TRABALHO`, uma sem `Info-dmi.txt` e um residuo do `NOTE`.
     fn grupos_vistos_do_wpc() -> Vec<Grupo> {
+        let (donos, pastas) = vistas_do_wpc();
+        donos.agrupar(pastas)
+    }
+
+    /// O mesmo exemplo antes de agrupar: quem e quem, e as pastas na ordem da
+    /// enumeracao.
+    fn vistas_do_wpc() -> (Donos, Vec<Pasta>) {
         let donos = Donos::novo(
             Some(placa_do_wpc()),
             vec![
@@ -298,7 +357,7 @@ mod testes {
                 computador_apresentado(PLACA_DO_NOTE, "NOTE-TRABALHO"),
             ],
         );
-        donos.agrupar(vec![
+        let pastas = vec![
             da_placa(
                 imagem(
                     "2026-08-21_WindowsCompleto",
@@ -336,7 +395,8 @@ mod testes {
                 residuo("2026-09-10_Interrompido", "2026-09-10T20:02:00", 512),
                 PLACA_DO_NOTE,
             ),
-        ])
+        ];
+        (donos, pastas)
     }
 
     // ─────────────────── o comando inteiro, com os duplos ───────────────────
@@ -369,6 +429,15 @@ mod testes {
     /// A listagem que o comando monta, no computador que o WMI de mentira
     /// responde.
     fn listar_em(sistema: crate::duplos::SistemaDeMentira) -> Resultado<String> {
+        com_o_vault_de_dois_computadores(sistema, montar_a_listagem)
+    }
+
+    /// `fazer` com um [`Contexto`] sobre o [`vault_de_dois_computadores`], no
+    /// computador que o WMI de mentira responde.
+    fn com_o_vault_de_dois_computadores<T>(
+        sistema: crate::duplos::SistemaDeMentira,
+        fazer: impl FnOnce(&Contexto) -> T,
+    ) -> T {
         use crate::duplos::{
             ConsoleDeMentira, DiscosDeMentira, EntropiaDeMentira, FirmwareDeMentira,
             ParticionadorDeMentira, RelogioParado,
@@ -394,7 +463,7 @@ mod testes {
             console: &ConsoleDeMentira::mudo(),
             particionador: &ParticionadorDeMentira::desta_mesa(),
         };
-        let saida = montar_a_listagem(&contexto);
+        let saida = fazer(&contexto);
         let _ = std::fs::remove_dir_all(registro.caminho().parent().unwrap());
         saida
     }
@@ -473,6 +542,98 @@ mod testes {
         sistema.computador = Err(crate::erro::Erro::FirmwareIlegivel { alvo: "wmi" });
 
         assert!(listar_em(sistema).is_err());
+    }
+
+    // ──────────── a listagem do `arca resultado` e do `arca status` ────────────
+
+    #[test]
+    fn no_diagnostico_as_imagens_saem_agrupadas_como_no_arca_list() {
+        // WPC-727: o `arca resultado` deste computador mostrava as imagens do
+        // computador do trabalho misturadas com as dele.
+        let (donos, pastas) = vistas_do_wpc();
+
+        assert_eq!(
+            montar_no_diagnostico(&pastas, Some(&donos), 196_400_000_000),
+            "Imagens em ARCAVAULT:\n\
+             \n\
+             WPC (este computador):\n\
+             \x20 2026-08-21_WindowsCompleto   21/08 · 36,2 GB · aprovada\n\
+             \x20 2026-08-22_Apps              22/08 · 39,7 GB · aprovada\n\
+             \n\
+             NOTE-TRABALHO:\n\
+             \x20 2026-09-03_Trabalho          03/09 · 20,0 GB · aprovada\n\
+             \x20 2026-09-10_Interrompido      10/09 · 512 B · residuo\n\
+             \n\
+             Computador desconhecido:\n\
+             \x20 2026-08-30_Antiga            30/08 · 30,0 GB · sem veredito\n\
+             \n\
+             183 GB livres\n"
+        );
+    }
+
+    #[test]
+    fn no_diagnostico_a_descricao_continua_de_fora() {
+        // Decidido na WPC-727: os grupos entram, a descricao (L-3) nao.
+        let donos = Donos::novo(
+            Some(placa_do_wpc()),
+            vec![computador_apresentado(PLACA_DO_WPC, "WPC")],
+        );
+        let pastas: Vec<Pasta> = apps_descrita()
+            .into_iter()
+            .map(|pasta| da_placa(pasta, PLACA_DO_WPC))
+            .collect();
+
+        assert_eq!(
+            montar_no_diagnostico(&pastas, Some(&donos), 196_400_000_000),
+            "Imagens em ARCAVAULT:\n\
+             \n\
+             WPC (este computador):\n\
+             \x20 2026-08-22_Apps   22/08 · 36,2 GB · aprovada\n\
+             \n\
+             183 GB livres\n"
+        );
+    }
+
+    #[test]
+    fn sem_saber_os_donos_o_diagnostico_lista_sem_grupos() {
+        // O WMI que nao respondeu: a lista e a de antes da WPC-727, e nao
+        // grupos sem `(este computador)`, que diriam calados que este
+        // computador nao tem imagem no dispositivo.
+        let (_, pastas) = vistas_do_wpc();
+
+        assert_eq!(
+            montar_no_diagnostico(&pastas, None, 196_400_000_000),
+            montar(&pastas, 196_400_000_000, Descricoes::Omitir)
+        );
+    }
+
+    #[test]
+    fn o_diagnostico_sabe_quem_e_este_computador_pelo_wmi() {
+        let donos = com_o_vault_de_dois_computadores(
+            crate::duplos::SistemaDeMentira::novo().no_computador(PLACA_DO_NOTE, "NOTEBOOK-01"),
+            |contexto| donos_do_diagnostico(contexto, std::path::Path::new(r"E:\")),
+        );
+
+        assert_eq!(
+            donos
+                .as_ref()
+                .and_then(Donos::nome_deste)
+                .map(|nome| nome.como_texto()),
+            Some("NOTE-TRABALHO")
+        );
+    }
+
+    #[test]
+    fn o_wmi_que_nao_responde_nao_derruba_a_tela_do_diagnostico() {
+        // No `arca resultado` a tela do desfecho tem de sair mesmo assim
+        // (WPC-699); no `arca list` o mesmo WMI e erro.
+        let mut sistema = crate::duplos::SistemaDeMentira::novo();
+        sistema.computador = Err(crate::erro::Erro::FirmwareIlegivel { alvo: "wmi" });
+
+        let donos = com_o_vault_de_dois_computadores(sistema, |contexto| {
+            donos_do_diagnostico(contexto, std::path::Path::new(r"E:\"))
+        });
+        assert_eq!(donos, None);
     }
 
     #[test]

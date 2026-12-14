@@ -18,6 +18,7 @@
 //! no Windows com um job armado esperando.
 
 use crate::app::Contexto;
+use crate::computador::Donos;
 use crate::desfecho::{self, Encontrado};
 use crate::dispositivo::{self, Dispositivo};
 use crate::erro::Resultado;
@@ -90,6 +91,10 @@ pub enum EstadoDoJob {
 pub struct Diagnostico<'a> {
     pub dispositivo: &'a Dispositivo,
     pub pastas: &'a [Pasta],
+
+    /// De quem e cada imagem, para os grupos da listagem. `None` quando nao
+    /// deu para saber: ver [`list::donos_do_diagnostico`].
+    pub donos: Option<&'a Donos>,
     pub firmware: &'a Leitura,
     pub estado_do_job: EstadoDoJob,
 }
@@ -98,6 +103,7 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
     let dispositivo = dispositivo::encontrar(contexto.discos)?;
     let raiz_do_vault = dispositivo.raiz_do_vault()?;
     let pastas = imagens::enumerar(contexto.arquivos, &raiz_do_vault)?;
+    let donos = list::donos_do_diagnostico(contexto, &raiz_do_vault);
 
     let firmware = firmware::enumerar(contexto.firmware, ALVO)?;
 
@@ -135,6 +141,7 @@ pub fn executar(contexto: &Contexto) -> Resultado<()> {
         montar(&Diagnostico {
             dispositivo: &dispositivo,
             pastas: &pastas,
+            donos: donos.as_ref(),
             firmware: &firmware,
             estado_do_job,
         })
@@ -226,11 +233,12 @@ pub fn montar(diagnostico: &Diagnostico) -> String {
     saida.push('\n');
 
     // Sem segunda formatacao das imagens: a saida do §5.4 e criterio de aceite
-    // da E1, e duas versoes dela divergiriam na primeira mudanca.
-    saida.push_str(&list::montar(
+    // da E1, e duas versoes dela divergiriam na primeira mudanca. Agrupada por
+    // computador desde a WPC-727, como a do `arca list`.
+    saida.push_str(&list::montar_no_diagnostico(
         diagnostico.pastas,
+        diagnostico.donos,
         diagnostico.dispositivo.vault.livre_bytes,
-        list::Descricoes::Omitir,
     ));
     saida.push('\n');
 
@@ -387,8 +395,8 @@ pub fn alcance(entrada: &firmware::EntradaDeFirmware, dispositivo: &Dispositivo)
 /// uma **restauracao**, o aviso de que o computador boota no dispositivo sozinho
 /// deixa de ser chateacao e passa a ser "religar apaga o disco de novo". Duas
 /// versoes da mesma regra divergem na primeira mudanca — foi por isso que o
-/// `arca resultado` reusa `list::montar` em vez de formatar de novo, e e por
-/// isso que a regra que decide o aviso mora aqui, num lugar so.
+/// `arca resultado` reusa a listagem do `list.rs` em vez de formatar de novo,
+/// e e por isso que a regra que decide o aviso mora aqui, num lugar so.
 ///
 /// O que ela **nao** faz e o texto: `arca status` diz uma coisa e
 /// `arca restore` diz outra, porque os dois estao em momentos diferentes. O
@@ -689,6 +697,7 @@ mod testes {
         montar(&Diagnostico {
             dispositivo: &dispositivo_conectado(),
             pastas: &uma_imagem(),
+            donos: None,
             firmware: &firmware::ler(PT),
             estado_do_job,
         })
@@ -725,6 +734,7 @@ mod testes {
         montar(&Diagnostico {
             dispositivo,
             pastas: &uma_imagem(),
+            donos: None,
             firmware: &leitura,
             estado_do_job: EstadoDoJob::Nenhum,
         })
@@ -766,6 +776,7 @@ mod testes {
         let saida = montar(&Diagnostico {
             dispositivo: &dispositivo_conectado(),
             pastas: &uma_imagem(),
+            donos: None,
             firmware: &leitura,
             estado_do_job: job_pendente(Encontrado::SemArquivo),
         });
@@ -1694,14 +1705,67 @@ mod testes {
     }
 
     #[test]
-    fn a_listagem_de_imagens_e_a_mesma_do_arca_list() {
-        let dispositivo = dispositivo_conectado();
-        let pastas = uma_imagem();
+    fn as_imagens_de_dois_computadores_saem_agrupadas_como_no_arca_list() {
+        // WPC-727: o mesmo dispositivo, com uma imagem deste computador e uma
+        // do computador do trabalho, visto deste.
+        use crate::computador::Donos;
+        use crate::duplos::{PLACA_DO_NOTE, PLACA_DO_WPC, computador_apresentado, da_placa};
 
-        assert!(montar_com(&dispositivo, PT).contains(&list::montar(
-            &pastas,
-            dispositivo.vault.livre_bytes,
-            list::Descricoes::Omitir
-        )));
+        let donos = Donos::novo(
+            Some(crate::duplos::placa_do_wpc()),
+            vec![
+                computador_apresentado(PLACA_DO_WPC, "WPC"),
+                computador_apresentado(PLACA_DO_NOTE, "NOTE-TRABALHO"),
+            ],
+        );
+        let pastas = vec![
+            datada(
+                da_placa(
+                    pasta_de_imagem("01_2026-12-12_Etapa1", 17_072_495_820, None),
+                    PLACA_DO_NOTE,
+                ),
+                "2026-12-13T10:00:00",
+            ),
+            da_placa(uma_imagem().remove(0), PLACA_DO_WPC),
+        ];
+
+        let saida = montar(&Diagnostico {
+            dispositivo: &dispositivo_conectado(),
+            pastas: &pastas,
+            donos: Some(&donos),
+            firmware: &firmware::ler(PT),
+            estado_do_job: EstadoDoJob::Nenhum,
+        });
+
+        assert!(
+            saida.contains(
+                "Imagens em ARCAVAULT:\n\
+                 \n\
+                 WPC (este computador):\n\
+                 \x20 2026-08-21_WindowsCompleto   21/08 · 36,2 GB · aprovada\n\
+                 \n\
+                 NOTE-TRABALHO:\n\
+                 \x20 01_2026-12-12_Etapa1         13/12 · 15,9 GB · sem veredito\n\
+                 \n\
+                 183 GB livres\n"
+            ),
+            "{saida}"
+        );
+    }
+
+    #[test]
+    fn sem_saber_os_donos_as_imagens_saem_sem_grupos() {
+        // O WMI que nao respondeu nao cala o diagnostico (WPC-727).
+        let saida = montar_com(&dispositivo_conectado(), PT);
+
+        assert!(
+            saida.contains(
+                "Imagens em ARCAVAULT:\n\
+                 \x20 2026-08-21_WindowsCompleto   21/08 · 36,2 GB · aprovada\n\
+                 \n\
+                 183 GB livres\n"
+            ),
+            "{saida}"
+        );
     }
 }

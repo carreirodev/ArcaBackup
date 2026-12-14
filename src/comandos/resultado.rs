@@ -9,7 +9,9 @@
 //! construiu a listagem. A E8 e quem os liga na ordem certa. Reescrever
 //! qualquer um deles aqui daria duas versoes da mesma regra, e duas versoes da
 //! mesma regra divergem na primeira mudanca — foi por isso que o `arca status`
-//! ja reusava `list::montar` em vez de formatar as imagens de novo.
+//! ja reusava `list::montar` em vez de formatar as imagens de novo. Desde a
+//! WPC-727 as duas reusam [`list::montar_no_diagnostico`], agrupada por
+//! computador como a do `arca list`.
 //!
 //! # Colher encerra o job, e isso fecha uma contradicao que a E5 deixou
 //!
@@ -52,6 +54,7 @@
 
 use crate::app::Contexto;
 use crate::colheita::{AntesDoComando, JobDeOutro};
+use crate::computador::Donos;
 use crate::desarme::{self, Desarme};
 use crate::desfecho::{Encontrado, Julgamento};
 use crate::dispositivo::{self, Dispositivo};
@@ -131,6 +134,10 @@ pub struct Colheita<'a> {
     pub ordem: Option<&'a OrdemDevolvida>,
 
     pub pastas: &'a [Pasta],
+
+    /// De quem e cada imagem, para os grupos da listagem (WPC-727). `None`
+    /// quando nao deu para saber: ver [`list::donos_do_diagnostico`].
+    pub donos: Option<&'a Donos>,
     pub livre_bytes: u64,
 }
 
@@ -224,6 +231,10 @@ pub fn executar(contexto: &Contexto, antes: Option<&AntesDoComando>) -> Resultad
     // desfecho: o ARCA teria lido o resultado do backup e o perdido.
     let pastas = imagens::enumerar(contexto.arquivos, &raiz_do_vault)?;
 
+    // Sem `?`, de proposito: o WMI que nao responde nao pode levar a tela de
+    // um job ja desarmado e lido (WPC-699). A lista sai sem grupos (WPC-727).
+    let donos = list::donos_do_diagnostico(contexto, &raiz_do_vault);
+
     // Sem nome de imagem nao ha pasta a procurar, e nao e falta: a sondagem
     // nao opera sobre imagem nenhuma. Procurar assim mesmo faria o `find`
     // comparar contra a string vazia — e `Nome` nunca e vazia, entao daria
@@ -297,6 +308,7 @@ pub fn executar(contexto: &Contexto, antes: Option<&AntesDoComando>) -> Resultad
             ordem: ordem.as_ref().ok(),
             encerramento: &encerramento,
             pastas: &pastas,
+            donos: donos.as_ref(),
             livre_bytes: dispositivo.vault.livre_bytes,
         })
     );
@@ -387,6 +399,7 @@ fn ensaiar(
         Err(erro) => return Err(erro),
     };
     let pastas = imagens::enumerar(contexto.arquivos, &raiz_do_vault)?;
+    let donos = list::donos_do_diagnostico(contexto, &raiz_do_vault);
 
     // C-13 e conferido em todo caminho do comando de verdade, e aqui tambem.
     // Devendo este computador a ordem, a colheita ja disse a frase.
@@ -439,6 +452,7 @@ fn ensaiar(
             &achado,
             ordem_a_corrigir,
             &pastas,
+            donos.as_ref(),
             dispositivo.vault.livre_bytes
         )
     );
@@ -459,6 +473,7 @@ pub fn montar_ensaio(
     achado: &Ensaiado,
     ordem_a_corrigir: bool,
     pastas: &[Pasta],
+    donos: Option<&Donos>,
     livre_bytes: u64,
 ) -> String {
     let mut saida = match achado {
@@ -490,7 +505,7 @@ pub fn montar_ensaio(
     if !saida.is_empty() {
         saida.push('\n');
     }
-    saida.push_str(&list::montar(pastas, livre_bytes, list::Descricoes::Omitir));
+    saida.push_str(&list::montar_no_diagnostico(pastas, donos, livre_bytes));
     saida
 }
 
@@ -698,10 +713,10 @@ pub fn montar(colheita: &Colheita) -> String {
     }
 
     saida.push('\n');
-    saida.push_str(&list::montar(
+    saida.push_str(&list::montar_no_diagnostico(
         colheita.pastas,
+        colheita.donos,
         colheita.livre_bytes,
-        list::Descricoes::Omitir,
     ));
 
     saida.push_str(&conselho(colheita));
@@ -1127,6 +1142,7 @@ fn conselho_da_restauracao() -> String {
 fn nada_a_colher(contexto: &Contexto, dispositivo: &Dispositivo) -> Resultado<()> {
     let raiz_do_vault = dispositivo.raiz_do_vault()?;
     let pastas = imagens::enumerar(contexto.arquivos, &raiz_do_vault)?;
+    let donos = list::donos_do_diagnostico(contexto, &raiz_do_vault);
 
     // C-13 acontece **mesmo sem job**, e a razao é que ele não fala de job: a
     // ordem permanente é estado da NVRAM, e ela está suja ou não está,
@@ -1139,7 +1155,12 @@ fn nada_a_colher(contexto: &Contexto, dispositivo: &Dispositivo) -> Resultado<()
 
     print!(
         "{}",
-        montar_sem_job(&pastas, dispositivo.vault.livre_bytes, &ordem)
+        montar_sem_job(
+            &pastas,
+            donos.as_ref(),
+            dispositivo.vault.livre_bytes,
+            &ordem
+        )
     );
     Ok(())
 }
@@ -1152,11 +1173,16 @@ const SEM_JOB: &str = "Nao ha job a colher.\n";
 /// Ate a WPC-670 ela explicava a falta do `estado.json` e lembrava o
 /// `arca desarmar`. Desde 08/12/2026 diz so que nao ha o que colher: quem
 /// rodou `arca resultado` para conferir nao pediu o porque.
-pub fn montar_sem_job(pastas: &[Pasta], livre_bytes: u64, ordem: &OrdemDevolvida) -> String {
+pub fn montar_sem_job(
+    pastas: &[Pasta],
+    donos: Option<&Donos>,
+    livre_bytes: u64,
+    ordem: &OrdemDevolvida,
+) -> String {
     let mut saida = SEM_JOB.to_string();
     saida.push_str(&linha_da_ordem(ordem));
     saida.push('\n');
-    saida.push_str(&list::montar(pastas, livre_bytes, list::Descricoes::Omitir));
+    saida.push_str(&list::montar_no_diagnostico(pastas, donos, livre_bytes));
     saida
 }
 
@@ -1164,6 +1190,7 @@ pub fn montar_sem_job(pastas: &[Pasta], livre_bytes: u64, ordem: &OrdemDevolvida
 fn ja_colhido(contexto: &Contexto, dispositivo: &Dispositivo, estado: &Estado) -> Resultado<()> {
     let raiz_do_vault = dispositivo.raiz_do_vault()?;
     let pastas = imagens::enumerar(contexto.arquivos, &raiz_do_vault)?;
+    let donos = list::donos_do_diagnostico(contexto, &raiz_do_vault);
 
     // C-13 também aqui, e este é o caso que o pedido de P-20 mais usa: colher
     // duas vezes é o que alguém faz quando quer conferir. O ADR-0008 decidiu
@@ -1180,7 +1207,13 @@ fn ja_colhido(contexto: &Contexto, dispositivo: &Dispositivo, estado: &Estado) -
 
     print!(
         "{}",
-        montar_ja_colhido(estado, &pastas, dispositivo.vault.livre_bytes, &ordem)
+        montar_ja_colhido(
+            estado,
+            &pastas,
+            donos.as_ref(),
+            dispositivo.vault.livre_bytes,
+            &ordem
+        )
     );
     Ok(())
 }
@@ -1201,6 +1234,7 @@ fn do_job_colhido_acima(
 ) -> Resultado<()> {
     let raiz_do_vault = dispositivo.raiz_do_vault()?;
     let pastas = imagens::enumerar(contexto.arquivos, &raiz_do_vault)?;
+    let donos = list::donos_do_diagnostico(contexto, &raiz_do_vault);
 
     // C-13 deste computador, como no `ja_colhido`: a ordem permanente nao e o
     // job, e a do dono do job a colheita ja anotou para ele devolver.
@@ -1224,6 +1258,7 @@ fn do_job_colhido_acima(
             ordem: Some(&ordem),
             encerramento: &Encerramento::Encerrado,
             pastas: &pastas,
+            donos: donos.as_ref(),
             livre_bytes: dispositivo.vault.livre_bytes,
         })
     );
@@ -1241,10 +1276,10 @@ pub fn montar_colhido_acima(colheita: &Colheita) -> String {
     if !saida.is_empty() {
         saida.push('\n');
     }
-    saida.push_str(&list::montar(
+    saida.push_str(&list::montar_no_diagnostico(
         colheita.pastas,
+        colheita.donos,
         colheita.livre_bytes,
-        list::Descricoes::Omitir,
     ));
     saida.push_str(&conselho_do_job_de_outro(colheita));
     saida
@@ -1285,13 +1320,14 @@ fn o_ultimo_ja_foi_colhido(estado: &Estado) -> String {
 pub fn montar_ja_colhido(
     estado: &Estado,
     pastas: &[Pasta],
+    donos: Option<&Donos>,
     livre_bytes: u64,
     ordem: &OrdemDevolvida,
 ) -> String {
     let mut saida = o_ultimo_ja_foi_colhido(estado);
     saida.push_str(&linha_da_ordem(ordem));
     saida.push('\n');
-    saida.push_str(&list::montar(pastas, livre_bytes, list::Descricoes::Omitir));
+    saida.push_str(&list::montar_no_diagnostico(pastas, donos, livre_bytes));
     saida
 }
 
@@ -1392,6 +1428,7 @@ mod testes {
             ordem: ordem.as_ref(),
             encerramento: &encerramento,
             pastas: &pastas,
+            donos: None,
             livre_bytes: 176_312_811_520,
         })
     }
@@ -1486,10 +1523,11 @@ mod testes {
             estava_na_frente: "ARCA · {f4057bd0}".to_string(),
         };
 
-        let sem_job = montar_sem_job(&pastas, 176_312_811_520, &devolvida);
+        let sem_job = montar_sem_job(&pastas, None, 176_312_811_520, &devolvida);
         let ja_colhido = montar_ja_colhido(
             &estado(Situacao::Colhido),
             &pastas,
+            None,
             176_312_811_520,
             &devolvida,
         );
@@ -1703,6 +1741,7 @@ mod testes {
             ordem: Some(&ordem()),
             encerramento: &Encerramento::Encerrado,
             pastas: &pastas,
+            donos: None,
             livre_bytes: 176_312_811_520,
         })
     }
@@ -1743,6 +1782,7 @@ mod testes {
             ordem: Some(&ordem()),
             encerramento: &Encerramento::Encerrado,
             pastas: &pastas,
+            donos: None,
             livre_bytes: 176_312_811_520,
         })
     }
@@ -2070,6 +2110,7 @@ mod testes {
             ordem: Some(&OrdemDevolvida::JaEstavaNaFrente),
             encerramento: &Encerramento::Encerrado,
             pastas: &[],
+            donos: None,
             livre_bytes: 176_000_000_000,
         })
     }
@@ -2206,6 +2247,7 @@ mod testes {
             ordem: Some(&OrdemDevolvida::JaEstavaNaFrente),
             encerramento: &Encerramento::Encerrado,
             pastas: &[],
+            donos: None,
             livre_bytes: 176_000_000_000,
         });
 
@@ -2246,6 +2288,7 @@ mod testes {
             ordem: Some(&OrdemDevolvida::JaEstavaNaFrente),
             encerramento: &Encerramento::Encerrado,
             pastas: &[],
+            donos: None,
             livre_bytes: 176_000_000_000,
         });
 
@@ -2306,6 +2349,7 @@ mod testes {
             }),
             encerramento: &Encerramento::Encerrado,
             pastas: &[],
+            donos: None,
             livre_bytes: 176_000_000_000,
         });
 
@@ -2365,6 +2409,7 @@ mod testes {
             ordem: Some(&OrdemDevolvida::JaEstavaNaFrente),
             encerramento: &Encerramento::Encerrado,
             pastas: &[],
+            donos: None,
             livre_bytes: 176_000_000_000,
         });
 
@@ -2407,6 +2452,7 @@ mod testes {
             ordem: Some(&OrdemDevolvida::JaEstavaNaFrente),
             encerramento: &Encerramento::Encerrado,
             pastas: &[],
+            donos: None,
             livre_bytes: 176_000_000_000,
         });
 
@@ -2591,7 +2637,7 @@ mod testes {
     #[test]
     fn a_listagem_e_a_mesma_do_list_e_nao_uma_segunda_versao() {
         // Duas versoes da mesma listagem divergem na primeira mudanca. O
-        // `arca status` ja reusa `list::montar`; a colheita reusa tambem.
+        // `arca status` reusa `list::montar_no_diagnostico`; a colheita tambem.
         let pastas = vec![imagem("2026-08-22_Apps", Some(Veredito::Aprovada))];
         let saida = colher(
             Encontrado::Arquivo(Julgamento::Concluida),
@@ -2600,7 +2646,7 @@ mod testes {
 
         assert!(
             saida.contains(
-                list::montar(&pastas, 176_312_811_520, list::Descricoes::Omitir)
+                list::montar_no_diagnostico(&pastas, None, 176_312_811_520)
                     .lines()
                     .next()
                     .unwrap()
@@ -2609,9 +2655,87 @@ mod testes {
     }
 
     #[test]
+    fn toda_tela_mostra_as_imagens_de_dois_computadores_agrupadas() {
+        // WPC-727, o caso de 13/12/2026: depois do backup no computador do
+        // trabalho, o `arca resultado` deste mostrou a imagem de la na mesma
+        // lista que as daqui, sem dizer de quem era cada uma.
+        use crate::computador::Donos;
+        use crate::duplos::{PLACA_DO_NOTE, PLACA_DO_WPC, computador_apresentado, da_placa};
+
+        let donos = Donos::novo(
+            Some(placa_do_wpc()),
+            vec![
+                computador_apresentado(PLACA_DO_WPC, "WPC"),
+                computador_apresentado(PLACA_DO_NOTE, "NOTE-TRABALHO"),
+            ],
+        );
+        let pastas = vec![
+            da_placa(
+                imagem("01_2026-12-12_Etapa1", Some(Veredito::Aprovada)),
+                PLACA_DO_NOTE,
+            ),
+            da_placa(
+                imagem("2026-08-22_Apps", Some(Veredito::Aprovada)),
+                PLACA_DO_WPC,
+            ),
+        ];
+        const AGRUPADA: &str = "Imagens em ARCAVAULT:\n\
+             \n\
+             WPC (este computador):\n\
+             \x20 2026-08-22_Apps        22/08 · 36,2 GB · aprovada\n\
+             \n\
+             NOTE-TRABALHO:\n\
+             \x20 01_2026-12-12_Etapa1   22/08 · 36,2 GB · aprovada\n\
+             \n\
+             164 GB livres\n";
+
+        let armado = estado(Situacao::Armado);
+        let colhido = estado(Situacao::Colhido);
+        let desarme = desarme();
+        let concluida = Encontrado::Arquivo(Julgamento::Concluida);
+        let colheita = Colheita {
+            estado: &armado,
+            desfecho: &concluida,
+            pasta: pastas.get(1),
+            sondagem: None,
+            desarme: &desarme,
+            ordem: Some(&OrdemDevolvida::JaEstavaNaFrente),
+            encerramento: &Encerramento::Encerrado,
+            pastas: &pastas,
+            donos: Some(&donos),
+            livre_bytes: 176_312_811_520,
+        };
+
+        for (tela, saida) in [
+            ("colheita", montar(&colheita)),
+            ("colhido acima", montar_colhido_acima(&colheita)),
+            (
+                "sem job",
+                montar_sem_job(&pastas, Some(&donos), 176_312_811_520, &ordem()),
+            ),
+            (
+                "ja colhido",
+                montar_ja_colhido(&colhido, &pastas, Some(&donos), 176_312_811_520, &ordem()),
+            ),
+            (
+                "ensaio",
+                montar_ensaio(
+                    &Ensaiado::SemJob,
+                    false,
+                    &pastas,
+                    Some(&donos),
+                    176_312_811_520,
+                ),
+            ),
+        ] {
+            assert!(saida.contains(AGRUPADA), "{tela}:\n{saida}");
+        }
+    }
+
+    #[test]
     fn sem_job_a_saida_diz_so_que_nao_ha_o_que_colher() {
         let pastas = vec![imagem("2026-08-22_Apps", Some(Veredito::Aprovada))];
-        let saida = montar_sem_job(&pastas, 176_312_811_520, &ordem());
+        let saida = montar_sem_job(&pastas, None, 176_312_811_520, &ordem());
 
         assert!(saida.starts_with("Nao ha job a colher.\n"), "{saida}");
         assert!(saida.contains("Imagens em ARCAVAULT:"));
@@ -2627,7 +2751,7 @@ mod testes {
         // ser pendente e o `arca status` para de mostra-lo como tal.
         let estado = estado(Situacao::Colhido);
         let pastas = vec![imagem("2026-08-22_Apps", Some(Veredito::Aprovada))];
-        let saida = montar_ja_colhido(&estado, &pastas, 176_312_811_520, &ordem());
+        let saida = montar_ja_colhido(&estado, &pastas, None, 176_312_811_520, &ordem());
 
         assert!(
             saida.starts_with(
@@ -2665,11 +2789,12 @@ mod testes {
             ordem: Some(&ordem),
             encerramento: &Encerramento::Encerrado,
             pastas: &pastas,
+            donos: None,
             livre_bytes: 176_312_811_520,
         });
         (
             saida,
-            list::montar(&pastas, 176_312_811_520, list::Descricoes::Omitir),
+            list::montar_no_diagnostico(&pastas, None, 176_312_811_520),
         )
     }
 
@@ -2773,11 +2898,12 @@ mod testes {
             },
             ordem_a_corrigir,
             &pastas,
+            None,
             176_312_811_520,
         );
         (
             saida,
-            list::montar(&pastas, 176_312_811_520, list::Descricoes::Omitir),
+            list::montar_no_diagnostico(&pastas, None, 176_312_811_520),
         )
     }
 
@@ -2837,7 +2963,7 @@ mod testes {
         const A_CORRIGIR: &str = "Ordem de boot a corrigir: o ensaio nao a corrige.\n";
         let colhido = estado(Situacao::Colhido);
         let pastas = vec![imagem("2026-08-22_Apps", Some(Veredito::Aprovada))];
-        let listagem = list::montar(&pastas, 176_312_811_520, list::Descricoes::Omitir);
+        let listagem = list::montar_no_diagnostico(&pastas, None, 176_312_811_520);
 
         let (por_colher, _) = ensaiar_com(
             Encontrado::Arquivo(Julgamento::Concluida),
@@ -2850,7 +2976,7 @@ mod testes {
         );
 
         assert_eq!(
-            montar_ensaio(&Ensaiado::SemJob, true, &pastas, 176_312_811_520),
+            montar_ensaio(&Ensaiado::SemJob, true, &pastas, None, 176_312_811_520),
             format!("Nao ha job a colher.\n{A_CORRIGIR}\n{listagem}")
         );
         assert_eq!(
@@ -2858,6 +2984,7 @@ mod testes {
                 &Ensaiado::JaColhido(&colhido),
                 true,
                 &pastas,
+                None,
                 176_312_811_520
             ),
             format!(
@@ -2875,11 +3002,12 @@ mod testes {
                 false,
             )
             .0,
-            montar_ensaio(&Ensaiado::SemJob, false, &pastas, 176_312_811_520),
+            montar_ensaio(&Ensaiado::SemJob, false, &pastas, None, 176_312_811_520),
             montar_ensaio(
                 &Ensaiado::JaColhido(&colhido),
                 false,
                 &pastas,
+                None,
                 176_312_811_520,
             ),
             por_colher,
@@ -2888,7 +3016,7 @@ mod testes {
             assert!(!saida.contains("Desarmando"), "{saida}");
         }
         assert_eq!(
-            montar_ensaio(&Ensaiado::SemJob, false, &pastas, 176_312_811_520),
+            montar_ensaio(&Ensaiado::SemJob, false, &pastas, None, 176_312_811_520),
             format!("Nao ha job a colher.\n\n{listagem}")
         );
     }
@@ -2899,10 +3027,10 @@ mod testes {
         // saiu, logo acima. Abaixo dela vem so a listagem, como na tela de
         // quem colheu acima (WPC-678).
         let pastas = vec![imagem("2026-08-22_Apps", Some(Veredito::Aprovada))];
-        let listagem = list::montar(&pastas, 176_312_811_520, list::Descricoes::Omitir);
+        let listagem = list::montar_no_diagnostico(&pastas, None, 176_312_811_520);
 
         assert_eq!(
-            montar_ensaio(&Ensaiado::DeOutro, false, &pastas, 176_312_811_520),
+            montar_ensaio(&Ensaiado::DeOutro, false, &pastas, None, 176_312_811_520),
             listagem
         );
     }
