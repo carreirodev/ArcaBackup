@@ -1754,13 +1754,16 @@ mod testes {
     }
 
     #[test]
-    fn sem_saber_os_donos_as_imagens_saem_sem_grupos() {
-        // O WMI que nao respondeu nao cala o diagnostico (WPC-727).
+    fn sem_saber_os_donos_a_tela_diz_isso_no_lugar_dos_grupos() {
+        // O WMI que nao respondeu nao cala o diagnostico, e a falta dos grupos
+        // tambem nao passa calada (WPC-727).
         let saida = montar_com(&dispositivo_conectado(), PT);
 
         assert!(
             saida.contains(
                 "Imagens em ARCAVAULT:\n\
+                 \n\
+                 Nao deu para saber de qual computador e cada imagem:\n\
                  \x20 2026-08-21_WindowsCompleto   21/08 · 36,2 GB · aprovada\n\
                  \n\
                  183 GB livres\n"

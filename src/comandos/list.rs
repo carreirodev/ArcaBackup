@@ -169,10 +169,10 @@ fn titulo(dono: &Dono) -> String {
 /// telas de diagnostico, e a descricao e do `arca list`.
 ///
 /// `donos` e `None` quando nao deu para saber quem e este computador — ver
-/// [`donos_do_diagnostico`]. A lista sai entao sem grupos, como antes da
-/// WPC-727, e nao com grupos sem `(este computador)`: esses diriam, calados,
-/// que este computador nao tem imagem no dispositivo, que e o que a WPC-666
-/// recusou no `arca list`.
+/// [`donos_do_diagnostico`]. As imagens saem entao num bloco so, sob o
+/// titulo `SEM_DONOS`, e nao em grupos sem `(este computador)`: esses
+/// diriam, calados, que este computador nao tem imagem no dispositivo, que e o
+/// que a WPC-666 recusou no `arca list`.
 pub fn montar_no_diagnostico(pastas: &[Pasta], donos: Option<&Donos>, livre_bytes: u64) -> String {
     match donos {
         Some(donos) => montar_por_computador(
@@ -180,9 +180,29 @@ pub fn montar_no_diagnostico(pastas: &[Pasta], donos: Option<&Donos>, livre_byte
             livre_bytes,
             Descricoes::Omitir,
         ),
-        None => montar(pastas, livre_bytes, Descricoes::Omitir),
+        None => {
+            let corpo = (!pastas.is_empty()).then(|| {
+                let coluna = coluna_do_nome(pastas);
+                let linhas: String = pastas
+                    .iter()
+                    .map(|pasta| linha_da_pasta(pasta, coluna, Descricoes::Omitir, ""))
+                    .collect();
+                format!("{SEM_DONOS}:\n{linhas}")
+            });
+            moldura(corpo, "\n", livre_bytes)
+        }
     }
 }
+
+/// O titulo do bloco unico de quando nao deu para saber de quem e cada imagem.
+///
+/// No lugar em que os grupos estariam, e com a forma de um titulo de grupo,
+/// para que a falta deles nao passe calada. A primeira versao da WPC-727 so
+/// voltava a lista sem grupos e deixava o motivo no `arca.log`, e quem olhava
+/// a tela nao tinha como saber que algo tinha falhado: o usuario pediu a
+/// linha em 13/12/2026. Sem o motivo, que e tecnico e mora no log: a tela diz
+/// o que aconteceu, e nenhuma tela do ARCA manda alguem abrir o `arca.log`.
+const SEM_DONOS: &str = "Nao deu para saber de qual computador e cada imagem";
 
 /// Quem e quem no dispositivo, para a listagem do `arca resultado` e do
 /// `arca status`; `None`, e um aviso no `arca.log`, quando o WMI nao responde
@@ -193,7 +213,8 @@ pub fn montar_no_diagnostico(pastas: &[Pasta], donos: Option<&Donos>, livre_byte
 /// perder a tela por causa dos grupos seria repetir a WPC-699, em que a falha
 /// da ordem de boot engolia a tela inteira. O `arca status` e o comando que se
 /// roda quando algo nao esta como se esperava, e tambem nao pode calar o resto
-/// por isso. A lista sai sem grupos, e o motivo fica no log (WPC-727).
+/// por isso. A lista sai num bloco so, que diz isso no titulo, e o motivo
+/// fica no log (WPC-727).
 pub fn donos_do_diagnostico(contexto: &Contexto, raiz_do_vault: &Path) -> Option<Donos> {
     let donos = contexto
         .sistema
@@ -213,8 +234,9 @@ pub fn donos_do_diagnostico(contexto: &Contexto, raiz_do_vault: &Path) -> Option
 /// A saida do §5.4 sem grupos: uma linha por pasta, a descricao de quem tiver
 /// uma, e o espaco livre no fim.
 ///
-/// Desde a WPC-727 so a usa quem nao conseguiu saber de quem e cada imagem —
-/// ver [`montar_no_diagnostico`].
+/// Desde a WPC-727 nenhuma tela a usa: o `arca resultado` e o `arca status`
+/// passaram a [`montar_no_diagnostico`]. Ficou para os testes da forma da
+/// linha, e sai na limpeza da WPC-728.
 pub fn montar(pastas: &[Pasta], livre_bytes: u64, descricoes: Descricoes) -> String {
     let corpo = if pastas.is_empty() {
         None
@@ -595,15 +617,34 @@ mod testes {
     }
 
     #[test]
-    fn sem_saber_os_donos_o_diagnostico_lista_sem_grupos() {
-        // O WMI que nao respondeu: a lista e a de antes da WPC-727, e nao
-        // grupos sem `(este computador)`, que diriam calados que este
-        // computador nao tem imagem no dispositivo.
+    fn sem_saber_os_donos_o_diagnostico_diz_isso_no_lugar_dos_grupos() {
+        // O WMI que nao respondeu: as imagens numa lista so, sob um titulo
+        // que diz por que nao ha grupos, e nao grupos sem `(este computador)`,
+        // que diriam calados que este computador nao tem imagem no
+        // dispositivo. Sem o titulo, a lista sem grupos tambem calava a
+        // falha — pedido do usuario em 13/12/2026 (WPC-727).
         let (_, pastas) = vistas_do_wpc();
 
         assert_eq!(
             montar_no_diagnostico(&pastas, None, 196_400_000_000),
-            montar(&pastas, 196_400_000_000, Descricoes::Omitir)
+            "Imagens em ARCAVAULT:\n\
+             \n\
+             Nao deu para saber de qual computador e cada imagem:\n\
+             \x20 2026-08-21_WindowsCompleto   21/08 · 36,2 GB · aprovada\n\
+             \x20 2026-08-22_Apps              22/08 · 39,7 GB · aprovada\n\
+             \x20 2026-08-30_Antiga            30/08 · 30,0 GB · sem veredito\n\
+             \x20 2026-09-03_Trabalho          03/09 · 20,0 GB · aprovada\n\
+             \x20 2026-09-10_Interrompido      10/09 · 512 B · residuo\n\
+             \n\
+             183 GB livres\n"
+        );
+    }
+
+    #[test]
+    fn sem_imagem_nao_ha_o_que_separar_nem_o_que_avisar() {
+        assert_eq!(
+            montar_no_diagnostico(&[], None, 196_400_000_000),
+            "Nenhuma imagem em ARCAVAULT.\n\n183 GB livres\n"
         );
     }
 
